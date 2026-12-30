@@ -1,0 +1,231 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What does a 750W pool pump cost per month if it runs 5 hours a day, 3 days a week, at 21 cents per kWh? Use the electricity calculator to get dollars and cents.",
+   "start_url": "https://www.rapidtables.com/calc/electric/electricity-calculator.html",
+   "values": {
+    "watts": "750",
+    "hours_per_day": "5",
+    "days_per_week": "3",
+    "price_per_kwh": "0.21",
+    "currency": "USD"
+   },
+   "look": "monthly | per month | cost"
+  },
+  "s": 1.75,
+  "chars": 4717,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"11fab807e1475fef\",\"saved_routes\":[{\"skill_id\":\"act_0f960ecc9033c174\",\"task\":\"Use the electricity cost calculator to find the monthly cost of a {watts} W heater used {hours} hours a day at {price} cents per kWh\",\"params\":[\"hours\",\"price\",\"watts\"],\"here\":false},{\"skill_id\":\"act_a5d24e2c4e0d3181\",\"task\":\"Open the electricity cost calculator form and enter an appliance of {watts} W used {hours} hours per day, {days} days per week, at {cents} cents per kWh, USD\",\"params\":[\"cents\",\"days\",\"hours\",\"watts\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.rapidtables.com/calc/electric/electricity-calculator.html\nTITLE: Electricity Bill Calculator\nELEMENTS (use the number in `el`):\n[3] link \"Calculators\" near \"Home›Calculators›Electrical Calculators›Electricity bill cal\" href=../index.html\n[4] link \"Electrical Calculators\" near \"Home›Calculators›Electrical Calculators›Electricity bill cal\" href=index.html\n[5] link \"Electricity bill calculator\" near \"Home›Calculators›Electrical Calculators›Electricity bill cal\" href=electricity-calculator.html\n[11] combobox \"Appliance\" near \"Custom appliance\" value=\"Custom appliance\" options=[\"Pool pump\"] (31 in all)\n[12] textbox \"Power\" near \"kW\"\n[13] combobox \"Power unit\" near \"kW\" value=\"W\" options=[\"W\", \"kW\"]\n[14] textbox \"Hours of use per day\" near \"Hours / day\"\n[15] textbox \"Days of use per week\" near \"Days / week\"\n[16] textbox \"Number of appliances\" near \"Quantity\"\n[17] button \"+ Add appliance\"\n[18] combobox \"Currency\" near \"United States – US dollar ($)\" value=\"United Kingdom – pound (£)\" options=[\"United States – US dollar ($)\", \"Canada – Canadian dollar ($)\", \"Australia – Australian dollar ($)\", \"Euro area – euro (€)\", \"United Kingdom – pound (£)\", \"India – rupee (₹)\"] (11 in all)\n[19] textbox \"Price of 1 kWh\" near \"p/kWh\"\n[20] combobox \"Price unit\" near \"p/kWh\" value=\"p/kWh\" options=[\"p/kWh\", \"£/kWh\"]\n[21] button \"Fixed charge and tax (optional)\"\n[22] textbox \"Tax / VAT\" near \"Fixed charge and tax (optional)\"\n[23] button \"= Calculate\"\n[24] button \"× Reset\" type=reset near \"= Calculate\"\n[52] link \"How to save electricity ►\" href=/electric/how-to-save-electricity.html\n[53] link \"Kilowatt-hour (kWh) ►\" near \"kW is power: how fast an appliance uses energy. kWh is energ\" href=/electric/kWh.html\n[54] link \"Energy cost calculator\" near \"Energy consumption calculator\" href=energy-cost-calculator.html\n[55] link \"Energy consumption calculator\" near \"Energy cost calculator\" href=energy-consumption-calculator.html\n[62] textbox \"Your message ...\" near \"Submit Feedback\" invalid=\"Please fill out this field.\"\n[63] button \"Submit Feedback\" near \"Write how to improve this page\"\nPAGE TEXT:\nRapidTables\n Search\nHome›Calculators›Electrical Calculators›Electricity bill calculator\nElectricity Bill Calculator\nAdd \n…\nLINES THAT SAY \"monthly | per month | cost\":\nHome›Calculators›Electrical Calculators›Electricity bill calculator\nElectricity Bill Calculator\nAdd your appliances with their power and hours of use, enter the price of 1 kWh from your bill and press Calculate to get the electricity cost per day, month and year.\nElectricity bill\nEnergy cost\nEnergy consumption\nWatts to kWh\n…\nE(kWh/day) = P(W) × t(h/day) / 1000(W/kW)\nFor an appliance used only on some days, multiply by the days of use per week divided by 7. For several identical appliances, multiply by their number.\n2. Cost per day\nThe cost per day is equal to the energy per day times the price of 1 kWh. When the price is in cents, divide by 100 cents per dollar:\nCost($/day) = E(kWh/day) × Price(¢/kWh) / 100(¢/$)\n3. Cost per month and year\nA year has 365.25 days on average, so a month has 365.25 / 12 = 30.4375 days:\nCost($/month) = Cost($/day) × 30.4375\nCost($/year) = Cost($/day) × 365.25\nExample\nA 100 W television is on for 5 hours a day and 1 kWh costs 15 cents:\nE = 100 W × 5 h/day / 1000 = 0.5 kWh/day\nCost = 0.5 kWh/day × 15 ¢/kWh = 7.5 ¢/day\nCost = 7.5 ¢/day × 30.4375 = 228.3 ¢ ≈ $2.28 per month\nCost = 7.5 ¢/day × 365.25 = 2739.4 ¢ ≈ $27.39 per year\nCalculate this example ►\nReading your electricity bill\nPrice per kWh (energy charge, unit rate): what you pay for each kilowatt-hour. Use it in the calculator.\nFixed charge (standing charge, service charge): a fixed amount per day or month, whatever you use. Enter it per month under Fixed charge and tax.\nTaxes and fees: often a percent of the bill.\nTiered or time-of-use rates: some tariffs charge more per kWh above a monthly limit or at peak hours. Use your average price per kWh: the energy charge divided by the kWh on the bill.\n(103 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "11fab807e1475fef",
+   "steps": [
+    {
+     "verb": "choose",
+     "el": 11,
+     "value": "Pool pump"
+    },
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "750"
+    },
+    {
+     "verb": "fill",
+     "el": 14,
+     "value": "5"
+    },
+    {
+     "verb": "fill",
+     "el": 15,
+     "value": "3"
+    },
+    {
+     "verb": "fill",
+     "el": 16,
+     "value": "1"
+    },
+    {
+     "verb": "choose",
+     "el": 18,
+     "value": "United States – US dollar ($)"
+    },
+    {
+     "verb": "fill",
+     "el": 19,
+     "value": "21"
+    },
+    {
+     "verb": "click",
+     "el": 23
+    }
+   ]
+  },
+  "s": 4.58,
+  "chars": 4807,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"11fab807e1475fef\",\"did\":[\"- choose combobox \\\"Appliance\\\" = \\\"Pool pump\\\" -> ok\",\"- fill textbox \\\"Power\\\" = \\\"750\\\" -> ok\",\"- fill textbox \\\"Hours of use per day\\\" = \\\"5\\\" -> ok\",\"- fill textbox \\\"Days of use per week\\\" = \\\"3\\\" -> ok\",\"- fill textbox \\\"Number of appliances\\\" = \\\"1\\\" -> ok\",\"- choose combobox \\\"Currency\\\" = \\\"United States \\\\u2013 US dollar ($)\\\" -> ok\",\"- fill textbox \\\"Price of 1 kWh\\\" = \\\"21\\\" -> ok\",\"- click button \\\"= Calculate\\\" -> FAILED: covered by 'Learn more why you are seeing this To offer you free, high-quality content and deliver the': close that first\"]}\nURL: https://www.rapidtables.com/calc/electric/electricity-calculator.html\nTITLE: Electricity Bill Calculator\nELEMENTS (use the number in `el`):\n[3] link \"Calculators\" near \"Home›Calculators›Electrical Calculators›Electricity bill cal\" href=../index.html\n[4] link \"Electrical Calculators\" near \"Home›Calculators›Electrical Calculators›Electricity bill cal\" href=index.html\n[5] link \"Electricity bill calculator\" near \"Home›Calculators›Electrical Calculators›Electricity bill cal\" href=electricity-calculator.html\n[11] combobox \"Appliance\" near \"Custom appliance\" value=\"Pool pump\" options=[\"Pool pump\"] (31 in all)\n[12] textbox \"Power\" near \"kW\" value=\"750\"\n[13] combobox \"Power unit\" near \"kW\" value=\"W\" options=[\"W\", \"kW\"]\n[14] textbox \"Hours of use per day\" near \"Hours / day\" value=\"5\"\n[15] textbox \"Days of use per week\" near \"Days / week\" value=\"3\"\n[16] textbox \"Number of appliances\" near \"Quantity\" value=\"1\"\n[17] button \"+ Add appliance\"\n[18] combobox \"Currency\" near \"United States – US dollar ($)\" value=\"United States – US dollar ($)\" options=[\"United States – US dollar ($)\", \"Canada – Canadian dollar ($)\", \"Australia – Australian dollar ($)\", \"Euro area – euro (€)\", \"United Kingdom – pound (£)\", \"India – rupee (₹)\"] (11 in all)\n[19] textbox \"Price of 1 kWh\" near \"¢/kWh\" value=\"21\"\n[20] combobox \"Price unit\" near \"¢/kWh\" value=\"¢/kWh\" options=[\"¢/kWh\", \"$/kWh\"]\n[21] button \"Fixed charge and tax (optional)\"\n[22] textbox \"Fixed charge per month\" near \"Fixed charge and tax (optional)\"\n[23] textbox \"Tax / VAT\" near \"Fixed charge and tax (optional)\"\n[24] button \"= Calculate\"\n[25] button \"× Reset\" type=reset near \"= Calculate\"\n[53] link \"How to save electricity ►\" href=/electric/how-to-save-electricity.html\n[54] link \"Kilowatt-hour (kWh) ►\" near \"kW is power: how fast an appliance uses energy. kWh is energ\" href=/electric/kWh.html\n[55] link \"Energy cost calculator\" near \"Energy consumption calculator\" href=energy-cost-calculator.html\n[56] link \"Energy consumption calculator\" near \"Energy cost calculator\" href=energy-consumption-calculator.html\n[63] textbox \"Your message ...\" near \"Submit Feedback\" invalid=\"Please fill out this field.\"\n[64] button \"Submit Feedback\" near \"Write how to improve this page\"\nPAGE TEXT:\nRapidTables\n Search\nHome›Calculators›Electrical Calculators›Electricity bill calculator\nElectricity Bill Calculator\nAdd \n…\nLINES THAT SAY \"monthly | per month | cost\":\nHome›Calculators›Electrical Calculators›Electricity bill calculator\nElectricity Bill Calculator\nAdd your appliances with their power and hours of use, enter the price of 1 kWh from your bill and press Calculate to get the electricity cost per day, month and year.\nElectricity bill\nEnergy cost\nEnergy consumption\nWatts to kWh\n…\nE(kWh/day) = P(W) × t(h/day) / 1000(W/kW)\nFor an appliance used only on some days, multiply by the days of use per week divided by 7. For several identical appliances, multiply by their number.\n2. Cost per day\nThe cost per day is equal to the energy per day times the price of 1 kWh. When the price is in cents, divide by 100 cents per dollar:\nCost($/day) = E(kWh/day) × Price(¢/kWh) / 100(¢/$)\n3. Cost per month and year\nA year has 365.25 days on average, so a month has 365.25 / 12 = 30.4375 days:\nCost($/month) = Cost($/day) × 30.4375\nCost($/year) = Cost($/day) × 365.25\nExample\nA 100 W television is on for 5 hours a day and 1 kWh costs 15 cents:\nE = 100 W × 5 h/day / 1000 = 0.5 kWh/day\nCost = 0.5 kWh/day × 15 ¢/kWh = 7.5 ¢/day\nCost = 7.5 ¢/day × 30.4375 = 228.3 ¢ ≈ $2.28 per month\nCost = 7.5 ¢/day × 365.25 = 2739.4 ¢ ≈ $27.39 per year\nCalculate this example ►\nReading your electricity bill\nPrice per kWh (energy charge, unit rate): what you pay for each kilowatt-hour. Use it in the calculator.\nFixed charge (standing charge, service charge): a fixed amount per day or month, whatever you use. Enter it per month under Fixed charge and tax.\nTaxes and fees: often a percent of the bill.\nTiered or time-of-use rates: some tariffs charge more per kWh above a monthly limit or at peak hours. Use your average price per kWh: the energy charge divided by the kWh on the bill.\n(103 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "11fab807e1475fef",
+   "steps": [
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "Escape"
+    },
+    {
+     "verb": "click",
+     "el": 24
+    }
+   ]
+  },
+  "s": 2.09,
+  "chars": 449,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"11fab807e1475fef\",\"did\":[\"- press = \\\"Escape\\\" -> ok\",\"- click button \\\"= Calculate\\\" -> FAILED: covered by 'Learn more why you are seeing this To offer you free, high-quality content and deliver the': close that first\"]}\nURL: https://www.rapidtables.com/calc/electric/electricity-calculator.html\nTITLE: Electricity Bill Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "11fab807e1475fef",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "close | Learn more why you are seeing this"
+    }
+   ]
+  },
+  "s": 0.06,
+  "chars": 846,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"11fab807e1475fef\"}\nHome | Web | Math | Electricity | Calculators | Converters | Tools\n© RapidTables.com | About | Terms of Use | Privacy Policy | Cookie Settings\nLearn more why you are seeing this\nTo offer you free, high-quality content and deliver the best possible user experience on our website, we and our technology partners (1762) require your consent to store and access personal data on your device. This includes using cookies, unique identifiers and information about your browse activity to show you relevant ads. This may include the following:\nStore and/or access information on a device\n…\nYou can change or withdraw your consent anytime via our footer link or privacy policy page.\nCustomise choicesAccept all & visit the site\nPicture \"Learn more why you are seeing this\": Website CMP logo"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "11fab807e1475fef",
+   "steps": [
+    {
+     "verb": "see",
+     "el": -1,
+     "value": ""
+    }
+   ]
+  },
+  "s": 0.1,
+  "chars": 181,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"11fab807e1475fef\",\"picture\":\"1280x898 of the 1280x1600 window, from 0,0; for what is below it give the value \\\"0,898,1280x702\\\"\"}\n[image]"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "11fab807e1475fef",
+   "steps": [
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "Tab"
+    }
+   ]
+  },
+  "s": 0.38,
+  "chars": 279,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"11fab807e1475fef\",\"did\":[\"- press = \\\"Tab\\\" -> ok\"]}\nURL: https://www.rapidtables.com/calc/electric/electricity-calculator.html\nTITLE: Electricity Bill Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "11fab807e1475fef",
+   "steps": [
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "Tab"
+    },
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "Enter"
+    }
+   ]
+  },
+  "s": 0.82,
+  "chars": 1496,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"11fab807e1475fef\",\"did\":[\"- press = \\\"Tab\\\" -> ok\",\"- press = \\\"Enter\\\" -> ok\"]}\nURL: https://www.rapidtables.com/calc/electric/electricity-calculator.html\nTITLE: Electricity Bill Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [20] combobox \"Price unit\" near \"¢/kWh\" value=\"¢/kWh\" options=[\"¢/kWh\", \"$/kWh\"]\n- [21] button \"Fixed charge and tax (optional)\"\n- [22] textbox \"Fixed charge per month\" near \"Fixed charge and tax (optional)\"\n- [23] textbox \"Tax / VAT\" near \"Fixed charge and tax (optional)\"\n+ [21] button \"Fixed charge and tax (optional)\" near \"Fixed charge per month\"\n+ [22] textbox \"Fixed charge per month\" near \"Tax / VAT\"\n+ [23] textbox \"Tax / VAT\" near \"Fixed charge per month\"\nafter: …\n+ $/kWh\n+ Fixed charge and tax (optional)\n+ Fixed charge per month\n+ $\n+ Tax / VAT\n+ …\nafter: Cost = 7.5 ¢/day × 365.25 = 2739.4 ¢ ≈ $27.39 per year\n- Calculate this example ►\n- Reading your electricity bill\n- Price per kWh (energy charge, unit rate): what you pay for each kilowatt-hour. Use it in the calculator.\n- Fixed charge (standing charge, service charge): a fixed amount per day or month, whatever you use. Enter it per month under Fixed charge and tax.\n- Taxes and fees: often a percent of the bill.\n- Tiered or time-of-use rates: some tariffs charge more per kWh above a monthly limit or at peak hours. Use your average price per kWh: the energy charge divided by the kWh on the bill.\nNEW ON THE PAGE:\nTax / VAT\n%"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "11fab807e1475fef",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 24
+    }
+   ]
+  },
+  "s": 1.71,
+  "chars": 420,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"11fab807e1475fef\",\"did\":[\"- click button \\\"= Calculate\\\" -> FAILED: covered by 'Learn more why you are seeing this To offer you free, high-quality content and deliver the': close that first\"]}\nURL: https://www.rapidtables.com/calc/electric/electricity-calculator.html\nTITLE: Electricity Bill Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "11fab807e1475fef",
+   "steps": [
+    {
+     "verb": "click_at",
+     "el": -1,
+     "value": "1100,850"
+    }
+   ]
+  },
+  "s": 0.07,
+  "chars": 373,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"11fab807e1475fef\",\"did\":[\"- click_at = \\\"1100,850\\\" -> FAILED: click_at(1100.0, 850.0) is out_of_bounds: not inside any observed visual region\"]}\nURL: https://www.rapidtables.com/calc/electric/electricity-calculator.html\nTITLE: Electricity Bill Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "11fab807e1475fef",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Accept all & visit the site"
+    }
+   ]
+  },
+  "s": 0.06,
+  "chars": 607,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"11fab807e1475fef\"}\nYou may consent to the processing described above or access more detailed information and customise your choices. The given consent will apply to this site only. Please take into consideration that some of your personal data processing may rely on legitimate interest which does not require your consent, but you have a right to object to this.\nYou can change or withdraw your consent anytime via our footer link or privacy policy page.\nCustomise choicesAccept all & visit the site\nPicture \"Learn more why you are seeing this\": Website CMP logo"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What does a 750W pool pump cost per month if it runs 5 hours a day, 3 days a week, at 21 cents per kWh? Use the electricity calculator to get dollars and cents.",
+   "skill_id": "act_a5d24e2c4e0d3181",
+   "values": {
+    "watts": "750",
+    "hours": "5",
+    "days": "3",
+    "cents": "21"
+   }
+  },
+  "s": 4.54,
+  "chars": 231,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$10.27\",\"evidence\":\"$10.27\",\"url\":\"https://www.rapidtables.com/calc/electric/electricity-calculator.html?r=,750,W,5,3,1&p=21&pu=s&c=USD\",\"by\":\"saved route\",\"skill_id\":\"act_a5d24e2c4e0d3181\"}"
+ },
+ {
+  "tool": "act_close",
+  "args": {
+   "session_id": "11fab807e1475fef"
+  },
+  "s": 0.01,
+  "chars": 25,
+  "text": "{\"ok\":true,\"closed\":true}"
+ }
+]

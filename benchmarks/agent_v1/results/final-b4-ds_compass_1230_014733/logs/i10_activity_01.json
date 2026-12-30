@@ -1,0 +1,42 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "In the lists at https://pacompendium.com/adult-compendium/, find the MET value given for playing the trombone, standing. Answer with one decimal.",
+   "start_url": "https://pacompendium.com/adult-compendium/",
+   "values": {
+    "activity": "playing the trombone, standing"
+   },
+   "look": "trombone"
+  },
+  "s": 6.26,
+  "chars": 1657,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2d149381e6d3ee97\"}\nURL: https://pacompendium.com/adult-compendium/\nTITLE: 2024 Adult Compendium – Compendium of Physical Activities\nELEMENTS (use the number in `el`):\n[1] link \"Bicycling (01)\" href=/bicycling\n[2] link \"Conditioning Exercises (02)\" href=/conditioning-exercise\n[3] link \"Dancing (03)\" href=/dancing\n[4] link \"Fishing & Hunting (04)\" href=/fishing-hunting\n[5] link \"Home Activities (05)\" href=/home-activities\n[10] link \"Music Playing (10)\" href=/music-playing\n[29] button \"More options\"\nPAGE TEXT:\nSkip to content\n2024 Adult Compendium\nBelow are the 22 Major Headings of the 2024 Adult Compendium for ages 19-59. Select Heading to see Specific Activities and their MET values. At the bottom of the page is the Adult Compendium Tracking Guide.\nBicycling (01)\nConditioning Exercises (02)\nDancing (03)\nFishing & Hunting (04)\nHome Activities (05)\nHome Repair (06)\nInactivity (07)\nLawn & Garden (08)\nMiscellaneous (09)\nMusic Playing (10)\nOccupation (11)\nRunning (12)\nSelf Care (13)\nSexual Activity (14)\nSports (15)\nTransportation (16)\nWalking (17)\nWater Activities (18)\nWinter Activities (19)\nReligious Activities (20)\nVolunteer Activities (21)\nVideo Games (22)\n2024 Adult Compendium – PDF File\n1_2024 Adult Compendium_1_2024Download\nAdult Compendium Tracking Guide (1993, 2000, 2011, 2024)\n4_2024_Adult Compendium Tracking Guide 1-2024Download\nPicture \"2024 Adult Compendium – PDF File\": Embed of 1_2024 Adult Compendium_1_2024.\nPicture \"2024 Adult Compendium – PDF File\": Embed of 4_2024_Adult Compend\n…(more text below)\n(No line says \"trombone\".)\n(23 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "2d149381e6d3ee97",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 10
+    }
+   ]
+  },
+  "s": 1.38,
+  "chars": 782,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2d149381e6d3ee97\",\"did\":[\"- click link \\\"Music Playing (10)\\\" -> ok\"]}\nURL: https://pacompendium.com/music-playing/\nTITLE: Music Playing – Compendium of Physical Activities\nTABS (switch_tab value = number): [0] https://pacompendium.com/adult-compendium/; [1] (current) https://pacompendium.com/music-playing/\nELEMENTS (use the number in `el`):\n[3] button \"More options\"\nPAGE TEXT:\nSkip to content\nMusic Playing\nSpecific Activity Code\tMET Value\tActivity Description\n10010\t1.8\tAccordion, sitting\n10020\t2\n…\nLINES THAT SAY \"trombone\":\n10074\t2.0\tPlaying musical instruments, general\n10077\t2.0\tOrgan, sitting\n10080\t3.5\tTrombone, standing\n10090\t2.5\tTrumpet, standing\n10100\t2.5\tViolin, sitting\n(3 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "2d149381e6d3ee97",
+   "answer": "3.5",
+   "evidence": "10080\t3.5\tTrombone, standing"
+  },
+  "s": 0.37,
+  "chars": 160,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"3.5\",\"evidence\":\"10080 3.5 Trombone, standing\",\"url\":\"https://pacompendium.com/music-playing/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,72 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find how many days to maturity are given for the Waltham Butternut Squash on highmowingseeds.com",
+   "start_url": "https://www.highmowingseeds.com/",
+   "values": {
+    "product": "Waltham Butternut Squash"
+   }
+  },
+  "s": 5.93,
+  "chars": 3688,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"08d92a71d02065f0\",\"saved_routes\":[{\"skill_id\":\"act_ed62a93e68c0b3e3\",\"task\":\"Find the days to maturity for the {product} on highmowingseeds.com\",\"params\":[\"product\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.highmowingseeds.com/\nTITLE: Quality 100% Organic, NON-GMO Seeds- High Mowing Organic Seeds\nELEMENTS (use the number in `el`):\n[0] link \"Privacy Policy\" in dialog\n[1] link \"Storage Preferences\" in dialog\n[2] switch \"Targeted Advertising\" type=checkbox near \"Personalisation\" value=\"on\" unchecked in dialog\n[3] switch \"Personalisation\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[4] switch \"Analytics\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[5] button \"save\" near \"accept all\" in dialog\n[6] button \"accept all\" in dialog\n[7] button \"reject non-essential\" in dialog\n[8] button \"Close this consent banner\" in dialog\n[13] img \"High Mowing Seeds Logo\" near \"About Blog Seed Racks My Account\"\n[14] combobox \"Search Products\" near \"My Cart\"\n[16] button \"VEGETABLES\"\n[23] button \"QUICK ORDER\"\n[24] link \"READY, SET, GROW! Save 10% on Seeds, Supplies & More with discount code HELLO202\" href=/vegetables.html\n[25] link \"HIGH MOWING'S SEASON STARTER KIT Our Comprehensive Set to Help You Get Growing s\" href=/high-mowing-season-starter-kit.html\n[27] img \"Organic Non-GMO Seed Varieties\" near \"HIGH MOWING NON-GMO ORGANIC SEEDS\"\n[28] img \"100% Non-GMO\" near \"HIGH MOWING NON-GMO ORGANIC SEEDS\"\n[29] link \"Learn more here\" href=/ordering-information\n[60] button \"Previous products\"\n[61] button \"Next products\"\n[65] button \"Video description: Introducing 108 New Items for 2027\"\n[85] textbox \"Sign Up for Our Newsletter:\" type=email near \"submit\"\n[86] button \"submit\" near \"Sign Up for Our Newsletter:\"\nPAGE TEXT:\nPicture \"HIGH MOWING NON-GMO ORGANIC SEEDS\": Organic Non-GMO Seed Varieties\nPicture \"HIGH MOWING NON-GMO ORGANIC SEEDS\": 100% Non-GMO\nThis website utilises technologies such as cookies to enable essential site functionality, as well as for analytics, personalisation, and targeted advertising. You may change your settings at any time or accept the default settings. You may close this banner to continue with only essential cookies. Privacy Policy\nStorage Preferences\nTargeted Advertising\nPersonalisation\nAnalytics\nsave\naccept all\nreject non-essential\nAbout Blog Seed Racks My Account\nFree Shipping on Orders over $200*\nREADY, SET, GROW!\nSave 10% on Seeds, \nSupplies & More with\ndiscount code \nHELLO2027\n*For Orders of $50\nor More. Expires 1/2/27\nat midnight. Does not\napply to shipping, tax,\n2 Yard Slings or\nGrow A Row.\nshop now\nHIGH MOWING'S SEASON STARTER KIT\nOur Comprehensive Set to Help You Get Growing\nshop now\nON THE BLOG\nGrow Microgreens at Home\nin 7 Easy Steps\nlearn more\nWhy Buy\nHIGH MOW\n…(further down)\nWe are passionate about supporting the important work of our organic growers and we know that together we can build a greener, more just and community supported world, one seed at a time.\n*Free shipping. All orders over $200 ship for free within the contiguous United States! Learn more here.\nNEW FOR 2027\n…(further down)\nNEW ORGANIC SEED VARIETIES\nEach year, our team of experienced High Mowing growers selects new varieties to add to our catalog. These decisions are made carefully and are based on a rigorous evaluation process on our Vermont trials farm.\nshop now\nNew for 2027\n…(further down)\nsubmit\n© 2026 High Mowing Organic Seeds. All Rights Reserved\nWCAG 2.2 AA (2026)\nAUDIT\n…(more text below)\n(69 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "08d92a71d02065f0",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 7
+    },
+    {
+     "verb": "fill",
+     "el": 14,
+     "value": "Waltham Butternut"
+    },
+    {
+     "verb": "press",
+     "el": 14,
+     "value": "Enter"
+    }
+   ]
+  },
+  "s": 7.68,
+  "chars": 2799,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"08d92a71d02065f0\",\"did\":[\"- click button \\\"reject non-essential\\\" -> ok\",\"- fill combobox \\\"Search Products\\\" = \\\"Waltham Butternut\\\" -> ok\",\"- press combobox \\\"Search Products\\\" = \\\"Enter\\\" -> ok\"]}\nURL: https://www.highmowingseeds.com/catalogsearch/result/?q=Waltham+Butternut\nTITLE: Search results for: 'Waltham Butternut'\nELEMENTS (use the number in `el`):\n[0] button \"Cookie Preferences\"\n[6] combobox \"Search Products\" near \"My Cart\" value=\"Waltham Butternut\"\n[8] button \"VEGETABLES\"\n[15] button \"QUICK ORDER\"\n[16] link \"View as Grid\"\n[17] button \"10 per page\" near \"View as\"\n[18] button \"sort by relevance\"\n[19] link \".product-image-container-17914 { width: 360px; height: auto; aspect-ratio: 360 /\" near \"Waltham Butternut Squash\" href=/organic-non-gmo-waltham-butt…\n[20] link \"Waltham Butternut Squash\" href=/organic-non-gmo-waltham-butternut-squash.html\n[21] button \"1/8 oz - $4.35\" near \"Size:\"\n[22] textbox \"Qty:\" type=number near \"add to cart\" value=\"1\"\n[23] button \"add to cart\" near \"Qty:\"\n[24] button \"Compare\" near \"compare wishlist\"\n[25] button \"WishList\" near \"compare wishlist\"\n[26] button \"10 per page\" near \"View as\"\n[27] button \"Category\" near \"Vegetables- View All 1\"\n[28] checkbox \"Vegetables- View All 1 item\" type=checkbox value=\"on\" unchecked\n[29] checkbox \"Southern Varieties 1 item\" type=checkbox value=\"on\" unchecked\n[30] checkbox \"Pollinator Friendly Picks 1 item\" type=checkbox value=\"on\" unchecked\n[31] checkbox \"Vegetables for Canning 1 item\" type=checkbox value=\"on\" unchecked\n[32] checkbox \"Storage Crops 1 item\" type=checkbox value=\"on\" unchecked\n[33] checkbox \"Available in Stores 1 item\" type=checkbox value=\"on\" unchecked\n[34] button \"Seed Type\"\n[35] button \"Days to Maturity\"\n[36] link \"Get Our Seed Catalog!\" near \"COMPARE PRODUCTS\" href=https://forms.gle/boF1MNoB45DB5Bz89\n[52] textbox \"Sign Up for Our Newsletter:\" type=email near \"submit\"\n[53] button \"submit\" near \"Sign Up for Our Newsletter:\"\n[58] link \"Powered By Zenyth\" href=https://www.zenythgroup.com in frame \"/badge/v2/6a8c83108931762986cbb538_6a8c83848931762986cbb645?699\"\nPAGE TEXT:\nBox \"super_attribute[180]\": 60\nMy Cart\nSEARCH RESULTS FOR: 'WALTHAM BUTTERNUT'\nView as\nList\nGrid\n10 per page\nsort by relevance\nSet Ascending Direction\nWaltham Butternut Squash\n$4.35\nSize:\n1/8 oz - $4.35\nQty:\n add to cart\n compare  wishlist\n10 per page\nCategory\n Vegetables- View All 1\nitem\n Southern Varieties 1\nitem\n Pollinator Friendly Picks 1\nitem\n Vegetables for Canning 1\nitem\n Storage Crops 1\nitem\n Available in Stores 1\nitem\nSeed Type\nDays to Maturity\nCOMPARE PRODUCTS\nYou have no items to compare.\nSign Up for Our Newsletter:\n© 2026 High Mowing Organic Seeds. All Rights Reserved\nWCAG 2.2 AA (2026)\nAUDIT\n(31 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "08d92a71d02065f0",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 20
+    }
+   ]
+  },
+  "s": 3.96,
+  "chars": 2854,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"08d92a71d02065f0\",\"did\":[\"- click link \\\"Waltham Butternut Squash\\\" -> ok\"]}\nURL: https://www.highmowingseeds.com/organic-non-gmo-waltham-butternut-squash.html\nTITLE: Organic Non-GMO Waltham Butternut Squash Seeds from High Mowing Organic Seeds\nELEMENTS (use the number in `el`):\n[0] button \"Cookie Preferences\"\n[6] combobox \"Search Products\" near \"My Cart\"\n[8] button \"VEGETABLES\"\n[15] button \"QUICK ORDER\"\n[16] link \"Home\" near \"Home Waltham Butternut Squash\" href=/\n[17] img \"main product photo\" near \"Skip to the end of the images gallery\"\n[18] button \"1/8 oz - $4.35\"\n[19] textbox \"Qty\" type=number near \"add to cart\" value=\"1\"\n[20] button \"add to cart\"\n[21] link \"add to compare\" near \"add to compare view compare add to wishlist\"\n[22] link \"view compare\" near \"add to compare view compare add to wishlist\" href=/catalog/product_compare/index/uenc/aHR0cHM6Ly93d3cuaGlnaG1vd2luZ3NlZ\n[23] link \"add to wishlist\" near \"add to compare view compare add to wishlist\"\n[24] tab \"seed specifications\"\n[25] tab \"growing information\"\n[26] link \"Product Page Link\" near \"Autumn Frost F1 Specialty Butternut Squash\" href=/organic-non-gmo-autumn-frost…\n[27] link \"Autumn Frost F1 Specialty Butternut Squash\" near \"Brûlée Butternut Squash\" href=/organic-non-gmo-autumn-frost-f1-specialty-butternut-squash.html\n[29] link \"Brûlée Butternut Squash\" near \"Autumn Frost F1 Specialty Butternut Squash\" href=/organic-non-gmo-brulee-butternut-squash.html\n[31] link \"Havana F1 Butternut Squash\" near \"Autumn Frost F1 Specialty Butternut Squash\" href=/organic-non-gmo-havana-f1-winter-squash.html\n[32] link \"find out\" href=/why-buy-organic\n[48] textbox \"Sign Up for Our Newsletter:\" type=email near \"submit\"\n[49] button \"submit\" near \"Sign Up for Our Newsletter:\"\nPAGE TEXT:\nMy Cart\nHome  Waltham Butternut Squash\nSkip to the end of the images gallery\nSkip to the beginning of the images gallery\nCucurbita moschata\nWALTHAM BUTTERNUT SQUASH\nDays to Maturity: 105 DAYS\nSKU 2940-A\n$4.35\nSize\n1/8 oz - $4.35\nadd to cart\nadd to compare  view compare  add to wishlist\nBy far the most widely grown open-pollinated butternut with delicious, finely textured dark orange flesh.\nUniform fruits with smooth, tan skin that is easily peeled with a potato peeler. Our strain has been selected for uniformity of size, shape and yields. Excellent keeper if cured properly.\nStores well\nVining\nUniform\n4-5 lbs\nOpen-Pollinated\nseed specifications\ngrowing information\nYOU MAY BE INTERESTED IN...\nAutumn Frost F1 Specialty Butternut Squash\nBrûlée Butternut Squash\nHavana F1 Butternut Squash\nWHY BUY ORGANIC SEEDS?\nfind out\nSign Up for Our Newsletter:\n© 2026 High Mowing Organic Seeds. All Rights Reserved\nWCAG 2.2 AA (2026)\nAUDIT\nPicture \"Skip to the end of the images gallery\": main product photo\n(34 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "08d92a71d02065f0",
+   "answer": "105 days",
+   "evidence": "Days to Maturity: 105 DAYS",
+   "params": [
+    {
+     "name": "product",
+     "value": "Waltham Butternut Squash"
+    }
+   ]
+  },
+  "s": 1.9,
+  "chars": 201,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"105 days\",\"evidence\":\"Days to Maturity: 105 DAYS\",\"url\":\"https://www.highmowingseeds.com/organic-non-gmo-waltham-butternut-squash.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,16 @@
+all          n= 60 right= 55 wrong= 0 unsure= 5 mean= 13.94s med= 10.94s p90= 22.12s $0.3233 calls=220
+first visit  n= 11 right= 11 wrong= 0 unsure= 0 mean= 15.77s med= 16.25s p90= 20.07s $0.0720 calls=49
+repeats      n= 44 right= 40 wrong= 0 unsure= 4 mean= 13.84s med= 10.03s p90= 23.00s $0.2127 calls=149
+exact        n= 11 right= 11 wrong= 0 unsure= 0 mean= 10.58s med=  7.95s p90= 19.12s $0.0049 calls=5
+same shape   n= 11 right= 11 wrong= 0 unsure= 0 mean= 13.33s med=  9.04s p90= 21.35s $0.0545 calls=31
+reworded     n= 11 right=  9 wrong= 0 unsure= 2 mean= 19.44s med= 10.49s p90= 37.10s $0.0754 calls=58
+related      n=  5 right=  4 wrong= 0 unsure= 1 mean= 10.78s med=  9.51s p90= 22.12s $0.0386 calls=22
+first visit: mean 2.45s of loading pages (2.2 pages), 13.32s without it
+repeats: mean 1.66s of loading pages (2.2 pages), 12.18s without it
+failure classes: external=3, first_step=2
+failure categories: discovery=2, infrastructure=3
+  i5_driver_origin_05 unsure unsure class=first_step failure=stuck at=None None | want Dumfries | stopped after sending data: stuck
+  i7_film_crew_04 unsure unsure class=external failure=external at=None None | want Jack Harris | the site shows a human check; Compass does not get past those
+  i7_film_crew_05 unsure unsure class=external failure=external at=None None | want Reginald Mills | the site shows a human check; Compass does not get past those
+  i7_film_crew_06 unsure unsure class=external failure=external at=None None | want Douglas Slocombe | the site shows a human check; Compass does not get past those
+  i8_kitchen_size_04 unsure unsure class=first_step failure=stuck at=None None | want 33.5 | stopped after sending data: stuck

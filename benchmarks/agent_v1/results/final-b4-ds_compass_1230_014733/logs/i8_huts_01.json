@@ -1,0 +1,64 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find how many bunk beds Hidden Falls Hut in Fiordland National Park has",
+   "start_url": "https://www.doc.govt.nz/",
+   "values": {
+    "hut": "Hidden Falls Hut",
+    "park": "Fiordland National Park"
+   },
+   "look": "bunk beds | Hidden Falls Hut"
+  },
+  "s": 8.51,
+  "chars": 3914,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"89d4a796d85fe8e1\"}\nURL: https://www.doc.govt.nz/\nTITLE: Department of Conservation\nELEMENTS (use the number in `el`):\n[2] link \"Parks & recreation\" href=/parks-and-recreation/\n[3] button \"Parks & recreation submenu\"\n[5] button \"Nature submenu\"\n[7] button \"Get involved submenu\"\n[9] button \"Our work submenu\"\n[12] textbox \"Search\" near \"Log in\"\n[13] button \"Search\"\n[14] button \"Show image caption\"\n[15] img \"A family walking along a cliff track with sweeping views of the coastline below.\" near \"Haere mai\"\n[16] link \"Online bookings\"\n[17] link \"Walking\" href=/parks-and-recreation/things-to-do/walking-and-tramping/\n[18] link \"Know before you go\"\n[19] link \"Huts\" href=/parks-and-recreation/places-to-stay/stay-in-a-hut/\n[20] link \"Camping\" href=/parks-and-recreation/places-to-stay/stay-at-a-campsite/\n[23] link \"Predator Free 2050\"\n[29] img \"Know before you go\" near \"Take care of Aotearoa, and always be prepared for your trip.\"\n[33] img \"Wear your love for nature\" near \"Love nature? Wear it on your chest like a tuft of white plum\"\n[35] img \"Do your bit for nature\" near \"Discover small ways you can reconnect with nature and make a\"\n[37] img \"Short Walks\" near \"Discover some of our best short walks. They’re easy to get t\"\n[39] img \"How you can help with H5 bird flu\" near \"Give wildlife space. Don’t touch it. Report it.\"\n[42] img \"Temporary pause on paid parking at Kura Tāwhiti/Castle Hill\" near \"DOC will temporarily pause recently introduced parking fees \"\n[43] link \"Temporary pause on paid parking at Kura Tāwhiti/Castle Hill\" near \"DOC will temporarily pause recently introduced parking fees \" href=/news/media-releases/2026-media-releases/temporary-pause-on-paid-parking-at-kura-tawhiticastle-hill/\n[44] img \"Innovation investment for Fiordland islands\" near \"Innovative predator detection technology will help protect i\"\n[45] link \"Innovation investment for Fiordland islands\"\n[46] img \"Water dragon concerns at Levin reserve\" near \"DOC is urging people not to release unwanted pets into the w\"\n[48] img \"Effort to reopen tracks makes great progress\" near \"DOC rangers are this week continuing the massive job of repa\"\nPAGE TEXT:\nSkip to main content\nParks & recreation\nParks & recreation\nShow image caption\nHaere mai\nOnline bookings\nWalking\nKnow before you go\nHuts\nCamping\nHunting\nFishing\nPredator Free 2050\nPermissions\nHeritage\nPublications\nMaps\nRoyal Cam\nKnow before you go\nTake care of Aotearoa, and always be prepared for your trip.\nBlog\n21 December 2026\nInto the wild – a partnership dream\nThe Takahē Recovery Programme is the longest running species conservation programme in New Zealand.\nMore\nconservation blog posts\nFeatured\nWear your love for nature\nLove nature? Wear it on your chest like a tuft of white plumage.\nDo your bit for nature\nDiscover small ways you can reconnect with nature and make a big difference.\nShort Walks\nDiscover some of our best short walks. They’re easy to get to and great for families – there’s something for everyone.\nHow you can help with H5 bird flu\nGive wildlife space. Don’t touch it. Report it.\nMore\nnew pages on this site\nMedia releases\nTemporary pause on paid parking at Kura Tāwhiti/C\n…(further down)\nDOC will temporarily pause recently introduced parking fees at the Kura Tāwhiti/Castle Hill carpark, following road safety concerns at the busy State Highway 73 site.\nInnovation investment for Fiordland islands\nInnovative predator detection technology will help protect important Fiordland island sanctuaries thanks to investment from the Leslie Hutchins Conservation Foundation (LHCF).\nWater dragon concerns at Levin reserve\nDOC is urging people not to release unwanted pets into the wild, following repeated sightings of exotic water dragons at Papaitonga Scenic Reserve, near Levin.\n…(more text below)\n(No line says \"bunk beds | Hidden Falls Hut\".)\n(39 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "89d4a796d85fe8e1",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "Hidden Falls Hut"
+    },
+    {
+     "verb": "press",
+     "el": 12,
+     "value": "Enter"
+    }
+   ]
+  },
+  "s": 4.41,
+  "chars": 2067,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"89d4a796d85fe8e1\",\"did\":[\"- fill textbox \\\"Search\\\" = \\\"Hidden Falls Hut\\\" -> ok\",\"- press textbox \\\"Search\\\" = \\\"Enter\\\" -> ok\"]}\nURL: https://www.doc.govt.nz/search-results/?query=Hidden%20Falls%20Hut\nTITLE: Search results\nELEMENTS (use the number in `el`):\n[3] button \"Parks & recreation submenu\"\n[5] button \"Nature submenu\"\n[7] button \"Get involved submenu\"\n[9] button \"Our work submenu\"\n[12] textbox \"Search\" near \"Log in\"\n[14] textbox \"Search\"\n[15] button \"Search\"\n[16] link \"Hidden Falls Hut: Fiordland National Park: Fiordland region\" near \"This is serviced 12-bunk hut is in northern Fiordland.\" href=/parks-and-recreation/places-to-go/fiordland/places/fiordland-national-park/t\n[17] link \"https://www.doc.govt.nz/parks-and-recreation/places-to-go/fiordland/places/fiord\" href=/parks-and-recreation/places-to-go/fiordland/places/fiordland-national-park/t\n[18] link \"Hollyford Track: Hidden Falls Track: Fiordland National Park, Fiordland region\" href=/parks-and-recreation/places-to-go/fiordland/places/fiordland-national-park/t\n[36] link \"sunrise hut\" near \"sunrise hut <>,\" href=/search-results/?query=sunrise hut\n[37] link \"speargrass hut\" near \"speargrass hut <>,\" href=/search-results/?query=speargrass hut\n[40] link \"Page 1\" href=/search-results/?query=Hidden+Falls+Hut&p=1\n[41] link \"Page 2\" href=/search-results/?query=Hidden+Falls+Hut&p=2\n[42] link \"Page 3\" href=/search-results/?query=Hidden+Falls+Hut&p=3\n[43] link \"Next\" href=/search-results/?query=Hidden+Falls+Hut&p=2\nPAGE TEXT:\nSkip to main content\nParks & recreation\nParks & recreation\nSearch results\n23 results for \"Hidden Falls Hut\"\nHidden Falls\n…\nLINES THAT SAY \"bunk beds | Hidden Falls Hut\":\nSearch\nSearch\n23 results for \"Hidden Falls Hut\"\nHidden Falls Hut: Fiordland National Park: Fiordland region\nThis is serviced 12-bunk hut is in northern Fiordland.\nhttps://www.doc.govt.nz/parks-and-recreation/places-to-go/fiordland/places/fiordland-national-park/things-to-do/huts/hidden-falls-hut/\n(42 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "89d4a796d85fe8e1",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 16
+    }
+   ]
+  },
+  "s": 3.32,
+  "chars": 2611,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"89d4a796d85fe8e1\",\"did\":[\"- click link \\\"Hidden Falls Hut: Fiordland National Park: Fiordland region\\\" -> ok\"]}\nURL: https://www.doc.govt.nz/parks-and-recreation/places-to-go/fiordland/places/fiordland-national-park/things-to-do/huts/hidden-falls-hut/\nTITLE: Hidden Falls Hut: Fiordland National Park: Fiordland region\nELEMENTS (use the number in `el`):\n[2] link \"Parks & recreation\" href=/parks-and-recreation/\n[3] button \"Parks & recreation submenu\"\n[5] button \"Nature submenu\"\n[7] button \"Get involved submenu\"\n[9] button \"Our work submenu\"\n[12] textbox \"Search\" near \"Log in\"\n[13] button \"Search\"\n[17] link \"Fiordland\" near \"Home\" href=/parks-and-recreation/places-to-go/fiordland/\n[19] button \"Show image caption\" near \"Located in Fiordland National Park and Hollyford Valley area\"\n[21] link \"Fiordland National Park\" near \"Located in Fiordland National Park and Hollyford Valley area\"\n[23] link \"Fiordland\" near \"Located in Fiordland National Park and Hollyford Valley area\" href=/parks-and-recreation/places-to-go/fiordland\n[24] button \"Hollyford Track access affected by road closure | Slip on Hollyford Track | Stor\"\n[26] button \"Save\" near \"View saved (0)\"\n[32] button \"Expand all\"\n[33] button \"Fees and bookings\"\n[34] button \"Getting there\"\n[35] button \"Know before you go\"\n[38] link \"fiordlandvc@doc.govt.nz\" near \"Email: fiordlandvc@doc.govt.nz\" href=mailto:fiordlandvc@doc.govt.nz\n[55] button \"Zoom in\" near \"3D\" disabled in frame \"/map/index.html?banner=0&layerlist=0&bas~cd73fdd9\"\n[56] button \"Zoom out\" near \"3D\" disabled in frame \"/map/index.html?banner=0&layerlist=0&bas~cd73fdd9\"\n[57] button \"3D\" near \"Base map ▼\" in frame \"/map/index.html?banner=0&layerlist=0&bas~cd73fdd9\"\n[58] button \"Base map ▼\" in frame \"/map/index.html?banner=0&layerlist=0&bas~cd73fdd9\"\n[59] button \"DOC features ▼\" in frame \"/map/index.html?banner=0&layerlist=0&bas~cd73fdd9\"\nPAGE TEXT:\nPicture \"Hidden Falls Hut\": Hidden Falls hut, Fiordland.\nSkip to main content\nParks & recreation\nParks & recreation\nHome\n…\nLINES THAT SAY \"bunk beds | Hidden Falls Hut\":\nPicture \"Hidden Falls Hut\": Hidden Falls hut, Fiordland.\nSkip to main content\nParks & recreation\n…\nFiordland\nFiordland National Park\nHidden Falls Hut\nShow image caption\nHidden Falls Hut\nLocated in Fiordland National Park and Hollyford Valley area in the Fiordland region\nHollyford Track access affected by road closure | Slip on Hollyford Track | Storm damaged bridges on Hollyford Track\n…\nBookings required\nFacilities\n12 bunk beds\nExpand all\nFees and bookings\n(37 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "89d4a796d85fe8e1",
+   "answer": "12 bunk beds",
+   "evidence": "12 bunk beds"
+  },
+  "s": 4.37,
+  "chars": 248,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"12 bunk beds\",\"evidence\":\"12 bunk beds\",\"url\":\"https://www.doc.govt.nz/parks-and-recreation/places-to-go/fiordland/places/fiordland-national-park/things-to-do/huts/hidden-falls-hut/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

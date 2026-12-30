@@ -1,0 +1,60 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the year the Wakefield Library in the Bronx opened, on nypl.org/locations",
+   "start_url": "https://www.nypl.org/locations",
+   "values": {
+    "library": "Wakefield Library",
+    "borough": "Bronx"
+   },
+   "look": "Wakefield | opened | established"
+  },
+  "s": 13.32,
+  "chars": 3239,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e423c510d0b07991\",\"saved_steps\":{\"for\":\"Find the year the New York Public Library gives for the opening of the {branch} branch building in the Bronx.\",\"done_with\":{\"branch\":\"Wakefield Library\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.nypl.org/locations/wakefield\nTITLE: Wakefield Library | The New York Public Library\nALERTS: Wakefield Library will reopen on Monday, January 4. See information about ongoing renovation work and nearby branches below.\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"NYPL Header Logo\" rect=(16,81,172x97)\nELEMENTS (use the number in `el`):\n[1] button \"My Account\" near \"Locations\"\n[7] combobox \"Select Language\" near \"English\" value=\"English\" options=[\"Select Language\", \"English\", \"العربية\", \"বাংলা\", \"简体中文\", \"繁體中文\"] (15 in all)\n[15] button \"Open Search\"\n[21] link \"wakefield@nypl.org\" href=mailto:wakefield@nypl.org\n[23] tab \"Regular Hours\"\n[24] tab \"Upcoming Hours\"\n[28] link \"Allerton Library\" near \"Allerton Library (2740 Barnes Avenue) ♿Fully accessible\" href=/locations/allerton\n[29] link \"Edenwald Library\" near \"Edenwald Library (1255 E 233rd Street) ♿Fully accessible\" href=/locations/edenwald\n[30] link \"Eastchester Library\" near \"Eastchester Library (1385 East Gun Hill Road) ♿Fully accessi\" href=/locations/eastchester\n[42] link \"NYPL After School\" near \"Join us for NYPL After School, our free drop-in program for \"\n[44] link \"Get Event Updates for Wakefield Library\" href=https://pub.email.nypl.org/updates-location?location=Wakefield%20Library\nPAGE TEXT:\nPicture \"Discover all the Library has to offer! Visit your local branch for books, Wi-Fi,\": Red rectangle graphic with b\n…\nLINES THAT SAY \"Wakefield | opened | established\":\nPicture \"Discover all the Library has to offer! Visit your local branch for books, Wi-Fi,\": Red rectangle graphic with bold white text that reads: The Library is here for you.\nPicture \"The New York Public Library is committed to sustainability and energy-efficiency\": Green graphic featuring an icon of three revolving leaves to represent energy efficiency.\nPicture \"Teen Center at Wakefield Library\": Interior photo of Wakefield Library Teen Center.\nPicture \"NYPL After School\": Illustration of a book opening to math, science, and art-related icons.\nPicture \"Get Event Updates for Wakefield Library\": Red outline illustration of an envelope with a checkmark in a circle in the top right corner\nPicture \"Additional E-Materials & Databases\": A library patron sits at a laptop\nPicture \"From Our Blog\": A library patron types on a laptop\nPicture \"About the Library\": Interior view of Wakefield\nPicture \"Language\": NYPL Main Building Facade\nPicture \"Language\": The New York Public Library\n…\nSearch\nHome/Locations/\nWakefield Library\nWakefield Library will reopen on Monday, January 4. See information about ongoing renovation work and nearby branches below.\nWakefield Library\nVisit\nRead\n…\nBronx, NY 10466\n718-652-4663\nwakefield@nypl.org\nDirections\nPartially Accessible\n(84 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e423c510d0b07991",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "building | years | opened | opened in | Since"
+    }
+   ]
+  },
+  "s": 0.05,
+  "chars": 1946,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e423c510d0b07991\"}\n[94] img \"NYPL Main Building Facade\" near \"© The New York Public Library, 2026\"\nPicture \"From Our Blog\": A library patron types on a laptop\nPicture \"About the Library\": Interior view of Wakefield\nPicture \"Language\": NYPL Main Building Facade\nPicture \"Language\": The New York Public Library\nSkip to Main Content\n…\nFind Us On\nFacebook\nWakefield Library will reopen on Monday, January 4, after a temporary closure to prepare our building for renovation. The branch will remain open for the remainder of the renovation work with some minor operational changes. This work will improve ADA accessibility and help beautify the building. \nDuring this process, patrons will enter via the ground-level entrance on the north side of the building, and the elevator will be out of service. The children’s area will move downstairs. Renovations are expected to be completed in 2028.\nWe appreciate your patience and understanding as we work to improve our building, and encourage you to take advantage of nearby branches as well: \nAllerton Library (2740 Barnes Avenue) ♿Fully accessible\nEdenwald Library (1255 E 233rd Street) ♿Fully accessible\n…\nDid you know? The Library no longer charges late fines! Find out more and plan your visit. \nPlease note: Due to new Library policy, e-bikes, e-scooters, and electronic transportation devices are not permitted inside any NYPL location. This does not apply to mobility aids.\nThe New York Public Library is committed to sustainability and energy-efficiency across our locations, whether we’re building new net-zero libraries or continually improving and updating our existing infrastructure with energy-efficient lighting and systems, support for alternative energy, participation in demand response programs, and much more.\nLearn more about the energy efficiency projects completed at NYPL locations across New York City.\nTeen Center at Wakefield Library"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e423c510d0b07991",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "About the Library | history | History | 19"
+    }
+   ]
+  },
+  "s": 0.08,
+  "chars": 1309,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e423c510d0b07991\"}\n[65] img \"Interior view of Wakefield\" near \"About the Library\"\nPicture \"Additional E-Materials & Databases\": A library patron sits at a laptop\nPicture \"From Our Blog\": A library patron types on a laptop\nPicture \"About the Library\": Interior view of Wakefield\nPicture \"Language\": NYPL Main Building Facade\nPicture \"Language\": The New York Public Library\n…\nCheck out digital resources, tech equipment, art materials, and more at our newly expanded Teen Center. Made possible by Google.org. Learn more.\nRequest a Class Visit or Group Tour\nLearn more about the Library’s wide array of free resources, classes, events, and more! Book an in-person or virtual class visit or group tour now.\nRequest\nFeatured at Wakefield Library\n…\nFrom Our Blog\nCheck out explorations on a wide array of topics, programs, and services across the Library.\nAbout the Library\nThe Wakefield Branch of The New York Public Library is located one block west of 229th Street and White Plains Road, adjacent to the offices of Bronx Community Board #12. Opened in 1938, its main floor houses the adult, young adult, and children's collections available for borrowing and use in the library.\nLearn more about this location\nLearn about capital construction projects at this location"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e423c510d0b07991",
+   "answer": "1938",
+   "evidence": "Opened in 1938, its main floor houses the adult, young adult, and children's collections available for borrowing and use in the library."
+  },
+  "s": 0.82,
+  "chars": 270,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1938\",\"evidence\":\"Opened in 1938, its main floor houses the adult, young adult, and children's collections available for borrowing and use in the library.\",\"url\":\"https://www.nypl.org/locations/wakefield\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,54 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find how many days until harvest Cherokee Purple Tomato takes at High Mowing Seeds",
+   "start_url": "https://www.highmowingseeds.com/",
+   "values": {
+    "product": "Cherokee Purple Tomato"
+   },
+   "look": "Cherokee Purple days harvest"
+  },
+  "s": 3.92,
+  "chars": 4983,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"cf2d65e1e15e54c3\",\"saved_routes\":[{\"skill_id\":\"act_b9fc70b63a781287\",\"task\":\"Find how many days to maturity are given for the {product} on highmowingseeds.com\",\"params\":[\"product\"],\"here\":false},{\"skill_id\":\"act_ed62a93e68c0b3e3\",\"task\":\"Find the days to maturity for the {product} on highmowingseeds.com\",\"params\":[\"product\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.highmowingseeds.com/\nTITLE: Quality 100% Organic, NON-GMO Seeds- High Mowing Organic Seeds\nELEMENTS (use the number in `el`):\n[0] link \"Privacy Policy\" in dialog\n[1] link \"Storage Preferences\" in dialog\n[2] switch \"Targeted Advertising\" type=checkbox near \"Personalisation\" value=\"on\" unchecked in dialog\n[3] switch \"Personalisation\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[4] switch \"Analytics\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[5] button \"save\" near \"accept all\" in dialog\n[6] button \"accept all\" in dialog\n[7] button \"reject non-essential\" in dialog\n[8] button \"Close this consent banner\" in dialog\n[13] img \"High Mowing Seeds Logo\" near \"About Blog Seed Racks My Account\"\n[14] combobox \"Search Products\" near \"My Cart\"\n[16] button \"VEGETABLES\"\n[23] button \"QUICK ORDER\"\n[24] link \"READY, SET, GROW! Save 10% on Seeds, Supplies & More with discount code HELLO202\" href=/vegetables.html\n[25] link \"HIGH MOWING'S SEASON STARTER KIT Our Comprehensive Set to Help You Get Growing s\" href=/high-mowing-season-starter-kit.html\n[26] link \"ON THE BLOG Grow Microgreens at Home in 7 Easy Steps learn more\" href=/blog/microgreens-7-easy-steps/\n[27] img \"Organic Non-GMO Seed Varieties\" near \"HIGH MOWING NON-GMO ORGANIC SEEDS\"\n[28] img \"100% Non-GMO\" near \"HIGH MOWING NON-GMO ORGANIC SEEDS\"\n[29] link \"Learn more here\" href=/ordering-information\n[31] link \"The Winter Harvest Handbook by Eliot Coleman\" href=/winter-harvest-handbook-by-eliot-coleman.html\n[43] link \"Harvest Shears: Long, Straight Carbon Steel\" near \"The Winter Harvest Handbook by Eliot Coleman\" href=/harvest-shears-long-straight-carbon-steel.html\n[60] button \"Previous products\" near \"The Winter Harvest Handbook by Eliot Coleman\"\n[61] button \"Next products\" near \"The Winter Harvest Handbook by Eliot Coleman\"\n[65] button \"Video description: Introducing 108 New Items for 2027\"\n[85] textbox \"Sign Up for Our Newsletter:\" type=email near \"submit\"\n[86] button \"submit\" near \"Sign Up for Our Newsletter:\"\n[92] button \"Play video\" near \"Introducing 108 New Items for 2027\" in frame \"pagebuilder-video-1\"\n[93] button \"Hide player controls\" near \"Introducing 108 New Items for 2027\" in frame \"pagebuilder-video-1\"\n[95] link \"High Mowing Organic Seeds\" href=/channel/UCsRBnB_jV3kPehh7wyRYKKA in frame \"pagebuilder-video-1\"\n[96] button \"thumbnail-image\" near \"5.12k subscribers\" in frame \"pagebuilder-video-1\"\n[97] button \"Share\" near \"Watch on\" in frame \"pagebuilder-video-1\"\nPAGE TEXT:\nPicture \"HIGH MOWING NON-GMO ORGANIC SEEDS\": Organic Non-GMO Seed Varieties\nPicture \"HIGH MOWING NON-GMO ORGANIC SEEDS\": 100% Non-GMO\nThis website utilises technologies such as cookies to enable essential site functionality, as well as for analytics, personalisation, and targeted advertising. You may change your settings at any time or accept the default settings. You may close this banner to continue with only essential cookies. Privacy Policy\nStorage Preferences\nTargeted Advertising\nPersonalisation\nAnalytics\nsave\naccept all\nreject non-essential\nAbout Blog Seed Racks My Account\nFree Shipping on Orders over $200*\nREADY, SET, GROW!\nSave 10% on Seeds, \nSupplies & More with\ndiscount code \nHELLO2027\n*For Orders of $50\nor More. Expires 1/2/27\nat midnight. Does not\napply to shipping, tax,\n2 Yard Slings or\nGrow A Row.\nshop now\nHIGH MOWING'S SEASON STARTER KIT\nOur Comprehensive Set to Help You Get Growing\nshop now\nON THE BLOG\nGrow Microgreens at Home\nin 7 Easy Steps\nlearn more\nWhy Buy\nHIGH MOW\n…(further down)\nNEW FOR 2027\nThe Winter Harvest Handbook by Eliot Coleman\nRiccia Endive\nCuisse de Poulet Shallot\n…(further down)\nTemptress F1 Sweet Corn\nHarvest Shears: Long, Straight Carbon Steel\nThe Winter Harvest Handbook by Eliot Coleman\nRiccia Endive\nCuisse de Poulet Shallot\n…(further down)\nHarvest Shears: Long, Straight Carbon Steel\n…(further down)\nNEW ORGANIC SEED VARIETIES\nEach year, our team of experienced High Mowing growers selects new varieties to add to our catalog. These decisions are made carefully and are based on a rigorous evaluation process on our Vermont trials farm.\nshop now\nNew for 2027\n…(further down)\nsubmit\n© 2026 High Mowing Organic Seeds. All Rights Reserved\nWCAG 2.2 AA (2026)\nAUDIT\nIntroducing 108 New Items for 2027\nHigh Mowing Organic Seeds\nHigh Mowing Organic Seeds\n5.12k subscribers\nWatch on\n…(more text below)\n(No line says \"Cherokee Purple days harvest\".)\n(68 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find how many days to maturity are given for the Cherokee Purple Tomato on highmowingseeds.com",
+   "values": {
+    "product": "Cherokee Purple Tomato"
+   },
+   "skill_id": "act_ed62a93e68c0b3e3"
+  },
+  "s": 14.54,
+  "chars": 226,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"72 DAYS\",\"evidence\":\"Days to Maturity: 72 DAYS\",\"url\":\"https://www.highmowingseeds.com/organic-non-gmo-cherokee-purple-tomato.html\",\"by\":\"saved route\",\"skill_id\":\"act_ed62a93e68c0b3e3\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What does the High Mowing Seeds page for Cherokee Purple Tomato state for Days to Maturity?",
+   "start_url": "https://www.highmowingseeds.com/organic-non-gmo-cherokee-purple-tomato.html",
+   "values": {
+    "product": "Cherokee Purple Tomato"
+   },
+   "look": "Days to Maturity"
+  },
+  "s": 4.51,
+  "chars": 2253,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"130838d8acf5e713\",\"saved_routes\":[{\"skill_id\":\"act_ed62a93e68c0b3e3\",\"task\":\"Find the days to maturity for the {product} on highmowingseeds.com\",\"params\":[\"product\"],\"here\":false},{\"skill_id\":\"act_b9fc70b63a781287\",\"task\":\"Find how many days to maturity are given for the {product} on highmowingseeds.com\",\"params\":[\"product\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.highmowingseeds.com/organic-non-gmo-cherokee-purple-tomato.html\nTITLE: Organic Non-GMO Cherokee Purple Tomato Seeds from High Mowing Organic Seeds\nELEMENTS (use the number in `el`):\n[2] switch \"Targeted Advertising\" type=checkbox near \"Personalisation\" value=\"on\" unchecked in dialog\n[3] switch \"Personalisation\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[4] switch \"Analytics\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[5] button \"save\" near \"accept all\" in dialog\n[6] button \"accept all\" in dialog\n[7] button \"reject non-essential\" in dialog\n[8] button \"Close this consent banner\" in dialog\n[13] link \"High Mowing Seeds Logo\" href=/\n[14] combobox \"Search Products\" near \"My Cart\"\n[16] button \"VEGETABLES\"\n[23] button \"QUICK ORDER\"\n[26] button \"1/10 gram - $4.35\"\n[27] textbox \"Qty\" type=number near \"add to cart\" value=\"1\"\n[28] button \"add to cart\"\n[32] tab \"seed specifications\"\n[33] tab \"growing information\"\n[35] link \"Pruden's Purple Tomato\" near \"Indigo Apple Tomato\" href=/organic-non-gmo-pruden-s-purple-tomato.html\n[37] link \"Indigo Apple Tomato\" near \"Pruden's Purple Tomato\" href=/organic-non-gmo-indigo-apple-tomato.html\n[39] link \"Rose de Berne Tomato\" near \"Pruden's Purple Tomato\" href=/organic-non-gmo-rose-de-berne-tomato.html\n[56] textbox \"Sign Up for Our Newsletter:\" type=email near \"submit\"\n[57] button \"submit\" near \"Sign Up for Our Newsletter:\"\nPAGE TEXT:\nThis website utilises technologies such as cookies to enable essential site functionality, as well as for analytics, per\n…\nLINES THAT SAY \"Days to Maturity\":\nSolanum lycopersicum\nCHEROKEE PURPLE TOMATO\nDays to Maturity: 72 DAYS\nSKU 3052-A\n$4.35\n(42 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "130838d8acf5e713",
+   "answer": "72 days",
+   "evidence": "Days to Maturity: 72 DAYS"
+  },
+  "s": 1.87,
+  "chars": 197,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"72 days\",\"evidence\":\"Days to Maturity: 72 DAYS\",\"url\":\"https://www.highmowingseeds.com/organic-non-gmo-cherokee-purple-tomato.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

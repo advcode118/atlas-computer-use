@@ -1,0 +1,106 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the Concept2 calorie calculator to find calories burned for a 25 minute workout at 930 calories/hour avg with body weight 201 lbs.",
+   "start_url": "https://www.concept2.com/training/calorie-calculator",
+   "values": {
+    "duration": "25",
+    "calories_per_hour": "930",
+    "weight_lbs": "201"
+   }
+  },
+  "s": 2.21,
+  "chars": 3978,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"11b0a7c38d16f1ee\",\"saved_routes\":[{\"skill_id\":\"act_5f53738012ca386e\",\"task\":\"Use the calorie calculator to find calories burned: monitor showed average {calories_per_hour} calories per hour, rower weighs {weight} pounds, workout lasted {duration} minutes. How many calories were burned?\",\"params\":[\"calories_per_hour\",\"duration\",\"weight\"],\"here\":false},{\"skill_id\":\"act_f2d69b613d4dda4b\",\"task\":\"Use the Concept2 calorie calculator to correct a rowing session for body weight: weight {weight}, duration {duration}, display average {avg}. What whole number does it show for the whole session burn?\",\"params\":[\"avg\",\"duration\",\"weight\"],\"here\":false},{\"skill_id\":\"act_f589705d94664ef0\",\"task\":\"Use the calorie calculator at https://www.concept2.com/training/calorie-calculator with an average of {calories_per_hour} calories per hour, rower weight {weight} {weight_unit}, and workout duration {duration} {duration_unit}. Find the whole number of calories burned during the workout as shown.\",\"params\":[\"calories_per_hour\",\"duration\",\"duration_unit\",\"weight\",\"weight_unit\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.concept2.com/training/calorie-calculator\nTITLE: Calorie Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Concept2 Logo\" href=/\n[1] link \"Search\"\n[2] link \"View Cart\"\n[3] link \"Account Sign in or Register\"\n[4] button \"Menu\"\n[5] button \"Browse This Section keyboard_arrow_down\"\n[6] textbox \"Calories\" near \"Enter the average calories/hour value from the PM.\"\n[7] textbox \"Body Weight\" near \"Pounds\"\n[8] textbox \"Body Weight (Kg)\" near \"Kilograms\"\n[9] textbox \"Workout Time\" near \"Hours\"\n[10] textbox \"Workout Time (Minutes)\"\n[11] textbox \"Workout Time (Seconds)\"\n[12] button \"Calculate\" near \"Calories\"\n[13] img \"Concept2 logo\" near \"Need help?\"\n[14] link \"Contact Us!\"\n[15] link \"info@concept2.com\" href=mailto:info@concept2.com\n[16] button \"Open About menu\"\n[17] button \"Open Customer Service menu\"\n[18] button \"Open Policies menu\"\n[19] button \"Get News from C2\"\n[20] link \"Facebook\" near \"Concept2 Sustainability\" href=https://www.facebook.com/Concept2Inc/\n[21] link \"Instagram\" near \"Concept2 Sustainability\" href=https://www.instagram.com/concept2inc/?hl=en\n[24] link \"Concept2 Sustainability\" href=/sustainability\n[25] button \"Open chat\"\n[26] button \"Dismiss\" near \"Hi. Need any help?\"\n[27] button \"Chat with Concept2\"\nPAGE TEXT:\nPicture \"Need help?\": Concept2 logo\nBrowse This Section\nkeyboard_arrow_down\nCalorie Calculator\nTo determine the number of Calories burned per hour during your workout, Concept2 Performance Monitors use a formula based on a 175 pound/79.5 kg individual. Use this Calorie calculator to better approximate the number of Calories per hour you burn for your weight, as well as the total Calorie burn for your workout.\nTo use this calculator, you need the following values:\nYour weight.\nThe average Calories/hour burned for your entire workout as displayed by your PM. See below for more information on how to find this on your PM.\nYour workout duration.\nFormula Used\nThe formulas used in this calculator are as follows:\nTrue Calories/hour burned = Calories on the PM - 300 + (1.714 * weight)\nCalorie burn for your workout = (True Calories/hour burned * duration in seconds)/3600\nWhich Calorie Value Do I Use?\nTo use this calculator, you need to obtain the Calorie value from the workout summary, NOT the C\n…(further down)\nCalories\n​\nEnter the average calories/hour value from the PM.\nBody Weight\n​\nPounds\n…(further down)\nKilograms\nWorkout Time\n​\nHours\n​\nMinutes\n​\nSeconds\n…(further down)\n0\nTrue Calories/hour burned\n0\nCalories burned during workout\ninfo@concept2.com\nGet Updates and Training Tips from Concept2\nGet News from C2\nConcept2 Sustainability\n©2026 Concept2 Inc. All Rights Reserved.\nHi. Need any help?\n×\n…(more text below)\n(2 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "11b0a7c38d16f1ee",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 6,
+     "value": "930"
+    },
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "201"
+    },
+    {
+     "verb": "fill",
+     "el": 10,
+     "value": "25"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 1.41,
+  "chars": 948,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"11b0a7c38d16f1ee\",\"did\":[\"- fill textbox \\\"Calories\\\" = \\\"930\\\" -> ok\",\"- fill textbox \\\"Body Weight\\\" = \\\"201\\\" -> ok\",\"- fill textbox \\\"Workout Time (Minutes)\\\" = \\\"25\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.concept2.com/training/calorie-calculator\nTITLE: Calorie Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [5] button \"Browse This Section keyboard_arrow_down\"\n- [6] textbox \"Calories\" near \"Enter the average calories/hour value from the PM.\"\n- [7] textbox \"Body Weight\" near \"Pounds\"\n+ [6] textbox \"Calories\" near \"Enter the average calories/hour value from the PM.\" value=\"930\"\n+ [7] textbox \"Body Weight\" near \"Pounds\" value=\"201\"\nafter: [9] textbox \"Workout Time\" near \"Hours\"\n- [10] textbox \"Workout Time (Minutes)\"\n+ [10] textbox \"Workout Time (Minutes)\" value=\"25\"\nafter: …(further down)\n- 0\n+ 975\nafter: True Calories/hour burned\n- 0\n+ 406"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "11b0a7c38d16f1ee",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Calories burned during workout"
+    }
+   ]
+  },
+  "s": 0.02,
+  "chars": 147,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"11b0a7c38d16f1ee\"}\nTrue Calories/hour burned\n406\nCalories burned during workout\nNeed help?\n Contact Us!"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "11b0a7c38d16f1ee",
+   "steps": [
+    {
+     "verb": "see",
+     "el": -1,
+     "value": ""
+    }
+   ]
+  },
+  "s": 0.18,
+  "chars": 338,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"11b0a7c38d16f1ee\",\"picture\":\"1280x898 of the 1280x1600 window, from 0,0; for what is below it give the value \\\"0,898,1280x702\\\"; 1 image of this page could not be loaded any more, so a blank place or another picture may be wrong (act_start with picture=true loads them from the start)\"}\n[image]"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "11b0a7c38d16f1ee",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "975 | 406"
+    }
+   ]
+  },
+  "s": 0.02,
+  "chars": 156,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"11b0a7c38d16f1ee\"}\nSeconds\nCalculate\n975\nTrue Calories/hour burned\n406\nCalories burned during workout\nNeed help?"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "11b0a7c38d16f1ee",
+   "answer": "406 calories",
+   "evidence": "406 Calories burned during workout"
+  },
+  "s": 0.17,
+  "chars": 188,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"406 calories\",\"evidence\":\"406 Calories burned during workout\",\"url\":\"https://www.concept2.com/training/calorie-calculator\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,77 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calorie calculator at https://www.concept2.com/training/calorie-calculator with an average of 850 calories per hour, rower weight 185 pounds, and workout duration 40 minutes. Find the whole number of calories burned during the workout as shown.",
+   "start_url": "https://www.concept2.com/training/calorie-calculator",
+   "values": {
+    "calories_per_hour": "850",
+    "weight": "185",
+    "weight_unit": "pounds",
+    "duration": "40",
+    "duration_unit": "minutes"
+   },
+   "look": "calories"
+  },
+  "s": 3.02,
+  "chars": 2646,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"534306046b324cfc\",\"saved_routes\":[{\"skill_id\":\"act_5f53738012ca386e\",\"task\":\"Use the calorie calculator to find calories burned: monitor showed average {calories_per_hour} calories per hour, rower weighs {weight} pounds, workout lasted {duration} minutes. How many calories were burned?\",\"params\":[\"calories_per_hour\",\"duration\",\"weight\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.concept2.com/training/calorie-calculator\nTITLE: Calorie Calculator\nELEMENTS (use the number in `el`):\n[4] button \"Menu\"\n[5] button \"Browse This Section keyboard_arrow_down\"\n[6] textbox \"Calories\" near \"Enter the average calories/hour value from the PM.\"\n[7] textbox \"Body Weight\" near \"Pounds\"\n[8] textbox \"Body Weight (Kg)\" near \"Kilograms\"\n[9] textbox \"Workout Time\" near \"Hours\"\n[10] textbox \"Workout Time (Minutes)\"\n[11] textbox \"Workout Time (Seconds)\"\n[12] button \"Calculate\" near \"Calories\"\n[16] button \"Open About menu\"\n[17] button \"Open Customer Service menu\"\n[18] button \"Open Policies menu\"\n[19] button \"Get News from C2\"\n[25] button \"Open chat\"\n[26] button \"Dismiss\" near \"Hi. Need any help?\"\n[27] button \"Chat with Concept2\"\nPAGE TEXT:\nBrowse This Section\nkeyboard_arrow_down\nCalorie Calculator\nTo determine the number of Calories burned per hour during yo\n…\nLINES THAT SAY \"calories\":\nkeyboard_arrow_down\nCalorie Calculator\nTo determine the number of Calories burned per hour during your workout, Concept2 Performance Monitors use a formula based on a 175 pound/79.5 kg individual. Use this Calorie calculator to better approximate the number of Calories per hour you burn for your weight, as well as the total Calorie burn for your workout.\nTo use this calculator, you need the following values:\nYour weight.\nThe average Calories/hour burned for your entire workout as displayed by your PM. See below for more information on how to find this on your PM.\nYour workout duration.\nFormula Used\nThe formulas used in this calculator are as follows:\nTrue Calories/hour burned = Calories on the PM - 300 + (1.714 * weight)\nCalorie burn for your workout = (True Calories/hour burned * duration in seconds)/3600\nWhich Calorie Value Do I Use?\nTo use this calculator, you need to obtain the Calorie value from the workout summary, NOT the Calorie value that you see on your last stroke/pull.\nCalories\n​\nEnter the average calories/hour value from the PM.\nBody Weight\n​\n…\nCalculate\n0\nTrue Calories/hour burned\n0\nCalories burned during workout\nNeed help?\n Contact Us!\n(12 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "534306046b324cfc",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 6,
+     "value": "850"
+    },
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "185"
+    },
+    {
+     "verb": "fill",
+     "el": 10,
+     "value": "40"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 1.74,
+  "chars": 942,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"534306046b324cfc\",\"did\":[\"- fill textbox \\\"Calories\\\" = \\\"850\\\" -> ok\",\"- fill textbox \\\"Body Weight\\\" = \\\"185\\\" -> ok\",\"- fill textbox \\\"Workout Time (Minutes)\\\" = \\\"40\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.concept2.com/training/calorie-calculator\nTITLE: Calorie Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [5] button \"Browse This Section keyboard_arrow_down\"\n- [6] textbox \"Calories\" near \"Enter the average calories/hour value from the PM.\"\n- [7] textbox \"Body Weight\" near \"Pounds\"\n+ [6] textbox \"Calories\" near \"Enter the average calories/hour value from the PM.\" value=\"850\"\n+ [7] textbox \"Body Weight\" near \"Pounds\" value=\"185\"\nafter: [9] textbox \"Workout Time\" near \"Hours\"\n- [10] textbox \"Workout Time (Minutes)\"\n+ [10] textbox \"Workout Time (Minutes)\" value=\"40\"\nafter: Calculate\n- 0\n+ 867\nafter: True Calories/hour burned\n- 0\n+ 578"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "534306046b324cfc",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Calories burned during workout | True Calories/hour burned"
+    }
+   ]
+  },
+  "s": 0.02,
+  "chars": 566,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"534306046b324cfc\"}\nFormula Used\nThe formulas used in this calculator are as follows:\nTrue Calories/hour burned = Calories on the PM - 300 + (1.714 * weight)\nCalorie burn for your workout = (True Calories/hour burned * duration in seconds)/3600\nWhich Calorie Value Do I Use?\nTo use this calculator, you need to obtain the Calorie value from the workout summary, NOT the Calorie value that you see on your last stroke/pull.\n…\nCalculate\n867\nTrue Calories/hour burned\n578\nCalories burned during workout\nNeed help?\n Contact Us!"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "534306046b324cfc",
+   "answer": "578",
+   "evidence": "578\nCalories burned during workout"
+  },
+  "s": 0.23,
+  "chars": 179,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"578\",\"evidence\":\"578 Calories burned during workout\",\"url\":\"https://www.concept2.com/training/calorie-calculator\",\"by\":\"you\",\"saved\":true}"
+ }
+]

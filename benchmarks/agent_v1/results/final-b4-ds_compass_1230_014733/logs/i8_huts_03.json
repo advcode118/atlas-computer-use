@@ -1,0 +1,44 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "How many bunks does Crow Hut in Arthur's Pass National Park have, going by the hut's page on https://www.doc.govt.nz/? Just the number.",
+   "start_url": "https://www.doc.govt.nz/",
+   "values": {
+    "hut": "Crow Hut",
+    "park": "Arthur's Pass National Park"
+   },
+   "look": "Crow Hut | bunks"
+  },
+  "s": 8.24,
+  "chars": 4447,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a6c68acf26773d9d\",\"hint\":\"A saved route for a task like this already did 2 step(s) on this page:\\n  1. fill textbox \\\"Search\\\" = \\\"Crow Hut\\\"\\n  2. press textbox \\\"Search\\\" = \\\"Enter\\\"\\nIts next step (click link \\\"{hut}: {park}, Hawke's Bay region\\\") failed its check: target_missing.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.doc.govt.nz/search-results/?query=Crow%20Hut\nTITLE: Search results\nELEMENTS (use the number in `el`):\n[2] link \"Parks & recreation\" href=/parks-and-recreation/\n[3] button \"Parks & recreation submenu\"\n[5] button \"Nature submenu\"\n[7] button \"Get involved submenu\"\n[9] button \"Our work submenu\"\n[12] textbox \"Search\" near \"Log in\"\n[13] button \"Search\" near \"Log in\"\n[14] textbox \"Search\"\n[15] button \"Search\"\n[16] link \"Veil Biv: Rangitata & Rakaia Rivers area\" near \"This is a basic two bunk hut in the Mid and South Canterbury\" href=/parks-and-recreation/places-to-go/ca…\n[17] link \"https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/rang\" href=/parks-and-recreation/places-to-go/canterbury/places/rangitata-and-rakaia-riv\n[18] link \"Winchcombe Biv: Tararua Forest Park\" near \"This is a two-bunk bivvy in the Tararua Forest Park.\" href=/parks-and-recreation/places-to-go/wellington-kapiti/places/tararua-forest-pa\n[19] link \"https://www.doc.govt.nz/parks-and-recreation/places-to-go/wellington-kapiti/plac\" href=/parks-and-recreation/places-to-go/wellington-kapiti/places/tararua-forest-pa\n[20] link \"Lauper Biv: Rangitata/Rakaia Rivers area, Canterbury region\" near \"This is a basic two-bunk hut in the Mid and South Canterbury\" href=/parks-and-recreation/places-to-go/ca…\n[36] link \"pinnacles hut mount somers\" near \"pinnacles hut mount somers <>,\" href=/search-results/?query=pinnacles hut mount somers\n[46] link \"Page 1\" href=/search-results/?query=Crow+Hut&p=1\n[47] link \"Page 2\" href=/search-results/?query=Crow+Hut&p=2\n[48] link \"Page 3\" href=/search-results/?query=Crow+Hut&p=3\n[49] link \"Page 4\" href=/search-results/?query=Crow+Hut&p=4\n[50] link \"Page 5\" href=/search-results/?query=Crow+Hut&p=5\n[51] link \"Page 6\" href=/search-results/?query=Crow+Hut&p=6\n[52] link \"Page 7\" href=/search-results/?query=Crow+Hut&p=7\n[53] link \"Page 8\" href=/search-results/?query=Crow+Hut&p=8\n[54] link \"Page 9\" href=/search-results/?query=Crow+Hut&p=9\n[55] link \"Page 10\" href=/search-results/?query=Crow+Hut&p=10\n[57] link \"Next\" href=/search-results/?query=Crow+Hut&p=2\nPAGE TEXT:\nSkip to main content\nParks & recreation\nParks & recreation\nSearch results\n2430 results for \"Crow Hut\"\nVeil Biv: Rangitata & Rakaia Rivers area\nThis is a basic two bunk hut in the Mid and South Canterbury area.\nhttps://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/rangitata-and-rakaia-rivers-area/things-to-do/huts/veil-biv/\nWinchcombe Biv: Tararua Forest Park\nThis is a two-bunk bivvy in the Tararua Forest Park.\nhttps://www.doc.govt.nz/parks-and-recreation/places-to-go/wellington-kapiti/places/tararua-forest-park/things-to-do/huts/winchcombe-biv/\nLauper Biv: Rangitata/Rakaia Rivers area, Canterbury region\nThis is a basic two-bunk hut in the Mid and South Canterbury area.\nhttps://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/rangitata-and-rakaia-rivers-area/things-to-do/huts/lauper-biv/\nDasler Biv: Ruataniwha Conservation Park, Canterbury region\nThis is a basic two-bunk hut in Ruataniwha Conservation Park. Dasler Biv, formerly know as Cullers Bi\n…(further down)\nhttps://www.doc.govt.nz/parks-and-recreation/places-to-go/manawatu-whanganui/places/ruahine-forest-park/things-to-do/huts/crow-hut/\nAnti Crow Hut: Arthur's Pass National Park, Canterbury region\nThis is a standard eight-bunk hut in the North Canterbury and Arthur's Pass area.\nhttps://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/huts/anti-crow-hut/\nCrow Hut: Arthur's Pass National Park, Canterbury region\nThis is a standard 10-bunk hut in the North Canterbury and Arthur's Pass area.\nhttps://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/huts/crow-hut/\nRubicon Rock Biv tahr hunting area: West Coast\nThis hunting area is open year round and is under the ballot system for helicopter access (late April-June).\n…(more text below)\n(46 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a6c68acf26773d9d",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/huts/crow-hut/"
+    }
+   ]
+  },
+  "s": 2.76,
+  "chars": 2849,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a6c68acf26773d9d\",\"did\":[\"- goto = \\\"https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/huts/crow-hut/\\\" -> ok\"]}\nURL: https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/huts/crow-hut/\nTITLE: Crow Hut: Arthur's Pass National Park, Canterbury region\nELEMENTS (use the number in `el`):\n[2] link \"Parks & recreation\" href=/parks-and-recreation/\n[3] button \"Parks & recreation submenu\"\n[5] button \"Nature submenu\"\n[7] button \"Get involved submenu\"\n[9] button \"Our work submenu\"\n[12] textbox \"Search\" near \"Log in\"\n[13] button \"Search\"\n[19] button \"Show image caption\" near \"Crow Hut\"\n[21] link \"Arthur's Pass National Park\" near \"Located in Arthur's Pass National Park in the Canterbury reg\"\n[23] button \"Save\" near \"View saved (0)\"\n[28] link \"Check Arthur's Pass avalanche forecast\" near \"Crow Hut is located in known avalanche paths. Avalanches are\" href=https://www.avalanche.net.nz/region/4\n[34] button \"Next slide\" near \"Crow Hut in Crow River Valley with Mount Rolleston Image: Mi\"\n[35] tab \"Go to slide #1\" near \"Crow Hut in Crow River Valley with Mount Rolleston Image: Mi\"\n[36] tab \"Go to slide #2\" near \"Crow Hut in Crow River Valley with Mount Rolleston Image: Mi\"\n[37] tab \"Go to slide #3\" near \"Crow Hut in Crow River Valley with Mount Rolleston Image: Mi\"\n[38] tab \"Go to slide #4\" near \"Crow Hut in Crow River Valley with Mount Rolleston Image: Mi\"\n[39] tab \"Go to slide #5\" near \"Crow Hut in Crow River Valley with Mount Rolleston Image: Mi\"\n[40] button \"Expand all\"\n[41] button \"Fees and bookings\"\n[42] button \"Getting there\"\n[43] button \"Know before you go\"\n[45] link \"arthurspassvc@doc.govt.nz\" near \"Email: arthurspassvc@doc.govt.nz\" href=mailto:arthurspassvc@doc.govt.nz\nPAGE TEXT:\nPicture \"Crow Hut\": Crow Hut.\nPicture \"Image gallery\": Crow Hut in Crow River Valley with Mount Rolleston in the backgro\n…\nLINES THAT SAY \"Crow Hut | bunks\":\nPicture \"Crow Hut\": Crow Hut.\nPicture \"Image gallery\": Crow Hut in Crow River Valley with Mount Rolleston in the background\nSkip to main content\nParks & recreation\n…\nCanterbury\nArthur's Pass National Park\nCrow Hut: Canterbury\nShow image caption\nCrow Hut\nLocated in Arthur's Pass National Park in the Canterbury region\nView saved (0)\n…\n10 bunk beds\nSeasonal restrictions\nCrow Hut is located in known avalanche paths. Avalanches are most likely to occur during and following heavy snowfall or rain when snow loading is present on the upper mountain slopes. Do not use this hut during these high-risk periods. Check Arthur's Pass avalanche forecast\nImage gallery\nCrow Hut in Crow River Valley with Mount Rolleston Image: Michael Hayward ©\nExpand all\nFees and bookings\n(40 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "a6c68acf26773d9d",
+   "answer": "10",
+   "evidence": "10 bunk beds"
+  },
+  "s": 0.79,
+  "chars": 234,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"10\",\"evidence\":\"10 bunk beds\",\"url\":\"https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/huts/crow-hut/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

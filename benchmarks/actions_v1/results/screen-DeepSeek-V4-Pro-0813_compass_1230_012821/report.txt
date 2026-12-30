@@ -1,0 +1,12 @@
+all          n= 21 right= 20 wrong= 0 unsure= 1 mean= 46.48s med= 35.85s p90= 79.52s $1.1962 calls=98
+first visit  n=  8 right=  7 wrong= 0 unsure= 1 mean= 49.80s med= 28.41s p90=162.94s $0.3507 calls=38
+repeats      n= 13 right= 13 wrong= 0 unsure= 0 mean= 44.44s med= 39.24s p90= 76.99s $0.8455 calls=60
+exact        n=0
+same shape   n=  7 right=  7 wrong= 0 unsure= 0 mean= 44.74s med= 42.83s p90= 76.99s $0.3988 calls=28
+reworded     n=  6 right=  6 wrong= 0 unsure= 0 mean= 44.08s med= 36.85s p90= 80.53s $0.4467 calls=32
+related      n=0
+first visit: mean 2.86s of loading pages (2.4 pages), 46.93s without it
+repeats: mean 2.36s of loading pages (2.3 pages), 42.08s without it
+failure classes: first_step=1
+failure categories: infrastructure=1
+  j8_campsite_vehicle_01 unsure unsure class=first_step failure=model_error at=None None | want 15 | stopped after sending data: model_error: The read operation timed out

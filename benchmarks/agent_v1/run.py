@@ -26,8 +26,8 @@ import httpx
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "atlas")]
 
-from benchmarks.actions_v1.run import LEDGER, grade  # noqa: E402
-from compass.spend import OPENAI_RESPONSES_URL, SpendLedger, _worst_case_usd, extract_usage, price_usd, resolve_openai_key  # noqa: E402
+from benchmarks.actions_v1.run import LEDGER, NEBIUS_CAP_USD, NEBIUS_LEDGER, grade  # noqa: E402
+from compass.spend import SpendLedger, _worst_case_usd, extract_usage, is_nebius, price_usd, resolve_key, responses_url  # noqa: E402
 
 PLAYWRIGHT = "@playwright/mcp@0.0.84"
 SYSTEM = ("You are a helpful assistant. You can use the browser tools of the connected MCP server to do what the user asks. "
@@ -106,7 +106,7 @@ def chat(srv: Server, task: str, model: str, effort: str, ledger: SpendLedger, h
     head = SYSTEM + (f"\n\n# The browser server says\n{srv.instructions}" if srv.instructions else "")
     items: list[dict] = [{"role": "user", "content": task}]
     out = {"answer": None, "turns": 0, "tool_calls": 0, "in": 0, "cached": 0, "out": 0, "usd": 0.0, "model_s": 0.0, "tool_s": 0.0, "tools": [], "each_turn": []}
-    key = resolve_openai_key()
+    key = resolve_key(model)
     began = time.time()
     while out["turns"] < max_turns and time.time() - began < 300:
         body = {"model": model, "instructions": head, "input": items, "tools": tools, "max_output_tokens": 8000, "store": False,
@@ -116,12 +116,12 @@ def chat(srv: Server, task: str, model: str, effort: str, ledger: SpendLedger, h
         t0 = time.time()
         try:
             for attempt in range(3):
-                r = http.post(OPENAI_RESPONSES_URL, content=raw, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, timeout=120)
+                r = http.post(responses_url(model), content=raw, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, timeout=120)
                 if r.status_code not in (429, 500, 502, 503, 504):
                     break
                 time.sleep(2 * (attempt + 1))
             if r.status_code >= 400:
-                raise RuntimeError(f"OpenAI HTTP {r.status_code}: {r.text[:300]}")
+                raise RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
             data = r.json()
             n_in, cached, n_out, written = extract_usage(data)
             usd = price_usd(model, n_in, n_out, cached, written)
@@ -223,6 +223,7 @@ if __name__ == "__main__":
     ap.add_argument("--max-turns", type=int, default=25)
     ap.add_argument("--cap", type=float, default=1.0)
     a = ap.parse_args()
+    ledger_path, ledger_cap = (NEBIUS_LEDGER, NEBIUS_CAP_USD) if is_nebius(a.model) else (LEDGER, 110.0)  # Alex added $10 on 24 Dec 2026
     by: dict[str, list[dict]] = {}
     for t in json.loads(Path(a.tasks).read_text(encoding="utf-8"))["blind"]:
         if (not a.families or t["family"] in a.families.split(",")) and (not a.roles or t["role"] in a.roles.split(",")):
@@ -235,8 +236,9 @@ if __name__ == "__main__":
     preflight_check(
         tasks_path=a.tasks,
         outdir=outdir,
-        ledger_path=LEDGER,
-        cap_usd=110.0,
+        ledger_path=ledger_path,
+        cap_usd=ledger_cap,
+        model=a.model,
         require_api_key=True,
         require_packages=("httpx",),
         strict=True,
@@ -255,7 +257,7 @@ if __name__ == "__main__":
     )
     repro["expected_task_count"] = sum(len(ts) for ts in by.values())
     write_run_metadata(outdir / "metadata.json", repro)
-    ledger = SpendLedger(LEDGER, cap_usd=110.0)  # Alex added $10 on 24 Dec 2026
+    ledger = SpendLedger(ledger_path, cap_usd=ledger_cap)
     with ThreadPoolExecutor(a.workers) as ex:
         rows = [r for rs in ex.map(lambda ts: family_run(ts, a, outdir, ledger), by.values()) for r in rs]
     repro["evidence_hashes"] = hash_evidence_files(

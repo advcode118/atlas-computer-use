@@ -1,0 +1,95 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the weight adjustment calculator on the Concept2 training section to find the adjusted time for a rower of 180 pounds with a 2000 metre time of 7 minutes 52 seconds.",
+   "start_url": "https://www.concept2.com/training/calorie-calculator",
+   "values": {
+    "weight": "180",
+    "time": "7:52",
+    "distance": "2000"
+   }
+  },
+  "s": 2.18,
+  "chars": 4151,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5b45b10446e8f553\",\"saved_routes\":[{\"skill_id\":\"act_71c8052659340ce0\",\"task\":\"Use the Concept2 calorie calculator to find calories burned for a {duration} minute workout at {calories_per_hour} calories/hour avg with body weight {weight_lbs} lbs.\",\"params\":[\"calories_per_hour\",\"duration\",\"weight_lbs\"]},{\"skill_id\":\"act_5f53738012ca386e\",\"task\":\"Use the calorie calculator to find calories burned: monitor showed average {calories_per_hour} calories per hour, rower weighs {weight} pounds, workout lasted {duration} minutes. How many calories were burned?\",\"params\":[\"calories_per_hour\",\"duration\",\"weight\"]},{\"skill_id\":\"act_f589705d94664ef0\",\"task\":\"Use the calorie calculator at https://www.concept2.com/training/calorie-calculator with an average of {calories_per_hour} calories per hour, rower weight {weight} {weight_unit}, and workout duration {duration} {duration_unit}. Find the whole number of calories burned during the workout as shown.\",\"params\":[\"calories_per_hour\",\"duration\",\"duration_unit\",\"weight\",\"weight_unit\"]},{\"skill_id\":\"act_f2d69b613d4dda4b\",\"task\":\"Use the Concept2 calorie calculator to correct a rowing session for body weight: weight {weight}, duration {duration}, display average {avg}. What whole number does it show for the whole session burn?\",\"params\":[\"avg\",\"duration\",\"weight\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.concept2.com/training/calorie-calculator\nTITLE: Calorie Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Concept2 Logo\" href=/\n[1] link \"Search\"\n[2] link \"View Cart\"\n[3] link \"Account Sign in or Register\"\n[4] button \"Menu\"\n[5] button \"Browse This Section keyboard_arrow_down\"\n[6] textbox \"Calories\" near \"Enter the average calories/hour value from the PM.\"\n[7] textbox \"Body Weight\" near \"Pounds\"\n[8] textbox \"Body Weight (Kg)\" near \"Kilograms\"\n[9] textbox \"Workout Time\" near \"Hours\"\n[10] textbox \"Workout Time (Minutes)\"\n[11] textbox \"Workout Time (Seconds)\"\n[12] button \"Calculate\"\n[13] img \"Concept2 logo\" near \"Need help?\"\n[14] link \"Contact Us!\"\n[15] link \"info@concept2.com\" href=mailto:info@concept2.com\n[16] button \"Open About menu\"\n[17] button \"Open Customer Service menu\"\n[18] button \"Open Policies menu\"\n[19] button \"Get News from C2\"\n[20] link \"Facebook\" near \"Concept2 Sustainability\" href=https://www.facebook.com/Concept2Inc/\n[21] link \"Instagram\" near \"Concept2 Sustainability\" href=https://www.instagram.com/concept2inc/?hl=en\n[24] link \"Concept2 Sustainability\" href=/sustainability\n[25] button \"Open chat\"\n[26] button \"Dismiss\" near \"Hi. Need any help?\"\n[27] button \"Chat with Concept2\"\nPAGE TEXT:\nPicture \"Need help?\": Concept2 logo\nBrowse This Section\nkeyboard_arrow_down\nCalorie Calculator\nTo determine the number of Calories burned per hour during your workout, Concept2 Performance Monitors use a formula based on a 175 pound/79.5 kg individual. Use this Calorie calculator to better approximate the number of Calories per hour you burn for your weight, as well as the total Calorie burn for your workout.\nTo use this calculator, you need the following values:\nYour weight.\nThe average Calories/hour burned for your entire workout as displayed by your PM. See below for more information on how to find this on your PM.\nYour workout duration.\nFormula Used\nThe formulas used in this calculator are as follows:\nTrue Calories/hour burned = Calories on the PM - 300 + (1.714 * weight)\nCalorie burn for your workout = (True Calories/hour burned * duration in seconds)/3600\nWhich Calorie Value Do I Use?\nTo use this calculator, you need to obtain the Calorie value from the workout summary, NOT the C\n…(further down)\nEnter the average calories/hour value from the PM.\nBody Weight\n​\nPounds\nOR\n​\nKilograms\nWorkout Time\n​\nHours\n​\nMinutes\n​\nSeconds\nCalculate\n0\n…(further down)\nCalories burned during workout\ninfo@concept2.com\nGet Updates and Training Tips from Concept2\nGet News from C2\nConcept2 Sustainability\n©2026 Concept2 Inc. All Rights Reserved.\nHi. Need any help?\n×\n…(more text below)\n(2 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "5b45b10446e8f553",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "adjust | Weight Adjustment | pace"
+    }
+   ]
+  },
+  "s": 0.02,
+  "chars": 1074,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5b45b10446e8f553\"}\n[7] textbox \"Body Weight\" near \"Pounds\"\n[8] textbox \"Body Weight (Kg)\" near \"Kilograms\"\nkeyboard_arrow_down\nCalorie Calculator\nTo determine the number of Calories burned per hour during your workout, Concept2 Performance Monitors use a formula based on a 175 pound/79.5 kg individual. Use this Calorie calculator to better approximate the number of Calories per hour you burn for your weight, as well as the total Calorie burn for your workout.\nTo use this calculator, you need the following values:\nYour weight.\nThe average Calories/hour burned for your entire workout as displayed by your PM. See below for more information on how to find this on your PM.\nYour workout duration.\nFormula Used\nThe formulas used in this calculator are as follows:\nTrue Calories/hour burned = Calories on the PM - 300 + (1.714 * weight)\nCalorie burn for your workout = (True Calories/hour burned * duration in seconds)/3600\nWhich Calorie Value Do I Use?\n…\n​\nEnter the average calories/hour value from the PM.\nBody Weight\n​\nPounds"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "5b45b10446e8f553",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.concept2.com/training/weight-adjustment-calculator"
+    }
+   ]
+  },
+  "s": 1.27,
+  "chars": 3824,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5b45b10446e8f553\",\"did\":[\"- goto = \\\"https://www.concept2.com/training/weight-adjustment-calculator\\\" -> ok\"]}\nURL: https://www.concept2.com/training/weight-adjustment-calculator\nTITLE: Weight Adjustment Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Concept2 Logo\" href=/\n[2] link \"View Cart\"\n[3] link \"Account Sign in or Register\"\n[4] button \"Menu\"\n[5] button \"Browse This Section keyboard_arrow_down\"\n[6] button \"Doesn’t the damper setting have to be taken into account? keyboard_arrow_down\"\n[7] button \"Is this formula applicable to women as well as men? keyboard_arrow_down\"\n[8] button \"What is the weight of the standard rower being used for this adjustment? keyboar\"\n[9] button \"What is this adjustment telling me? keyboard_arrow_down\"\n[10] button \"Why should a coach use this adjustment calculator? keyboard_arrow_down\"\n[11] button \"How can an individual make use of this calculator? keyboard_arrow_down\"\n[12] button \"What is the weight adjustment formula? keyboard_arrow_down\"\n[13] textbox \"Body Weight\" near \"Pounds\"\n[14] textbox \"Body Weight (Kg)\" near \"Kilograms\"\n[15] textbox \"Workout Time\" near \"Hours\"\n[16] textbox \"Workout Time (Minutes)\"\n[17] textbox \"Workout Time (Seconds)\"\n[18] textbox \"Distance\" near \"Meters\"\n[19] button \"Calculate\" near \"Body Weight\"\n[20] img \"Concept2 logo\" near \"Need help?\"\n[22] link \"info@concept2.com\" href=mailto:info@concept2.com\n[23] button \"Open About menu\"\n[24] button \"Open Customer Service menu\"\n[25] button \"Open Policies menu\"\n[26] button \"Get News from C2\"\n[29] link \"LinkedIn\" near \"Concept2 Sustainability\" href=https://www.linkedin.com/company/concept2-inc/\n[30] link \"YouTube\" near \"Concept2 Sustainability\" href=https://www.youtube.com/concept2usa\n[31] link \"Concept2 Sustainability\" href=/sustainability\n[32] button \"Open chat\"\n[33] button \"Dismiss\" near \"Hi. Need any help?\"\n[34] button \"Chat with Concept2\"\nPAGE TEXT:\nPicture \"Need help?\": Concept2 logo\nBrowse This Section\nkeyboard_arrow_down\nWeight Adjustment Calculator\nGenerally, a larger, heavier athlete is capable of producing more power than their smaller teammate. In many cases this results in the larger person scoring better on the erg. This does not tell the whole story, because in on water rowing, greater body weight submerges the boat deeper in the water. This creates drag that must be overcome by the power of the rowers. The heavier the rower, the more drag on the boat, and the more power that rower will have to produce to be equal to their lighter teammate. The erg does not penalize the heavier rower in this way, so a heavier rower may appear to have a higher potential than they really have when it is time to get into the boat.\nThe Concept2 Indoor Rower is a very useful tool for rowing coaches, because it provides a controlled, measurable way to compare their athlete's potential. However, it is important that coaches take into account th\n…(further down)\nImportant: Your adjusted score cannot be entered into the Concept2 Online Ranking. Ranking results must be raw times and distances only.\nDoesn’t the damper setting have to be taken into account?\nkeyboard_arrow_down\n…(further down)\nkeyboard_arrow_down\nWhat is the weight of the standard rower being used for this adjustment?\nkeyboard_arrow_down\nWhat is this adjustment telling me?\nkeyboard_arrow_down\nWhy should a coach use this adjustment calculator?\nkeyboard_arrow_down\nHow can an individual make use of this calculator?\nkeyboard_arrow_down\nWhat is the weight adjustment formula?\n…(further down)\n​\nPounds\nOR\n​\n…(further down)\n​\nMinutes\n​\nSeconds\nDistance\n​\n…(further down)\n0\nAdjusted Weight Factor\ninfo@concept2.com\nGet Updates and Training Tips from Concept2\nGet News from C2\nConcept2 Sustainability\n…(more text below)\n(4 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "5b45b10446e8f553",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 13,
+     "value": "180"
+    },
+    {
+     "verb": "fill",
+     "el": 16,
+     "value": "7"
+    },
+    {
+     "verb": "fill",
+     "el": 17,
+     "value": "52"
+    },
+    {
+     "verb": "fill",
+     "el": 18,
+     "value": "2000"
+    },
+    {
+     "verb": "click",
+     "el": 19
+    }
+   ]
+  },
+  "s": 2.04,
+  "chars": 2103,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5b45b10446e8f553\",\"did\":[\"- fill textbox \\\"Body Weight\\\" = \\\"180\\\" -> ok\",\"- fill textbox \\\"Workout Time (Minutes)\\\" = \\\"7\\\" -> ok\",\"- fill textbox \\\"Workout Time (Seconds)\\\" = \\\"52\\\" -> ok\",\"- fill textbox \\\"Distance\\\" = \\\"2000\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.concept2.com/training/weight-adjustment-calculator\nTITLE: Weight Adjustment Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [0] link \"Concept2 Logo\" href=/\n+ [1] link \"Search\"\nafter: [12] button \"What is the weight adjustment formula? keyboard_arrow_down\"\n- [13] textbox \"Body Weight\" near \"Pounds\"\n+ [13] textbox \"Body Weight\" near \"Pounds\" value=\"180\"\nafter: [15] textbox \"Workout Time\" near \"Hours\"\n- [16] textbox \"Workout Time (Minutes)\"\n- [17] textbox \"Workout Time (Seconds)\"\n- [18] textbox \"Distance\" near \"Meters\"\n+ [16] textbox \"Workout Time (Minutes)\" value=\"7\"\n+ [17] textbox \"Workout Time (Seconds)\" value=\"52\"\n+ [18] textbox \"Distance\" near \"Meters\" value=\"2000\"\nafter: [20] img \"Concept2 logo\" near \"Need help?\"\n+ [21] link \"Contact Us!\"\nafter: [26] button \"Get News from C2\"\n- [29] link \"LinkedIn\" near \"Concept2 Sustainability\" href=https://www.linkedin.com/company/concept2-inc/\n- [30] link \"YouTube\" near \"Concept2 Sustainability\" href=https://www.youtube.com/concept2usa\n+ [27] link \"Facebook\" near \"Concept2 Sustainability\" href=https://www.facebook.com/Concept2Inc/\n+ [28] link \"Instagram\" near \"Concept2 Sustainability\" href=https://www.instagram.com/concept2inc/?hl=en\nafter: How can an individual make use of this calculator?\n- keyboard_arrow_down\n- What is the weight adjustment formula?\nafter: …(further down)\n- 0\n- Adjusted Weight Factor\n+ Important:Your adjusted score cannot be entered into the Concept2 Online Ranking. Ranking results must be raw times and distances only.\nafter: …(more text below)\n- (4 more elements/text omitted; use look or steps=[])\n+ (2 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nCalculate\n0.914\nAdjusted Weight Factor\n07:11.4\nAdjusted Time\n2188m\nAdjusted Distance"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "5b45b10446e8f553",
+   "answer": "07:11.4",
+   "evidence": "07:11.4 Adjusted Time"
+  },
+  "s": 0.16,
+  "chars": 180,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"07:11.4\",\"evidence\":\"07:11.4 Adjusted Time\",\"url\":\"https://www.concept2.com/training/weight-adjustment-calculator\",\"by\":\"you\",\"saved\":true}"
+ }
+]

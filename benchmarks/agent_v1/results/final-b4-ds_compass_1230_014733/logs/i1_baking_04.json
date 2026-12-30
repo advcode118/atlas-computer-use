@@ -1,0 +1,38 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the weight chart on https://www.kingarthurbaking.com/learn to find what 1/2 cup of hazelnut spread weighs in grams. Number only.",
+   "start_url": "https://www.kingarthurbaking.com/learn",
+   "values": {
+    "ingredient": "hazelnut spread",
+    "amount": "1/2 cup"
+   },
+   "look": "hazelnut | weight chart | grams"
+  },
+  "s": 4.85,
+  "chars": 2259,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0571419aefaaa679\",\"saved_steps\":{\"for\":\"On the Ingredient Weight Chart at https://www.kingarthurbaking.com/learn, how many grams does 1 cup of packed {ingredient} weigh?\",\"done_with\":{\"ingredient\":\"hazelnut spread\"},\"not_used\":{\"amount\":\"1/2 cup\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording. Mind not_used: set it with act_step if it changes the answer.\"}\nURL: https://www.kingarthurbaking.com/learn/ingredient-weight-chart\nTITLE: Ingredient Weight Chart | King Arthur Baking\nELEMENTS (use the number in `el`):\n[13] button \"PRINT\" near \"Ingredient Weight Chart\"\n[15] textbox \"Start typing to refine the ingredient list\" near \"FILTER RESULTS\"\n[78] link \"Marshmallow spread, homemade\" near \"Marshmallow spread, homemade 1 cup 2 1/2 72\" href=/recipes/homemade-marshmallow-spread-recipe\n[116] textbox \"Email address\" type=email near \"Receive Recipes & Special Offers\"\n[117] button \"submit\" near \"Receive Recipes & Special Offers\" value=\"submit\"\n[133] button \"Shop Online\" expanded\n[142] button \"For Home Bakers\" expanded\n[151] button \"For Professional Bakers\" expanded\n[157] button \"Our Company\" expanded\n[158] link \"Terms of Use\"\n[159] button \"Open chat and instant answers\"\nPAGE TEXT:\nSkip to main content\nSALE - SAVINGS NOW OVER 75% \nView your cart\nIngredient Weight Chart\nFor best results, we recommend \n…\nLINES THAT SAY \"hazelnut | weight chart | grams\":\nView your cart\nLEARN \nIngredient Weight Chart\nFor best results, we recommend weighing your ingredients with a digital scale. A cup of all-purpose flour weighs 120 grams or 4 1/4 ounces. This chart is a quick reference for volume, ounces, and grams equivalencies for common ingredients.\nPRINT\nFILTER RESULTS\nStart typing to refine the ingredient list\nIngredient\tVolume\tOunces\tGrams\n'00' Pizza Flour\t1 cup\t4\t116\nAgave syrup\t1/4 cup\t3\t84\n…\nGuava paste\t1/4 cup\t3 1/2\t100\nHarvest Grains Blend\t1/2 cup\t2 5/8\t74\nHazelnut flour\t1 cup\t3 1/8\t89\nHazelnut Praline Paste\t1/2 cup\t5 1/2\t156\nHazelnut spread\t1/2 cup\t5 5/8\t160\nHazelnuts (whole)\t1 cup\t5\t142\nHi-Maize Natural Fiber\t1/4 cup\t1 1/8\t32\nHigh-Gluten Flour\t1 cup\t4 1/4\t120\n(149 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "0571419aefaaa679",
+   "answer": "160",
+   "evidence": "Hazelnut spread\t1/2 cup\t5 5/8\t160",
+   "params": [
+    {
+     "name": "ingredient",
+     "value": "hazelnut spread"
+    },
+    {
+     "name": "amount",
+     "value": "1/2 cup"
+    }
+   ]
+  },
+  "s": 0.5,
+  "chars": 188,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"160\",\"evidence\":\"Hazelnut spread 1/2 cup 5 5/8 160\",\"url\":\"https://www.kingarthurbaking.com/learn/ingredient-weight-chart\",\"by\":\"you\",\"saved\":true}"
+ }
+]

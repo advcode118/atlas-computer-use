@@ -1,0 +1,66 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the days to maturity for Dragon carrots on https://www.highmowingseeds.com/",
+   "values": {
+    "product": "Dragon carrots",
+    "site": "highmowingseeds.com"
+   }
+  },
+  "s": 3.91,
+  "chars": 3010,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"aad56282b1269422\"}\nURL: https://www.highmowingseeds.com/\nTITLE: Quality 100% Organic, NON-GMO Seeds- High Mowing Organic Seeds\nELEMENTS (use the number in `el`):\n[0] link \"Privacy Policy\" in dialog\n[1] link \"Storage Preferences\" in dialog\n[2] switch \"Targeted Advertising\" type=checkbox near \"Personalisation\" value=\"on\" unchecked in dialog\n[3] switch \"Personalisation\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[4] switch \"Analytics\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[5] button \"save\" near \"accept all\" in dialog\n[6] button \"accept all\" in dialog\n[7] button \"reject non-essential\" in dialog\n[8] button \"Close this consent banner\" in dialog\n[13] img \"High Mowing Seeds Logo\" near \"About Blog Seed Racks My Account\"\n[14] combobox \"Search Products\" near \"My Cart\"\n[16] button \"VEGETABLES\"\n[23] button \"QUICK ORDER\"\n[24] link \"READY, SET, GROW! Save 10% on Seeds, Supplies & More with discount code HELLO202\" href=/vegetables.html\n[27] img \"Organic Non-GMO Seed Varieties\" near \"HIGH MOWING NON-GMO ORGANIC SEEDS\"\n[28] img \"100% Non-GMO\" near \"HIGH MOWING NON-GMO ORGANIC SEEDS\"\n[29] link \"Learn more here\" href=/ordering-information\n[60] button \"Previous products\"\n[61] button \"Next products\"\n[65] button \"Video description: Introducing 108 New Items for 2027\"\n[85] textbox \"Sign Up for Our Newsletter:\" type=email near \"submit\"\n[86] button \"submit\" near \"Sign Up for Our Newsletter:\"\n[92] button \"Play video\" near \"Introducing 108 New Items for 2027\" in frame \"pagebuilder-video-1\"\n[93] button \"Hide player controls\" near \"Introducing 108 New Items for 2027\" in frame \"pagebuilder-video-1\"\n[95] link \"High Mowing Organic Seeds\" in frame \"pagebuilder-video-1\"\n[96] button \"thumbnail-image\" near \"5.12k subscribers\" in frame \"pagebuilder-video-1\"\n[97] button \"Share\" near \"Watch on\" in frame \"pagebuilder-video-1\"\nPAGE TEXT:\nThis website utilises technologies such as cookies to enable essential site functionality, as well as for analytics, personalisation, and targeted advertising. You may change your settings at any time or accept the default settings. You may close this banner to continue with only essential cookies. Privacy Policy\nStorage Preferences\nTargeted Advertising\nPersonalisation\nAnalytics\nsave\naccept all\nreject non-essential\nAbout Blog Seed Racks My Account\nFree Shipping on Orders over $200*\nREADY, SET, GROW!\nSave 10% on Seeds, \nSupplies & More with\ndiscount code \nHELLO2027\n*For Orders of $50\nor More. Expires 1/2/27\nat midnight. Does not\napply to shipping, tax,\n2 Yard Slings or\nGrow A Row.\nshop now\nHIGH MOWING'S SEASON STARTER KIT\nOur Comprehensive Set to Help You Get Growing\nshop now\nON THE BLOG\nGrow Microgreens at Home\nin 7 Easy Steps\nlearn more\nWhy Buy\nHIGH MOWING NON-GMO ORGANIC SEEDS  \nWe offer 100% certified organic seed, bred to perform best in organic conditions with robust, vigorous gen\n…(more text below)\n(72 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "aad56282b1269422",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 7
+    },
+    {
+     "verb": "fill",
+     "el": 14,
+     "value": "dragon carrot"
+    },
+    {
+     "verb": "press",
+     "el": 14,
+     "value": "Enter"
+    }
+   ]
+  },
+  "s": 4.38,
+  "chars": 2911,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"aad56282b1269422\",\"did\":[\"- click button \\\"reject non-essential\\\" -> ok\",\"- fill combobox \\\"Search Products\\\" = \\\"dragon carrot\\\" -> ok\",\"- press combobox \\\"Search Products\\\" = \\\"Enter\\\" -> ok\"]}\nURL: https://www.highmowingseeds.com/catalogsearch/result/?q=dragon+carrot\nTITLE: Search results for: 'dragon carrot'\nELEMENTS (use the number in `el`):\n[0] button \"Cookie Preferences\"\n[6] combobox \"Search Products\" near \"My Cart\" value=\"dragon carrot\"\n[8] button \"VEGETABLES\"\n[15] button \"QUICK ORDER\"\n[16] link \"View as Grid\"\n[17] button \"10 per page\" near \"View as\"\n[18] button \"sort by relevance\"\n[19] link \".product-image-container-15098 { width: 360px; height: auto; aspect-ratio: 360 /\" near \"Dragon Carrot\" href=/organic-non-gmo-dragon-carrot.html\n[20] link \"Dragon Carrot\" href=/organic-non-gmo-dragon-carrot.html\n[21] button \"1/32 oz - $4.35\" near \"Size:\"\n[22] textbox \"Qty:\" type=number near \"add to cart\" value=\"1\"\n[23] button \"add to cart\" near \"Qty:\"\n[24] button \"Compare\" near \"compare wishlist\"\n[25] button \"WishList\"\n[26] button \"10 per page\" near \"View as\"\n[27] button \"Category\" near \"Vegetables- View All 1\"\n[28] checkbox \"Vegetables- View All 1 item\" type=checkbox value=\"on\" unchecked\n[29] checkbox \"Easy to Grow Varieties 1 item\" type=checkbox value=\"on\" unchecked\n[30] checkbox \"Southern Varieties 1 item\" type=checkbox value=\"on\" unchecked\n[31] checkbox \"Early Spring Roots 1 item\" type=checkbox value=\"on\" unchecked\n[32] checkbox \"Vibrant Colors 1 item\" type=checkbox value=\"on\" unchecked\n[33] checkbox \"Vegetables for Canning 1 item\" type=checkbox value=\"on\" unchecked\n[34] checkbox \"Fall Crops 1 item\" type=checkbox value=\"on\" unchecked\n[35] checkbox \"Available in Stores 1 item\" type=checkbox value=\"on\" unchecked\n[36] button \"Seed Type\"\n[37] button \"Days to Maturity\"\n[38] link \"Get Our Seed Catalog!\" href=https://forms.gle/boF1MNoB45DB5Bz89\n[54] textbox \"Sign Up for Our Newsletter:\" type=email near \"submit\"\n[55] button \"submit\" near \"Sign Up for Our Newsletter:\"\n[59] link \"ADA WCAG 2.2 AA (2026) Audit\" href=https://www.highmowingseeds.com/accessibility in frame \"/badge/v2/6a8c83108931762986cbb538_6a8c83848931762986cbb645?699\"\nPAGE TEXT:\nBox \"super_attribute[180]\": 56\nMy Cart\nSEARCH RESULTS FOR: 'DRAGON CARROT'\nView as\nList\nGrid\n10 per page\nsort by relevance\nSet Ascending Direction\nDragon Carrot\n$4.35\nSize:\n1/32 oz - $4.35\nQty:\n add to cart\n compare  wishlist\n10 per page\nCategory\n Vegetables- View All 1\nitem\n Easy to Grow Varieties 1\nitem\n Southern Varieties 1\nitem\n Early Spring Roots 1\nitem\n Vibrant Colors 1\nitem\n Vegetables for Canning 1\nitem\n Fall Crops 1\nitem\n Available in Stores 1\nitem\nSeed Type\nDays to Maturity\nCOMPARE PRODUCTS\nYou have no items to compare.\nSign Up for Our Newsletter:\n© 2026 High Mowing Organic Seeds. All Rights Reserved\nWCAG 2.2 AA (2026)\nAUDIT\n(31 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "aad56282b1269422",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 20
+    }
+   ]
+  },
+  "s": 1.95,
+  "chars": 2053,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"aad56282b1269422\",\"did\":[\"- click link \\\"Dragon Carrot\\\" -> ok\"]}\nURL: https://www.highmowingseeds.com/organic-non-gmo-dragon-carrot.html\nTITLE: Organic Non-GMO Dragon Carrot Seeds from High Mowing Organic Seeds\nELEMENTS (use the number in `el`):\n[0] button \"Cookie Preferences\"\n[6] combobox \"Search Products\" near \"My Cart\"\n[8] button \"VEGETABLES\"\n[15] button \"QUICK ORDER\"\n[16] link \"Home\" near \"Home Dragon Carrot\" href=/\n[17] img \"main product photo\" near \"Skip to the end of the images gallery\"\n[18] button \"1/32 oz - $4.35\"\n[19] textbox \"Qty\" type=number near \"add to cart\" value=\"1\"\n[20] button \"add to cart\"\n[21] link \"add to compare\"\n[22] link \"view compare\" href=/catalog/product_compare/inde…\n[23] link \"add to wishlist\"\n[24] tab \"seed specifications\"\n[25] tab \"growing information\"\n[26] link \"Product Page Link\" href=/organic-non-gmo-starburst-ca…\n[48] textbox \"Sign Up for Our Newsletter:\" type=email near \"submit\"\n[49] button \"submit\" near \"Sign Up for Our Newsletter:\"\nPAGE TEXT:\nMy Cart\nHome  Dragon Carrot\nSkip to the end of the images gallery\nSkip to the beginning of the images gallery\nDaucus carota\nDRAGON CARROT\nDays to Maturity: 85 DAYS\nSKU 2325-A\n$4.35\nSize\n1/32 oz - $4.35\nadd to cart\nadd to compare  view compare  add to wishlist\nVibrant purple skin with bright orange flesh and unusual yellow core.\nAdored by carrot aficionados for its yellow core and spicy-yet-sweet flavor. Roots are full-sized at 7\" long, thrive in heavy soils and are very hardy. Improved from a USDA specimen by Dr. John Navazio, with lycopene content equal to tomatoes.\nSpecialty appeal\n7\" Danvers-type\nOpen-Pollinated\nseed specifications\ngrowing information\nYOU MAY BE INTERESTED IN...\nStarburst Carrot Blend\nCosmic Purple Carrot\nYellowstone Carrot\nWHY BUY ORGANIC SEEDS?\nfind out\nSign Up for Our Newsletter:\n© 2026 High Mowing Organic Seeds. All Rights Reserved\nWCAG 2.2 AA (2026)\nAUDIT\nPicture \"Skip to the end of the images gallery\": main product photo\n(38 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "aad56282b1269422",
+   "answer": "85 days",
+   "evidence": "Days to Maturity: 85 DAYS"
+  },
+  "s": 1.88,
+  "chars": 188,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"85 days\",\"evidence\":\"Days to Maturity: 85 DAYS\",\"url\":\"https://www.highmowingseeds.com/organic-non-gmo-dragon-carrot.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

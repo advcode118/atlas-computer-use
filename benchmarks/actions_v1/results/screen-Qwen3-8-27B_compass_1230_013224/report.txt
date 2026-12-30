@@ -1,0 +1,17 @@
+all          n= 24 right= 18 wrong= 2 unsure= 4 mean= 59.38s med= 36.11s p90=127.48s $0.5725 calls=175
+first visit  n=  8 right=  5 wrong= 1 unsure= 2 mean= 84.47s med= 39.09s p90=239.09s $0.2516 calls=73
+repeats      n= 16 right= 13 wrong= 1 unsure= 2 mean= 46.84s med= 36.11s p90= 90.84s $0.3209 calls=102
+exact        n=0
+same shape   n=  8 right=  6 wrong= 1 unsure= 1 mean= 45.31s med= 33.02s p90=124.05s $0.1415 calls=46
+reworded     n=  8 right=  7 wrong= 0 unsure= 1 mean= 48.37s med= 36.11s p90= 90.84s $0.1794 calls=56
+related      n=0
+first visit: mean 8.34s of loading pages (2.6 pages), 76.13s without it
+repeats: mean 5.74s of loading pages (3.0 pages), 41.10s without it
+failure classes: first_step=5, misunderstanding=1
+failure categories: discovery=4, eligibility=1, verification=1
+  i1_shelf_life_01 wrong action_cold class=misunderstanding failure= at=None '4 to 7 days' | want 4-7 days | 
+  j7_efficient_fridge_01 unsure unsure class=first_step failure=turn_limit at=None None | want 70.5 | turn_limit
+  j8_campsite_vehicle_01 unsure unsure class=first_step failure=turn_limit at=None None | want 15 | stopped after sending data: turn_limit
+  j8_campsite_vehicle_03 unsure unsure class=first_step failure=turn_limit at=None None | want 26 | stopped after sending data: turn_limit
+  j8_campsite_vehicle_04 unsure unsure class=first_step failure=turn_limit at=None None | want 20 | stopped after sending data: turn_limit
+  h1_motor_shop_03 wrong browser_use_fallback class=first_step failure=known_stuck at=None 'The matching product is Pololu item #5164, "100:1 Micro Metal Gearmot | want 27.55 | 

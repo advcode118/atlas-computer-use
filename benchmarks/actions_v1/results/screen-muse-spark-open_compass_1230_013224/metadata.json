@@ -1,0 +1,96 @@
+{
+  "schema_version": "1.0",
+  "captured_utc": "2026-12-30T01:32:25.989240+00:00",
+  "benchmark": "actions_v1",
+  "git_commit": "4a9fea041d3170f77272339b9be0c8139a5e9616",
+  "git_branch": "compass/nebius-models",
+  "working_tree_dirty": true,
+  "working_tree_fingerprint": "6ba3c9294f3392c5b3e1e17dbf410076b117059769571945a7ce561672c90513",
+  "dirty_file_count": 7,
+  "dirty_files": [
+    "benchmarks/actions_v1/run.py",
+    "benchmarks/actions_v1/tasks_models.json",
+    "benchmarks/agent_v1/run.py",
+    "benchmarks/integrity.py",
+    "compass/browser_use.py",
+    "compass/spend.py",
+    "tests/test_compass_nebius.py"
+  ],
+  "dependency_versions": {
+    "compass-browser": "1.0.0",
+    "playwright": "1.64.1",
+    "browser-use": "1.0.12",
+    "httpx": "0.28.1",
+    "openai": "3.49.0",
+    "beautifulsoup4": "4.15.0",
+    "lxml": "6.2.1",
+    "pydantic": "2.14.3",
+    "mcp": "2.3.0",
+    "pytest": "9.2.0"
+  },
+  "browser_version": "chromium-1248",
+  "model": "meta-models/muse-spark-open",
+  "effort": "low",
+  "workload_path": "benchmarks/actions_v1/tasks_models.json",
+  "workload_hash": "29bb5bcf0d39db7a628580f2123c0ad9a33827505e4fc6213935305de9ffc3ce",
+  "grader_path": "C:\\Users\\epicd\\.t3\\worktrees\\computeruseoptimisation\\nebius\\benchmarks\\actions_v1\\run.py",
+  "grader_paths": [
+    "C:\\Users\\epicd\\.t3\\worktrees\\computeruseoptimisation\\nebius\\benchmarks\\actions_v1\\run.py"
+  ],
+  "grader_version": "0f63af2b6331d8d50e439a55f23bb266099990e7b6993cafcc8926731dc10684",
+  "grader_hashes": {
+    "benchmarks/actions_v1/run.py": "0f63af2b6331d8d50e439a55f23bb266099990e7b6993cafcc8926731dc10684"
+  },
+  "configuration": {
+    "label": "screen-muse-spark-open",
+    "set": "blind",
+    "arm": "compass",
+    "families": "",
+    "workers": 4
+  },
+  "execution_budgets": {
+    "cap_usd": 1.5,
+    "timeout_s": 180,
+    "max_turns": 12
+  },
+  "environment": {
+    "os": "nt",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python_version": "3.14.5",
+    "cpu_count": 20
+  },
+  "evidence_hashes": {
+    "count": 25,
+    "bundle_sha256": "7d50b5f14f50162c4d8bafea3c25346feb548e2a7481a28e994b4344b92d32ba",
+    "files": {
+      "traces/105ff5b295a5.json": "e414b8cacf4a194aa62cf7bbe367ad34d29152cbd0c46fa7193d3233a296fee3",
+      "traces/13c590058a81.json": "aca3fa5602b947f15749f568e75a3c6fcffb4abe63a37af2b75308972a0b3f66",
+      "traces/15e4c69bb855.json": "ca3cb84034d03a2c7ad041aba711a87c19d3b6271f71326794781ec52d3684d3",
+      "traces/1c6e2e9dadbf.json": "bc19cf3b6be7a4644cc2983ceb8edb595e1eb9ae1a003dcad8e5400aaf7caa95",
+      "traces/25a9eed3c710.json": "2faebcc9a5a094bdfe0b71610b39099c7b1c4a9948545df488aab221a5b3f719",
+      "traces/25c1f625054c.json": "723c47856ac64cbadc1b4cdbd175d455970abaca4904f09efa3cc7cde0f648ae",
+      "traces/28c508d765df.json": "6eb7036b5c477ca430fd326fded0a22054f4480c3243b410e44a811158f262f6",
+      "traces/2b84b1f0e4b3.json": "534c0c224e0d59554affb3c49b4810add5a102737be7a778b3ef661af2373adf",
+      "traces/3c62659495a0.json": "8e4debadbcc754436be6c20fec706bb0e9b987a24e26265e6107f09f9fb631f8",
+      "traces/4ec3b8723d35.json": "499e5cb6ee7bad13df575ac0addbb37b0dc04332c4e6d33e7d555a9ffc304ec7",
+      "traces/56e72fc4cc49.json": "6a0e974f59f972af669caad31d9e55f62c75e81ef76c8c406b2c97a3f5fb0ddf",
+      "traces/5c3bb419b8dc.json": "d2a165cacc56ea10075ba8962b888ac8bdbfae03ed175386202a45505c69044b",
+      "traces/75b8b6f8fd2d.json": "1b2761987c880154a1afa205c9fe09ce640814bb62be9acb9c9e695979c1c891",
+      "traces/7ba4aea2af2a.json": "6ea165fe71e0e8ab3f9597c68e7e8ec7fe467743b52df4977bd6eb64d2cbd079",
+      "traces/81078049b07f.json": "8de4d501d932fd11319b6539a4536098f898e06ea7b7f3e1b3d1eb4916dbf5cf",
+      "traces/896e3be89177.json": "870c5ecd64c507f60bc02e7097142215ac8dbfd717764292e6c35e62ceed76d1",
+      "traces/9c712155ff72.json": "93ae98ff0090a542ae5f671860fb7e30fa9582fae3f179dc39a39e83ae271884",
+      "traces/ad28ed007814.json": "453182821718f135532e9c410fc3b947a5d37df2ed7cdd6271cdb617cab0e499",
+      "traces/bbbf0c444f6e.json": "24c5209be3150e7e677cdf03fbe93991660a57d694a1bcc93ac5d8eeea8172a5",
+      "traces/c05deb4c7f0d.json": "54c61b5304c84bf23ae63391b53bace5968838a054be6856e101aede9038ccf3",
+      "traces/e20204a2aa9e.json": "538e9c6ba76f0f16503d6541849bb0839d31620bb9b50fcf0d8354feeccf3fe1",
+      "traces/f4412551d3ce.json": "9d28b6465664f894fda8225a1f06d870f2a4930b2bb5c1596434818af4ea48f1",
+      "traces/f979a132dfe9.json": "7680840ba5f0a669d391e72619f0f0c47ad8770b02e0713190576585afbef9d8",
+      "traces/fc9ab83be818.json": "25421ff980161b055d8dcca496169f8ac5a984e73bb3caa38a7b781d43fe0124",
+      "rows.jsonl": "a5eb54e649d3d8380c50a3dfc4f246b6492b44fd3094a21e6cd0adc2f919732e"
+    }
+  },
+  "expected_task_count": 24,
+  "completed_rows": 24,
+  "spent_usd": 0.89062
+}

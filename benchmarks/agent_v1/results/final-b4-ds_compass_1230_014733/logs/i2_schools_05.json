@@ -1,0 +1,44 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up Lakeside Elementary School in Plummer, Idaho on the NCES CCD school search and give the \"Locale\" shown on its details page, words only without the code number in brackets.",
+   "start_url": "https://nces.ed.gov/ccd/schoolsearch/",
+   "values": {
+    "school": "Lakeside Elementary School",
+    "city": "Plummer",
+    "state": "Idaho"
+   },
+   "look": "Locale"
+  },
+  "s": 10.59,
+  "chars": 3121,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"220f502c4f936757\",\"hint\":\"A saved route for a task like this already did 4 step(s) on this page:\\n  1. fill textbox \\\"School Name:\\\" = \\\"Lakeside Elementary School\\\"\\n  2. fill textbox \\\"City ( Browse ):\\\" = \\\"Plummer\\\"\\n  3. choose combobox \\\"State:\\\" = \\\"Idaho\\\"\\n  4. click button \\\"Search\\\"\\nIts next step (click link \\\"{school} School\\\") failed its check: off_route.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://nces.ed.gov/ccd/schoolsearch/school_list.asp?Search=1&InstName=Lakeside+Elementary+School&SchoolID=&Address=&City=Plummer&State=16&Zip=&Miles=&County=&PhoneAreaCode=&Phone=&DistrictName=&DistrictID=&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1\nTITLE: Search for Public Schools - Search Results\nELEMENTS (use the number in `el`):\n[0] link \"The Nation's Report Card\" href=https://www.nationsreportcard.gov/\n[1] link \"ERIC database for education research\" href=https://eric.ed.gov/\n[2] link \"Home page\" near \"What we do\" href=https://ies.ed.gov\n[3] link \"Home page\" near \"What we do\" href=https://nces.ed.gov\n[4] button \"What we do\"\n[5] button \"Use our work\"\n[6] button \"Explore funding\"\n[7] button \"Learn with us\"\n[8] button \"About us\"\n[9] button \"search\"\n[10] link \"Search for Public Schools\" href=/ccd/schoolsearch/\n[11] link \"IES Logo\" near \"Search for Public Schools\" href=https://ies.ed.gov/\n[13] link \"Data Notes/Grant IDs\"\n[15] link \"Lakeside Elementary School\" near \"PO BOX 130, PLUMMER, ID 83851\" href=school_detail.asp?Search=1&InstName=Lakeside+Elementary+School&City=Plummer&State=16&SchoolType=1&Sc\n[16] link \"Public School Districts\" near \"Public School Districts | Private Schools | Public Libraries\" href=/ccd/districtsearch/district_list.asp?Search=1&State=16&City=Plummer\n[17] link \"Private Schools\" near \"Public School Districts | Private Schools | Public Libraries\" href=/surveys/pss/privateschoolsearch/school_list.asp?Search=1&State=16&City=Plummer\nPAGE TEXT:\nSearch for Public Schools\nSearch Results: 1\nModify Search\nData Notes/Grant IDs\nHelp\nSchool Name\nPhone\nCounty\nStudents\nGrades\n1.\nLakeside Elementary School\nPO BOX 130, PLUMMER, ID 83851\n(208)686-1651\nBenewah County\n139\nPK-5\nNote: The inclusion or exclusion of a school in this locator does NOT constitute an endorsement of the school and should NOT be used in any way to infer the accreditation status of the school.\nSource: CCD public school data for 2025-2026 school year\nNotes:\n[ † ] indicates that the data are not applicable.\n[ – ] indicates that the data are missing.\n[ ‡ ] indicates that the data do not meet NCES data quality standards.\nSimilar Search\nBased on your search for Public Schools,\nyou can also search for:\nPublic School Districts\t  |  \tPrivate Schools\t  |  \tPublic Libraries\nDownload This Data\nDownload\nExcel File\t\tA data file will be created based on the entered criteria.\nDepending on the amount of data, this may take a few minutes. There will be an option to download the Excel\n…(more text below)\n(16 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "220f502c4f936757",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 15
+    }
+   ]
+  },
+  "s": 2.3,
+  "chars": 1229,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"220f502c4f936757\",\"did\":[\"- click link \\\"Lakeside Elementary School\\\" -> ok\"]}\nURL: https://nces.ed.gov/ccd/schoolsearch/school_detail.asp?Search=1&InstName=Lakeside+Elementary+School&City=Plummer&State=16&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1&ID=160081500719\nTITLE: Search for Public Schools - LAKESIDE ELEMENTARY SCHOOL (160081500719)\nELEMENTS (use the number in `el`):\n[0] link \"Search for Public Schools\" href=/ccd/schoolsearch/\n[6] link \"Plummer-worley Joint District\" href=../districtsearch/district_detail.asp?Search=2&details=1&ID2=1600815&DistrictID=1600815\n[7] link \"Map latest data in the School & District Navigator\" href=/ccd/schoolmap/#school_ids=160081500719\n[8] link \"1345 E STREET PLUMMER ID, 83851\" href=/ccd/schoolmap/#school_ids=160081500719\nPAGE TEXT:\nSearch for Public Schools\nDirectory Information (2025-2026 school year)\nSearch Results\nModify Search\nData Notes/Grant ID\n…\nLINES THAT SAY \"Locale\":\nSchool Details (2025-2026 school year)\nCounty: Benewah County\nLocale: Rural, Distant (42)\nTotal Students: 139\nClassroom Teachers (FTE): 14.27\n(9 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "220f502c4f936757",
+   "answer": "Rural, Distant",
+   "evidence": "Locale: Rural, Distant (42)"
+  },
+  "s": 0.22,
+  "chars": 376,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Rural, Distant\",\"evidence\":\"Locale: Rural, Distant (42)\",\"url\":\"https://nces.ed.gov/ccd/schoolsearch/school_detail.asp?Search=1&InstName=Lakeside+Elementary+School&City=Plummer&State=16&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1&ID=160081500719\",\"by\":\"you\",\"saved\":true}"
+ }
+]
