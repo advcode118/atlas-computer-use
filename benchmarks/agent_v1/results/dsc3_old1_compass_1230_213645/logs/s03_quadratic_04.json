@@ -1,0 +1,111 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the quadratic formula calculator to solve x^2 - 11x + 24 = 0 and find the bigger root.",
+   "start_url": "https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php",
+   "values": {
+    "a": "1",
+    "b": "-11",
+    "c": "24"
+   },
+   "look": "root"
+  },
+  "s": 37.27,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the quadratic formula calculator to solve x^2 - 11x + 24 = 0 and find the bigger root.",
+   "start_url": "https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php",
+   "values": {
+    "a": "1",
+    "b": "-11",
+    "c": "24"
+   },
+   "look": "root"
+  },
+  "s": 25.41,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the quadratic formula calculator to solve x^2 - 11x + 24 = 0 and find the bigger root.",
+   "start_url": "http://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php",
+   "values": {
+    "a": "1",
+    "b": "-11",
+    "c": "24"
+   },
+   "look": "root"
+  },
+  "s": 25.33,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the quadratic formula calculator to solve x^2 - 11x + 24 = 0 and find the bigger root.",
+   "start_url": "https://mathwarehouse.com/quadratic/quadratic-formula-calculator.php",
+   "values": {
+    "a": "1",
+    "b": "-11",
+    "c": "24"
+   },
+   "look": "root"
+  },
+  "s": 15.35,
+  "chars": 3223,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4ea2168de0d44dd0\",\"saved_routes\":[{\"skill_id\":\"act_6b245635a8ef71f7\",\"task\":\"Use the quadratic formula calculator to find the larger solution of the quadratic equation with a = {a}, b = {b}, c = {c}.\",\"params\":[\"a\",\"b\",\"c\"]},{\"skill_id\":\"act_27dcc924a71cf334\",\"task\":\"Use the quadratic formula calculator to find the larger solution of the quadratic equation with a = {a}, b = {b}, c = {c}.\",\"params\":[\"a\",\"b\",\"c\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php\nTITLE: Quadratic Formula Calculator and Solver will calculate solutions (even imaginary) to any equation. Just type in ...\nELEMENTS (use the number in `el`):\n[0] button \"Manage Settings\" in dialog\n[1] button \"Accept All\" in dialog\n[2] button \"EN\" in dialog\n[14] textbox \"q\" near \"Math Gifs\"\n[21] link \"Calculator\" near \"top\"\n[23] link \"solutions to any quadratic equation\" near \"The calculator uses the quadratic formula to find solutions \" href=solve-quadratic-equation.php\n[24] link \"solve any quadratic equation\" near \"The quadratic formula calculator below will solve any quadra\" href=solve-quadratic-equation.php\n[25] button \"Solve the Quadratic Equation\"\n[26] textbox \"\" type=number near \"Solve the Quadratic Equation\" value=\"1\"\n[29] checkbox \"Show Vertex\" type=checkbox near \"Show Vertex (-1, -4)\" checked\n[30] checkbox \"Roots\" type=checkbox near \"Roots (1, 0), (-3, 0)\" checked\n[31] checkbox \"Focus/Diretrix\" type=checkbox near \"Show Vertex (-1, -4)\" unchecked\n[32] checkbox \"Locus\" type=checkbox near \"Show Vertex (-1, -4)\" unchecked\n[33] checkbox \"Axis\" type=checkbox near \"Show Vertex (-1, -4)\" unchecked\n[34] checkbox \"Y Intercept\" type=checkbox near \"Show Vertex (-1, -4)\" unchecked\n[35] checkbox \"Show Grid\" type=checkbox near \"Show Vertex (-1, -4)\" checked\n[36] checkbox \"Grid Axes\" type=checkbox near \"Show Vertex (-1, -4)\" checked\n[37] button \"Share this Graph\"\n[38] button \"Zoom In\" near \"Zoom Out\"\n[39] button \"Zoom Out\"\n[40] button \"Center axis\"\n[41] button \"Center graph\"\n[45] link \"click to explore more quadratic gifs\" href=/animated-gifs/conic-sections.php\n[47] link \"Quadratic formula worksheets (several free printable pdfs with answer keys on th\" href=/sheets/algebra-2/quadratic-equation-worksheets/quadratic-formula-worksheets/\n[48] link \"Parabola Grapher (Graph any quadratic with roots, axis of symmetry and other opt\" href=/quadratic/parabola/interactive-parabola.php\n[53] link \"Calculator\" near \"top\"\nPAGE TEXT:\nBox \"Solve the Quadratic Equation\": 1\nBox \"Solve the Quadratic Equation\": 2\nBox \"Solve the Quadratic Equation\": -3\nPictu\n…\nLINES THAT SAY \"root\":\ny =   ( x + 1 ) 2 - 4\n Show Vertex (-1, -4)\n Roots (1, 0), (-3, 0)\n Focus/Diretrix\n Locus\n…\nFurther Reading:\nQuadratic formula worksheets (several free printable pdfs with answer keys on the quadratic formula) \nParabola Grapher (Graph any quadratic with roots, axis of symmetry and other options. You can save graph to desktop as image!) \nQuadratic Equations\nOther Free Math Calculators\nAll roots calculated\nTABLE OF CONTENTS\ntop\n(54 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "4ea2168de0d44dd0",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 1
+    },
+    {
+     "verb": "fill",
+     "el": 26,
+     "value": "1"
+    },
+    {
+     "verb": "fill",
+     "el": 27,
+     "value": "-11"
+    },
+    {
+     "verb": "fill",
+     "el": 28,
+     "value": "24"
+    },
+    {
+     "verb": "click",
+     "el": 25
+    }
+   ]
+  },
+  "s": 12.16,
+  "chars": 2955,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4ea2168de0d44dd0\",\"did\":[\"- click button \\\"Accept All\\\" -> ok\",\"- fill textbox \\\"\\\" = \\\"1\\\" -> ok\",\"- fill textbox \\\"\\\" = \\\"-11\\\" -> ok\",\"- fill textbox \\\"\\\" = \\\"24\\\" -> ok\",\"- click button \\\"Solve the Quadratic Equation\\\" -> ok\"]}\nURL: https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php\nTITLE: Quadratic Formula Calculator and Solver will calculate solutions (even imaginary) to any equation. Just type in ...\nELEMENTS (use the number in `el`):\n[11] textbox \"q\" near \"Math Gifs\"\n[18] link \"Calculator\" near \"top\"\n[20] link \"solutions to any quadratic equation\" near \"The calculator uses the quadratic formula to find solutions \" href=solve-quadratic-equation.php\n[21] presentation \"− 𝑏 ± 𝑏 2 − 4 𝑎 𝑐 2 𝑎\"\n[22] link \"solve any quadratic equation\" near \"The quadratic formula calculator below will solve any quadra\" href=solve-quadratic-equation.php\n[23] button \"Solve the Quadratic Equation\"\n[24] textbox \"\" type=number near \"Solve the Quadratic Equation\" value=\"1\"\n[27] checkbox \"Show Vertex\" type=checkbox near \"Show Vertex (5.5, -6.25)\" checked\n[28] checkbox \"Roots\" type=checkbox near \"Roots (8, 0), (3, 0)\" checked\n[29] checkbox \"Focus/Diretrix\" type=checkbox near \"Show Vertex (5.5, -6.25)\" unchecked\n[30] checkbox \"Locus\" type=checkbox near \"Show Vertex (5.5, -6.25)\" unchecked\n[31] checkbox \"Axis\" type=checkbox near \"Show Vertex (5.5, -6.25)\" unchecked\n[32] checkbox \"Y Intercept\" type=checkbox near \"Show Vertex (5.5, -6.25)\" unchecked\n[33] checkbox \"Show Grid\" type=checkbox near \"Show Vertex (5.5, -6.25)\" checked\n[34] checkbox \"Grid Axes\" type=checkbox near \"Show Vertex (5.5, -6.25)\" checked\n[35] button \"Share this Graph\"\n[36] button \"Zoom In\" near \"Zoom Out\"\n[37] button \"Zoom Out\"\n[38] button \"Center axis\"\n[39] button \"Center graph\"\n[43] link \"click to explore more quadratic gifs\" href=/animated-gifs/conic-sections.php\n[45] link \"Quadratic formula worksheets (several free printable pdfs with answer keys on th\" href=/sheets/algebra-2/quadratic-equation-worksheets/quadratic-formula-worksheets/\n[46] link \"Parabola Grapher (Graph any quadratic with roots, axis of symmetry and other opt\" href=/quadratic/parabola/interactive-parabola.php\n[51] link \"Calculator\" near \"top\"\nPAGE TEXT:\nPicture \"More Quadratic Gifs\": parabola as locus animation\nPicture \"More Quadratic Gifs\": locus focus distance animation\n…\nLINES THAT SAY \"root\":\ny =   ( x - 5.5 ) 2 - 6.25\n Show Vertex (5.5, -6.25)\n Roots (8, 0), (3, 0)\n Focus/Diretrix\n Locus\n…\nFurther Reading:\nQuadratic formula worksheets (several free printable pdfs with answer keys on the quadratic formula) \nParabola Grapher (Graph any quadratic with roots, axis of symmetry and other options. You can save graph to desktop as image!) \nQuadratic Equations\nOther Free Math Calculators\nAll roots calculated\nTABLE OF CONTENTS\ntop\n(54 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nThe Graph\ny =   x 2 - 11 x + 24"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "4ea2168de0d44dd0",
+   "answer": "8",
+   "evidence": "Roots (8, 0), (3, 0)"
+  },
+  "s": 0.93,
+  "chars": 183,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"8\",\"evidence\":\"Roots (8, 0), (3, 0)\",\"url\":\"https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php\",\"by\":\"you\",\"saved\":true}"
+ }
+]

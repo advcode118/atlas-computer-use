@@ -1,0 +1,52 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the ABV calculator with original gravity 1.100 and final gravity 1.015; what is the ABV by the accurate method, in percent, to two decimals?",
+   "start_url": "https://www.brewunited.com/abv_calculator.php",
+   "values": {
+    "og": "1.100",
+    "fg": "1.015"
+   }
+  },
+  "s": 13.9,
+  "chars": 4356,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7f0ce71e31e09648\",\"saved_routes\":[{\"skill_id\":\"act_be4468a16a78fe1a\",\"task\":\"Use the ABV calculator with original gravity {og} and final gravity {fg}; what is the ABV by the easy method, in percent, to two decimals?\",\"params\":[\"fg\",\"og\"],\"here\":false},{\"skill_id\":\"act_d21a6b0b7adac221\",\"task\":\"Calculate the ABV of a stout with original gravity {og} and final gravity {fg} using the easy ABV calculator method on brewunited.com\",\"params\":[\"fg\",\"og\"],\"here\":false},{\"skill_id\":\"act_877ebbba55f60899\",\"task\":\"Calculate ABV using the easy method with OG {og} and FG {fg}, to 2 decimals\",\"params\":[\"fg\",\"og\"],\"here\":false},{\"skill_id\":\"act_baf700c9f2f62039\",\"task\":\"Use the ABV calculator with original gravity {original_gravity} and final gravity {final_gravity}; what is the ABV by the easy method, in percent?\",\"params\":[\"final_gravity\",\"original_gravity\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.brewunited.com/abv_calculator.php\nTITLE: Homebrew Dad's Alcohol by Volume Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Log in\" href=/login.php\n[1] link \"Register\" href=/join.php\n[2] link \"Forum\" href=forumindex.php\n[3] link \"Blog Archives\" href=archives.php\n[4] link \"Articles\" href=articles.php\n[5] link \"Recipes\" href=recipes.php\n[6] link \"Utilities\" href=utilities.php\n[9] link \"Contact\"\n[13] link \"Homebrew Dad's Alcohol by Volume Calculator\"\n[14] textbox \"og\" near \"Original gravity:\" value=\"1.055\"\n[15] textbox \"fg\" near \"Original gravity:\" value=\"1.015\"\n[16] button \"Calculate ABV%\" near \"Original gravity:\" value=\"Calculate ABV%\"\n[24] link \"Priming Sugar Calculator\" near \"Online Yeast Starter Calculator\" href=priming_sugar_calculator.php\n[25] link \"Online Yeast Starter Calculator\" near \"Priming Sugar Calculator\" href=yeast_calculator.php\n[26] link \"Downloadable Yeast Starter Calculator\" near \"Priming Sugar Calculator\" href=downloadable_yeast_calculator.php\n[27] link \"Beer Calorie Calculator\" near \"Priming Sugar Calculator\" href=beer_calorie_calculator.php\n[28] link \"Gravity/Temperature Correction Tool\" near \"Priming Sugar Calculator\" href=gravity_adjustment_tool.php\n[29] link \"Alcohol by Volume Calculator\" near \"Priming Sugar Calculator\" href=abv_calculator.php\n[30] link \"Dilution/Boiloff Calculator\" near \"Priming Sugar Calculator\" href=dilution_boiloff_calculator.php\nPAGE TEXT:\na community of homebrewing - by homebrewers\n[ Log in ] [ Register ]\nLooking for homebrewing gift ideas? Check out our previous gift guides here or here!\nAlso, if you enjoy BrewUnited, please consider doing your Amazon shopping via our affiliate link!\nHomebrew Dad's Alcohol by Volume Calculator\nIt never hurts to have\nanother hydrometer on hand!\nThe most accurate ABV calculator on the internet.\nOriginal gravity: \nFinal gravity: \nThe amount of alcohol in your beer is determined by measuring your original gravity prior to fermentation, then your final gravity after fermentation is complete. Unless you add other fermentables (most often, fruit or additional sugars) after you take your original gravity reading - which have to be accounted for on their own - you can simply use these two number to calculate the amount of alcohol by volume. This is due to the fact that alcohol is less dense than water; therefore, as your wort ferments (and the sugars are converted to alcohol), the density of th\n…(further down)\nThe basic formula used by most homebrewers is pretty simple: ABV = (OG - FG) * 131.25.\nABV = alcohol by volume, OG = original gravity, and FG = final gravity. So, using this formula with a beer having an OG of 1.055 and a FG of 1.015, your ABV would be 5.25%.\n…(further down)\nABV = (ABW * (FG / .794) )\n…(further down)\nABW = (OE - RE) / (2.0665 - (.010665 * OE) )\nUsing our sample beer above (OG 1.055, FG 1.015), we find that our simple formula was actually quite accurate - we get a rounded value of 5.25%.\nThe differences between the two formulae does, however, grow greater as the alcohol content grows. Let's use a bigger beer as a second example. This one has an OG of 1.086, and a FG of 1.019.\nWith the simple formula, we get an ABV of 8.79%. With the more complex formula, we get a measurement of 8.87%\n…(more text below)\n(47 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7f0ce71e31e09648",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 14,
+     "value": "1.100"
+    },
+    {
+     "verb": "fill",
+     "el": 15,
+     "value": "1.015"
+    },
+    {
+     "verb": "click",
+     "el": 16
+    }
+   ]
+  },
+  "s": 4.11,
+  "chars": 3777,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7f0ce71e31e09648\",\"did\":[\"- fill textbox \\\"og\\\" = \\\"1.100\\\" -> ok\",\"- fill textbox \\\"fg\\\" = \\\"1.015\\\" -> ok\",\"- click button \\\"Calculate ABV%\\\" -> ok\"]}\nURL: https://www.brewunited.com/abv_calculator.php\nTITLE: Homebrew Dad's Alcohol by Volume Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Log in\" href=/login.php\n[1] link \"Register\" href=/join.php\n[2] link \"Forum\" href=forumindex.php\n[3] link \"Blog Archives\" href=archives.php\n[4] link \"Articles\" href=articles.php\n[5] link \"Recipes\" href=recipes.php\n[6] link \"Utilities\" href=utilities.php\n[9] link \"Contact\"\n[13] link \"Homebrew Dad's Alcohol by Volume Calculator\"\n[14] textbox \"og\" near \"Your results\" value=\"1.100\"\n[15] textbox \"fg\" near \"Your results\" value=\"1.015\"\n[16] button \"Calculate ABV%\" value=\"Calculate ABV%\"\n[24] link \"Priming Sugar Calculator\" near \"Online Yeast Starter Calculator\" href=priming_sugar_calculator.php\n[25] link \"Online Yeast Starter Calculator\" near \"Priming Sugar Calculator\" href=yeast_calculator.php\n[26] link \"Downloadable Yeast Starter Calculator\" near \"Priming Sugar Calculator\" href=downloadable_yeast_calculator.php\n[27] link \"Beer Calorie Calculator\" near \"Priming Sugar Calculator\" href=beer_calorie_calculator.php\n[28] link \"Gravity/Temperature Correction Tool\" near \"Priming Sugar Calculator\" href=gravity_adjustment_tool.php\n[29] link \"Alcohol by Volume Calculator\" near \"Priming Sugar Calculator\" href=abv_calculator.php\n[30] link \"Dilution/Boiloff Calculator\" near \"Priming Sugar Calculator\" href=dilution_boiloff_calculator.php\nPAGE TEXT:\na community of homebrewing - by homebrewers\n[ Log in ] [ Register ]\nLooking for homebrewing gift ideas? Check out our previous gift guides here or here!\nAlso, if you enjoy BrewUnited, please consider doing your Amazon shopping via our affiliate link!\nHomebrew Dad's Alcohol by Volume Calculator\nIt never hurts to have\nanother hydrometer on hand!\nThe most accurate ABV calculator on the internet.\nYour results\nABV (easy method): 11.16%\nABV (accurate method): 11.29%\nOriginal gravity: \nFinal gravity: \nThe amount of alcohol in your beer is determined by measuring your original gravity prior to fermentation, then your final gravity after fermentation is complete. Unless you add other fermentables (most often, fruit or additional sugars) after you take your original gravity reading - which have to be accounted for on their own - you can simply use these two number to calculate the amount of alcohol by volume. This is due to the fact that alcohol is less dense than water; therefore, as your wort \n…(further down)\nThe basic formula used by most homebrewers is pretty simple: ABV = (OG - FG) * 131.25.\nABV = alcohol by volume, OG = original gravity, and FG = final gravity. So, using this formula with a beer having an OG of 1.055 and a FG of 1.015, your ABV would be 5.25%.\n…(further down)\nABV = (ABW * (FG / .794) )\n…(further down)\nABW = (OE - RE) / (2.0665 - (.010665 * OE) )\nUsing our sample beer above (OG 1.055, FG 1.015), we find that our simple formula was actually quite accurate - we get a rounded value of 5.25%.\nThe differences between the two formulae does, however, grow greater as the alcohol content grows. Let's use a bigger beer as a second example. This one has an OG of 1.086, and a FG of 1.019.\nWith the simple formula, we get an ABV of 8.79%. With the more complex formula, we get a measurement of 8.87%\n…(more text below)\n(47 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nRandom Articles\nLiquid Yeast Storage Medium - Beer vs. Water\nCreating Syrup from First Runnings\nHomebrew Dad's 2015 Homebrewing Gift Guide\nLet There Be Hops: Brewing a Beer With Continuous Hop Additions\nHomebrew Dad's 16 Favorite Homebrewing Gift Ideas for Under $100"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7f0ce71e31e09648",
+   "answer": "11.29%",
+   "evidence": "ABV (accurate method): 11.29%"
+  },
+  "s": 0.23,
+  "chars": 170,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"11.29%\",\"evidence\":\"ABV (accurate method): 11.29%\",\"url\":\"https://www.brewunited.com/abv_calculator.php\",\"by\":\"you\",\"saved\":true}"
+ }
+]

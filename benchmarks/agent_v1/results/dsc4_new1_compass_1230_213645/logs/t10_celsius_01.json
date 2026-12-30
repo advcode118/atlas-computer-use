@@ -1,0 +1,48 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter at https://www.albireo.ch/temperatureconverter/: how many degrees Celsius are 77 degrees Fahrenheit?",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "values": {
+    "value": "77",
+    "from": "Fahrenheit",
+    "to": "Celsius"
+   }
+  },
+  "s": 9.28,
+  "chars": 1092,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"71ee1b277d4ed1bb\"}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\nELEMENTS (use the number in `el`):\n[0] link \"albireo\"\n[1] button \"English\"\n[2] textbox \"F\" near \"Fahrenheit\"\n[3] button \"Convert\" near \"Fahrenheit\"\n[4] textbox \"C\" near \"Celsius\"\n[5] button \"Convert\" near \"Celsius\"\n[6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" checked\n[7] link \"Formula\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/formula.html\n[8] link \"Conversion Table\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/table.html\n[9] link \"More Converters\" near \"Formula Conversion Table More Converters\" href=../index.html\nPAGE TEXT:\nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Convert\nrounded results\nFormula Conversion Table More Converters\n© Copyright 1998 - 2020 Ch. Schlup / info@albireo.ch\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "71ee1b277d4ed1bb",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 2,
+     "value": "77"
+    },
+    {
+     "verb": "click",
+     "el": 3
+    }
+   ]
+  },
+  "s": 1.14,
+  "chars": 1171,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"71ee1b277d4ed1bb\",\"did\":[\"- fill textbox \\\"F\\\" = \\\"77\\\" -> ok\",\"- click button \\\"Convert\\\" -> ok\"]}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\nELEMENTS (use the number in `el`):\n[0] link \"albireo\"\n[1] button \"English\"\n[2] textbox \"F\" near \"Fahrenheit\" value=\"77\"\n[3] button \"Convert\" near \"Fahrenheit\"\n[4] textbox \"C\" near \"Celsius\" value=\"25\"\n[5] button \"Convert\" near \"Celsius\"\n[6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" checked\n[7] link \"Formula\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/formula.html\n[8] link \"Conversion Table\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/table.html\n[9] link \"More Converters\" near \"Formula Conversion Table More Converters\" href=../index.html\nPAGE TEXT:\nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Convert\nrounded results\nFormula Conversion Table More Converters\n© Copyright 1998 - 2020 Ch. Schlup / info@albireo.ch\nNEW ON THE PAGE:\nBox \"C\": 25"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "71ee1b277d4ed1bb",
+   "answer": "25",
+   "evidence": "Box \"C\": 25"
+  },
+  "s": 0.32,
+  "chars": 149,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"25\",\"evidence\":\"Box \\\"C\\\": 25\",\"url\":\"https://www.albireo.ch/temperatureconverter/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

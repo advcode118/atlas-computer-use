@@ -1,0 +1,106 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Cone volume: height 2 metres, base radius 4 metres. How many cubic metres, to two decimals, using the calculator page.",
+   "start_url": "https://rechneronline.de/pi/cone.php",
+   "values": {
+    "height": "2",
+    "radius": "4"
+   },
+   "look": "Volume | cubic metres"
+  },
+  "s": 9.72,
+  "chars": 5644,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"cf5ca44f1adb3b8e\",\"hint\":\"A saved route for a task like this already did 0 step(s) on this page:\\nIts next step (click button \\\"Accept all settings and proceed\\\") failed its check: off_route.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://rechneronline.de/pi/cone.php\nTITLE: Cone Calculator: Volume, Surface Area - Geometry\nELEMENTS (use the number in `el`):\n[0] link \"User Agreement\" near \"Use this offer as usual with usage-based advertising and tra\" in dialog\n[1] button \"Accept all settings and proceed\" in dialog\n[2] link \"Privacy Center.\" in dialog\n[3] button \"SUBSCRIBE NOW\" in dialog\n[4] link \"Login\" in dialog\n[5] link \"partners\" in dialog\n[6] link \"More about the data processed\" in dialog\n[7] link \"Privacy Center\" in dialog\n[8] button \"Use mandatory services\" in dialog\n[9] button \"Store and/or access information on a device\" in dialog\n[10] button \"Precise geolocation data, and identification through device scanning\" in dialog\n[11] button \"Personalised advertising and content, advertising and content measurement, audie\" in dialog\n[12] link \"POLICY\" href=/impressum.php?&cmp-silent=1 in dialog\n[42] link \"Cone\" href=cone.php\n[45] link \"Elliptic Cone\" href=elliptic-cone.php\n[121] link \"general cone\" near \"Calculations at a right circular cone. The slant length is t\" href=general-cone.php\n[122] img \"Hypatia of Alexandria, by Alfred Seifert\" near \"Base radius (r):\"\n[123] textbox \"Base radius (r):\" type=number near \"Height (h):\"\n[124] button \"Clear Base radius (r)\" near \"Base radius (r):\" value=\" C \"\n[125] img \"Cone\" near \"Base radius (r):\"\n[126] textbox \"Height (h):\" type=number near \"Base radius (r):\"\n[127] button \"Clear Height (h)\" near \"Height (h):\" value=\" C \"\n[128] textbox \"Slant length (s):\" type=number near \"Base radius (r):\"\n[129] button \"Clear Slant length (s)\" near \"Slant length (s):\" value=\" C \"\n[130] textbox \"Lateral surface (L):\" type=number near \"Base radius (r):\"\n[131] button \"Clear Lateral surface (L)\" near \"Lateral surface (L):\" value=\" C \"\n[132] textbox \"Surface area (A):\" type=number near \"Base radius (r):\"\n[133] button \"Clear Surface area (A)\" near \"Surface area (A):\" value=\" C \"\n[134] textbox \"Volume (V):\" type=number near \"Base radius (r):\"\n[135] button \"Clear Volume (V)\" near \"Volume (V):\" value=\" C \"\n[136] textbox \"Opening angle α:\" type=number near \"Base radius (r):\"\n[137] button \"Clear Opening angle α\" near \"Opening angle α:\" value=\" C \"\n[138] textbox \"Base angle β:\" type=number near \"Base radius (r):\"\n[139] button \"Clear Base angle β\" near \"Base angle β:\" value=\" C \"\n[140] textbox \"Surface-to-volume ratio (A/V):\" near \"Base radius (r):\"\n[141] combobox \"Round to\" near \"10\" value=\"3\" options=[\"0\", \"1\", \"2\", \"3\", \"4\", \"5\"] (16 in all)\n[142] button \"Calculate\" near \"Base radius (r):\" value=\"Calculate\"\n[143] button \"Delete\" near \"Base radius (r):\" value=\"Delete\"\n[144] link \"circle\" href=circle-calculator.php\n[147] link \"truncated cone\" href=truncated-cone.php\n[148] link \"oblique circular cone\" href=oblique-circular-cone.php\n[149] link \"elliptical cone\" href=elliptic-cone.php\n[150] link \"general cone\" href=general-cone.php\n[154] button \"Share page\" near \"Calculation of volume and other dimensions: cone\" value=\"Share page\"\n[155] link \"Ball Head Calculator: Volume, Surface Area, Angle - Geometry\" near \"Related articles and calculators:\" href=/pi/ball-head.php\n[156] link \"Concave Lens Calculator: Volume, Surface Area - Geometry\" near \"Related articles and calculators:\" href=/pi/concave-lens.php\n[157] link \"Conical Sector Calculator: Volume, Surface Area - Geometry\" near \"Related articles and calculators:\" href=/pi/conical-sector.php\nPAGE TEXT:\nPicture \"Base radius (r):\": Hypatia of Alexandria, by Alfred Seifert\nPicture \"Base radius (r):\": Cone\nSkip to content\nGeometry | Forms | Glossary | Contact & Privacy\tGeometric Calculators\tGerman: Geometrierechner, Formen\n1D\n2D\n3D\nSphere, Hemisphere, Quarter Sphere, Spherical Corner, Cylinder, Cut Cylinder, Oblique Cylinder, Bent Cylinder, Cylindrical Arc, Elliptic Cylinder, Generalized Cylinder, Cone, Truncated Cone, Oblique Circular Cone, Elliptic Cone, Truncated Elliptic Cone, General Cone, Bicone, Truncated Bicone, Pointed Pillar, Rounded Cone, Elongated Hemisphere, Drop, Ball Head, Spheroid, Spheroid Segment, Ellipsoid, Semi-Ellipsoid, Spherical Sector, Spherical Cap, Spherical Segment, Spherical Central Segment, Spherical Wedge, Spherical Triangle Sector, Double Calotte, Spindle, Rounded Disc, Double Sphere, Sphere Difference, Sphere Cone, Half Cylinder, Diagonally Halved Cylinder, Cylindrical Wedge, Cylindrical Sector, Cylindrical Segment, Flat End Cylinder, Half Cone, Conical Se\n…(further down)\nCalculations at a right circular cone. The slant length is the distance between tip and base edge. The lateral surface is the surface without the base. The opening angle is the angle at the tip. The base angle is the angle between slant line and base.\nEnter the radius and one further value. The results are rounded to the selected number of decimal places. Please enter angles in degrees. For conversion to other units, see the angle converter. For the calculation of general cones see general cone.\nBase radius (r):\n…(further down)\n𝜋=3.141592653589793...\nRadius, height and slant length have the same unit (e.g. meter). Surfaces have this unit squared (e.g. square meter). The volume has this unit to the power of three (e.g. cubic meter). A/V has this unit −1.\n…(further down)\nTraffic cones have the shape of a truncated cone, as do funnels.\n…(more text below)\n(113 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "cf5ca44f1adb3b8e",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 8
+    }
+   ]
+  },
+  "s": 0.87,
+  "chars": 4960,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"cf5ca44f1adb3b8e\",\"did\":[\"- click button \\\"Use mandatory services\\\" -> ok\"]}\nURL: https://rechneronline.de/pi/cone.php\nTITLE: Cone Calculator: Volume, Surface Area - Geometry\nELEMENTS (use the number in `el`):\n[1] button \"Accept all settings and proceed\" in dialog\n[3] button \"SUBSCRIBE NOW\" in dialog\n[8] button \"Use mandatory services\" expanded in dialog\n[9] button \"Store and/or access information on a device\" in dialog\n[10] button \"Precise geolocation data, and identification through device scanning\" in dialog\n[11] button \"Personalised advertising and content, advertising and content measurement, audie\" in dialog\n[42] link \"Cone\" href=cone.php\n[45] link \"Elliptic Cone\" href=elliptic-cone.php\n[121] link \"general cone\" near \"Calculations at a right circular cone. The slant length is t\" href=general-cone.php\n[123] textbox \"Base radius (r):\" type=number near \"Height (h):\"\n[124] button \"Clear Base radius (r)\" near \"Base radius (r):\" value=\" C \"\n[126] textbox \"Height (h):\" type=number near \"Base radius (r):\"\n[127] button \"Clear Height (h)\" near \"Height (h):\" value=\" C \"\n[128] textbox \"Slant length (s):\" type=number near \"Base radius (r):\"\n[129] button \"Clear Slant length (s)\" near \"Slant length (s):\" value=\" C \"\n[130] textbox \"Lateral surface (L):\" type=number near \"Base radius (r):\"\n[132] textbox \"Surface area (A):\" type=number near \"Base radius (r):\"\n[134] textbox \"Volume (V):\" type=number near \"Base radius (r):\"\n[135] button \"Clear Volume (V)\" near \"Volume (V):\" value=\" C \"\n[136] textbox \"Opening angle α:\" type=number near \"Base radius (r):\"\n[138] textbox \"Base angle β:\" type=number near \"Base radius (r):\"\n[139] button \"Clear Base angle β\" near \"Base angle β:\" value=\" C \"\n[140] textbox \"Surface-to-volume ratio (A/V):\" near \"Base radius (r):\"\n[142] button \"Calculate\" near \"Base radius (r):\" value=\"Calculate\"\n[143] button \"Delete\" near \"Base radius (r):\" value=\"Delete\"\n[147] link \"truncated cone\" href=truncated-cone.php\n[148] link \"oblique circular cone\" href=oblique-circular-cone.php\n[149] link \"elliptical cone\" href=elliptic-cone.php\n[150] link \"general cone\" href=general-cone.php\n[155] link \"Ball Head Calculator: Volume, Surface Area, Angle - Geometry\" near \"Related articles and calculators:\" href=/pi/ball-head.php\n[156] link \"Concave Lens Calculator: Volume, Surface Area - Geometry\" near \"Related articles and calculators:\" href=/pi/concave-lens.php\n[157] link \"Conical Sector Calculator: Volume, Surface Area - Geometry\" near \"Related articles and calculators:\" href=/pi/conical-sector.php\nPAGE TEXT:\nPicture \"Base radius (r):\": Hypatia of Alexandria, by Alfred Seifert\nPicture \"Base radius (r):\": Cone\nSkip to content\nGe\n…\nLINES THAT SAY \"Volume | cubic metres\":\nLateral surface (L):\t\t\nSurface area (A):\t\t\nVolume (V):\t\t\nOpening angle α:\t\t\nBase angle β:\t\t\nSurface-to-volume ratio (A/V):\t\t\nRound to  \n0\n…\npi:\n𝜋=3.141592653589793...\nRadius, height and slant length have the same unit (e.g. meter). Surfaces have this unit squared (e.g. square meter). The volume has this unit to the power of three (e.g. cubic meter). A/V has this unit −1.\nThe base of the right circular cone is a circle. The cross section through the central axis is an isosceles triangle. The unrolled lateral surface is a circular sector with the radius s and the arc length 2·π·r. The right circular cone has infinitely many planes of symmetry, all of which pass through its central axis. It is rotationally symmetrical to any rotation about the central axis. If you cu\nTraffic cones have the shape of a truncated cone, as do funnels.\nCalculation of volume and other dimensions: cone\nLast updated on December 29, 2026. Author: Jürgen Kummer\nAll information without guarantee | Glossary | Online Calculators\n…\nRetrieved on 2026-12-30 from https://rechneronline.de/pi/cone.php\nRelated articles and calculators:\nBall Head Calculator: Volume, Surface Area, Angle - Geometry\nConcave Lens Calculator: Volume, Surface Area - Geometry\nConical Sector Calculator: Volume, Surface Area - Geometry\n(128 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nAnzeige\nPicture \"1D ▾ Curves 2D ▾ Regular Polygons ▾ Other Polygons ▾ Round S\": s equals the square root of h squared plus r squared, math\nPicture \"1D ▾ Curves 2D ▾ Regular Polygons ▾ Other Polygons ▾ Round S\": L equals r times s times pi, math\nPicture \"1D ▾ Curves 2D ▾ Regular Polygons ▾ Other Polygons ▾ Round S\": A equals r times pi times open paren r plus s close paren, math\nPicture \"1D ▾ Curves 2D ▾ Regular Polygons ▾ Other Polygons ▾ Round S\": V equals one third times r squared times pi times h, math\nPicture \"1D ▾ Curves 2D ▾ Regular Polygons ▾ Other Polygons ▾ Round S\": A over V equals the fraction with numerator 3 times open paren r plus s close paren and denominator r times h, math\nPicture \"1D ▾ Curves 2D ▾ Regular Polygons ▾ Other Polygons ▾ Round S\": alpha equals 2 times the arc sine of open paren r over s close paren, math\n…"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "cf5ca44f1adb3b8e",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 123,
+     "value": "4"
+    },
+    {
+     "verb": "fill",
+     "el": 126,
+     "value": "2"
+    }
+   ]
+  },
+  "s": 2.42,
+  "chars": 794,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"cf5ca44f1adb3b8e\",\"did\":[\"- fill textbox \\\"Base radius (r):\\\" = \\\"4\\\" -> ok\",\"- fill textbox \\\"Height (h):\\\" = \\\"2\\\" -> ok\"]}\nURL: https://rechneronline.de/pi/cone.php\nTITLE: Cone Calculator: Volume, Surface Area - Geometry\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [121] link \"general cone\" near \"Calculations at a right circular cone. The slant length is t\" href=g\n- [123] textbox \"Base radius (r):\" type=number near \"Height (h):\"\n+ [123] textbox \"Base radius (r):\" type=number near \"Height (h):\" value=\"4\"\nafter: [124] button \"Clear Base radius (r)\" near \"Base radius (r):\" value=\" C \"\n- [126] textbox \"Height (h):\" type=number near \"Base radius (r):\"\n+ [126] textbox \"Height (h):\" type=number near \"Base radius (r):\" value=\"2\""
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "cf5ca44f1adb3b8e",
+   "steps": [
+    {
+     "verb": "choose",
+     "el": 141,
+     "value": "2"
+    }
+   ]
+  },
+  "s": 0.71,
+  "chars": 288,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"cf5ca44f1adb3b8e\",\"did\":[\"- choose combobox \\\"Round to\\\" = \\\"2\\\" -> ok\"]}\nURL: https://rechneronline.de/pi/cone.php\nTITLE: Cone Calculator: Volume, Surface Area - Geometry\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "cf5ca44f1adb3b8e",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 142
+    }
+   ]
+  },
+  "s": 4.09,
+  "chars": 4382,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"cf5ca44f1adb3b8e\",\"did\":[\"- click button \\\"Accept all settings and proceed\\\" -> ok (it lay over the page)\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://rechneronline.de/pi/cone.php\nTITLE: Cone Calculator: Volume, Surface Area - Geometry\nELEMENTS (use the number in `el`):\n[28] link \"Cone\" href=cone.php\n[29] link \"Truncated Cone\" href=truncated-cone.php\n[107] link \"general cone\" near \"Calculations at a right circular cone. The slant length is t\" href=general-cone.php\n[109] textbox \"Base radius (r):\" type=number near \"Height (h):\" value=\"4\"\n[110] button \"Clear Base radius (r)\" near \"Base radius (r):\" value=\" C \"\n[112] textbox \"Height (h):\" type=number near \"Base radius (r):\" value=\"2\"\n[113] button \"Clear Height (h)\" near \"Height (h):\" value=\" C \"\n[114] textbox \"Slant length (s):\" type=number near \"Base radius (r):\" value=\"4.47\"\n[115] button \"Clear Slant length (s)\" near \"Slant length (s):\" value=\" C \"\n[116] textbox \"Lateral surface (L):\" type=number near \"Base radius (r):\" value=\"56.2\"\n[117] button \"Clear Lateral surface (L)\" near \"Lateral surface (L):\" value=\" C \"\n[118] textbox \"Surface area (A):\" type=number near \"Base radius (r):\" value=\"106.46\"\n[119] button \"Clear Surface area (A)\" near \"Surface area (A):\" value=\" C \"\n[120] textbox \"Volume (V):\" type=number near \"Base radius (r):\" value=\"33.51\"\n[121] button \"Clear Volume (V)\" near \"Volume (V):\" value=\" C \"\n[122] textbox \"Opening angle α:\" type=number near \"Base radius (r):\" value=\"126.87\"\n[123] button \"Clear Opening angle α\" near \"Opening angle α:\" value=\" C \"\n[124] textbox \"Base angle β:\" type=number near \"Base radius (r):\" value=\"26.57\"\n[125] button \"Clear Base angle β\" near \"Base angle β:\" value=\" C \"\n[126] textbox \"Surface-to-volume ratio (A/V):\" near \"Base radius (r):\" value=\"3.18\"\n[127] combobox \"Round to\" near \"10\" value=\"2\" options=[\"0\", \"1\", \"2\", \"3\", \"4\", \"5\"] (16 in all)\n[128] button \"Calculate\" near \"Base radius (r):\" value=\"Calculate\"\n[129] button \"Delete\" near \"Base radius (r):\" value=\"Delete\"\n[130] button \"Share calculation\" near \"Base radius (r):\" value=\"Share calculation\"\n[134] link \"truncated cone\" href=truncated-cone.php\n[135] link \"oblique circular cone\" href=oblique-circular-cone.php\n[136] link \"elliptical cone\" href=elliptic-cone.php\n[137] link \"general cone\" href=general-cone.php\n[144] link \"Online Calculators\" near \"Calculation of volume and other dimensions: cone\" href=/english.php\n[145] link \"Ball Head Calculator: Volume, Surface Area, Angle - Geometry\" near \"Related articles and calculators:\" href=/pi/ball-head.php\n[146] link \"Concave Lens Calculator: Volume, Surface Area - Geometry\" near \"Related articles and calculators:\" href=/pi/concave-lens.php\n[151] button \"Datenschutzeinstellungen öffnen\" in dialog\nPAGE TEXT:\nPicture \"Base radius (r):\": Hypatia of Alexandria, by Alfred Seifert\nPicture \"Base radius (r):\": Cone\nSkip to content\nGe\n…\nLINES THAT SAY \"Volume | cubic metres\":\nBox \"Lateral surface (L):\": 56.2\nBox \"Surface area (A):\": 106.46\nBox \"Volume (V):\": 33.51\nBox \"Opening angle α:\": 126.87\nBox \"Base angle β:\": 26.57\nBox \"Surface-to-volume ratio (A/V):\": 3.18\nPicture \"Base radius (r):\": Hypatia of Alexandria, by Alfred Seifert\nPicture \"Base radius (r):\": Cone\n…\nLateral surface (L):\t\t\nSurface area (A):\t\t\nVolume (V):\t\t\nOpening angle α:\t\t\nBase angle β:\t\t\nSurface-to-volume ratio (A/V):\t\t\nRound to  \n0\n…\npi:\n𝜋=3.141592653589793...\nRadius, height and slant length have the same unit (e.g. meter). Surfaces have this unit squared (e.g. square meter). The volume has this unit to the power of three (e.g. cubic meter). A/V has this unit −1.\nThe base of the right circular cone is a circle. The cross section through the central axis is an isosceles triangle. The unrolled lateral surface is a circular sector with the radius s and the arc length 2·π·r. The right circular cone has infinitely many planes of symmetry, all of which pass through its central axis. It is rotationally symmetrical to any rotation about the central axis. If you cu\nTraffic cones have the shape of a truncated cone, as do funnels.\nCalculation of volume and other dimensions: cone\nLast updated on December 29, 2026. Author: Jürgen Kummer\nAll information without guarantee | Glossary | Online Calculators\n(120 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"Slant length (s):\": 4.47\nAnzeige\nSettings"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "cf5ca44f1adb3b8e",
+   "answer": "33.51 cubic metres",
+   "evidence": "Box \"Volume (V):\": 33.51"
+  },
+  "s": 0.27,
+  "chars": 374,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"cf5ca44f1adb3b8e\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://rechneronline.de/pi/cone.php\nTITLE: Cone Calculator: Volume, Surface Area - Geometry\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "cf5ca44f1adb3b8e",
+   "answer": "33.51",
+   "evidence": "Box \"Volume (V):\": 33.51"
+  },
+  "s": 0.76,
+  "chars": 157,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"33.51\",\"evidence\":\"Box \\\"Volume (V):\\\": 33.51\",\"url\":\"https://rechneronline.de/pi/cone.php\",\"by\":\"you\",\"saved\":true}"
+ }
+]

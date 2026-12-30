@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the field elevation of KPDX (Portland International Airport) on AirNav.",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KPDX"
+   },
+   "look": "elevation"
+  },
+  "s": 6.64,
+  "chars": 1716,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5cacf9dc33501c66\",\"saved_routes\":[{\"skill_id\":\"act_ebae2d1c24d31e94\",\"task\":\"Look up airport {airport} on AirNav and find its surveyed elevation in feet.\",\"params\":[\"airport\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.airnav.com/airports/\nTITLE: AirNav: Airport Information\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/\n[1] link \"Everest Fuels\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[11] textbox \"Airport ID or name\" near \"Identifier, name or city:\"\n[12] button \"submit\" type=image near \"Identifier, name or city:\"\n[22] link \"Contact\"\nPAGE TEXT:\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n4562 users online  \nAirport Information\nIdentifier, name or city: \t\t\nExamples: \tKBOS\nBOS\nVAN NUYS\t\n\tBrowse by U.S. State\nBrowse by country/territory\nAdvanced Search\nIdentifier Changes\nCopyright © AirNav, LLC. All rights reserved.\tPrivacy Policy  Contact\n(No line says \"elevation\".)\n(13 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up airport KPDX on AirNav and find its surveyed elevation in feet.",
+   "values": {
+    "airport": "KPDX"
+   },
+   "skill_id": "act_ebae2d1c24d31e94"
+  },
+  "s": 9.73,
+  "chars": 199,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"30.8 ft\",\"evidence\":\"Elevation: 30.8 ft. / 9.4 m (surveyed)\",\"url\":\"https://www.airnav.com/airport/KPDX\",\"by\":\"saved route\",\"skill_id\":\"act_ebae2d1c24d31e94\"}"
+ }
+]

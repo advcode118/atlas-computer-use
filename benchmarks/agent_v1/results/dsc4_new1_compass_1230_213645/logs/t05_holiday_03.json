@@ -1,0 +1,43 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What weekday does Canada Day fall on in Canada in 2026, by https://www.officeholidays.com/countries/?",
+   "values": {
+    "country": "Canada",
+    "holiday": "Canada Day",
+    "year": "2026"
+   },
+   "look": "Canada Day"
+  },
+  "s": 11.18,
+  "chars": 2639,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0b14a9e17be16ecc\",\"saved_routes\":[{\"skill_id\":\"act_871f1b7482fa4632\",\"task\":\"Look up the holidays of {country} in {year} and find on which day of the week {holiday} falls\",\"params\":[\"country\",\"holiday\",\"year\"],\"here\":false},{\"skill_id\":\"act_39c14e5870c8e22c\",\"task\":\"Look up {country}'s holidays in {year} and find which day of the week {holiday} falls on\",\"params\":[\"country\",\"holiday\",\"year\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.officeholidays.com/countries/?\nTITLE: Countries | Office Holidays\nELEMENTS (use the number in `el`):\n[0] button \"partners\" in dialog\n[1] button \"MORE OPTIONS\" in dialog\n[2] button \"DISAGREE\" in dialog\n[3] button \"AGREE\" near \"MORE OPTIONS\" in dialog\n[4] link \"Login\"\n[5] link \"\" near \"Login\" href=https://www.facebook.com/officeholidays\n[10] textbox \"q\"\n[16] link \"MORE\"\n[18] link \"Afghanistan\"\n[19] link \"Albania\"\n[20] link \"Algeria\"\n[54] link \"Canada\"\n[153] link \"There is a Day for That!\" near \"Holiday Definitions\" href=//www.thereisadayforthat.com/\n[154] img \"facebook sharing button\" near \"1k\"\n[155] img \"twitter sharing button\" near \"1k\"\n[156] img \"whatsapp sharing button\" near \"1k\"\n[157] img \"blogger sharing button\" near \"1k\"\n[158] img \"arrow_left sharing button\" near \"1k\"\nPAGE TEXT:\nWe value your privacy\nWe and our partners store and/or access information on a device, such as cookies and process personal data, such as unique identifiers and standard information sent by a device for personalised advertising and content, advertising and content measurement, audience research and services development. With your permission we and our partners may use precise geolocation data and identification through device scanning. You may click to consent to our and our 1762 partners’ processing as described above. Alternatively you may click to refuse to consent or access more detailed information and change your preferences before consenting. Please note that some processing of your personal data may not require your consent, but you have a right to object to such processing. Your preferences will apply to this website only. You can change your preferences or withdraw your consent at any time by returning to this site and clicking the \"Privacy\" button at the bottom of the webpag\n…(further down)\nCameroon\nCanada\nCape Verde\nCayman Islands\n…(further down)\nCookie Policy\n© Copyright 2026 by Office Holidays Ltd. All rights reserved.\n1k\nShares\n…(more text below)\n(No line says \"Canada Day\".)\n(141 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What weekday does Canada Day fall on in Canada in 2026, by https://www.officeholidays.com/countries/?",
+   "values": {
+    "country": "Canada",
+    "holiday": "Canada Day",
+    "year": "2026"
+   },
+   "skill_id": "act_871f1b7482fa4632"
+  },
+  "s": 6.17,
+  "chars": 4309,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"6898e1321438ada8\",\"hint\":\"A saved route for a task like this already did 2 step(s) on this page:\\n  1. click button \\\"DISAGREE\\\"\\n  2. click link \\\"{country}\\\"\\nAll its steps passed, but the result it expected is not on the page.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.officeholidays.com/countries/canada\nTITLE: Statutory Holidays in Canada in 2026 | Office Holidays\nELEMENTS (use the number in `el`):\n[0] link \"Privacy\"\n[1] link \"Login\"\n[2] link \"\" near \"Login\" href=https://www.facebook.com/officeholidays\n[7] textbox \"q\"\n[13] link \"MORE\"\n[14] link \"Home\" near \"Home Countries Canada\" href=https://www.officeholidays.com\n[15] link \"Countries\" near \"Home Countries Canada\"\n[16] combobox \"year\" near \"Change year\" value=\"Change year\" options=[\"2026\"] (10 in all)\n[17] combobox \"region\" near \"Change year\" value=\"Select a Province\" options=[\"Select a Province\", \"Alberta\", \"British Columbia\", \"Manitoba\", \"New Brunswick\", \"Newfoundland and Labrador\"] (14 in all)\n[18] link \"Guide view\" href=/guide/canada/2026\n[21] link \"New Year's Day is a public holiday in all countries that observe the Gregorian c\" href=/holidays/canada/international-new-years-day\n[22] link \"New Year's Day Jan 1, is in 2 days. New Year's Day is a public holiday in all co\" href=/holidays/canada/international-new-years-day\n[23] link \"A provincial statutory holiday observed on the third Monday in February in most \" near \"Family Day\" href=/holidays/canada/family-day\n[24] link \"Family Day Feb 15, is in 47 days. A provincial statutory holiday observed on the\" href=/holidays/canada/family-day\n[107] button \"National Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[108] button \"Regional Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[109] button \"Not a Public Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[110] button \"Government Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[111] img \"Office Holidays\" near \"Office Holidays provides calendars with dates and informatio\"\n[114] link \"Holiday Definitions\" near \"There is a Day for That!\" href=/about/definitions\n[122] img \"facebook sharing button\"\n[123] img \"twitter sharing button\"\n[124] img \"whatsapp sharing button\"\n[125] img \"blogger sharing button\"\n[126] img \"arrow_left sharing button\"\nPAGE TEXT:\nPicture \"Thursday, Date\": 2026-01-01\nPicture \"Monday, Date\": 2026-02-16\nPicture \"Monday, Date\": 2026-03-16\nPicture \"Friday, Date\": 2026-04-03\nPicture \"Monday, Date\": 2026-04-06\nPicture \"Monday, Date\": 2026-04-20\nPicture \"Sunday, Date\": 2026-05-10\nPicture \"Monday, Date\": 2026-05-18\nPicture \"Sunday, Date\": 2026-06-21\nPicture \"Monday, Date\": 2026-06-22\nPicture \"Wednesday, Date\": 2026-06-24\nPicture \"Wednesday, Date\": 2026-07-01\nStatutory Holidays in Canada in 2026\nHome Countries Canada\nGuide view\nYear Planner\nSubscribe to Calendar\n WHEN ARE THE NEXT STATUTORY HOLIDAYS IN CANADA?\nNew Year's Day\nJan 1, is in 2 days. New Year's Day is a public holiday in all countries that observe the Gregorian calendar, ...\nFamily Day\nFeb 15, is in 47 days. A provincial statutory holiday observed on the third Monday in February in most provinces\nNova Scotia Heritage Day\nFeb 15, is in 47 days. The third Monday in February is a holiday in Nova Scotia to celebrate the heritage of the ...\nLouis Riel Day\nFeb 15, \n…(further down)\nMar 29, is in 89 days. Easter is probably the most important holiday of the Christian year, celebrating the ...\nLIST OF HOLIDAYS IN CANADA IN 2026\nDay Date Holiday Name Type Comments\nThursday Jan 01 New Year's Day Statutory Holiday\n…(further down)\nWednesday Jul 01 Canada Day Statutory Holiday National Day\nThursday Jul 09 Nunavut Day Regional Holiday Nunavut\n…(further down)\nPicture \"NEWSLETTER\": Office Holidays\nPicture \"Statutory Holidays in Canada in 2026\": facebook sharing button\nPicture \"Statutory Holidays in Canada in 2026\": twitter sharing button\nPicture \"Statutory Holidays in Canada in 2026\": whatsapp sharing button\nPicture \"Statutory Holidays in Canada in 2026\": blogger sharing button\nPicture \"Statutory Holidays in Canada in 2026\": arrow_left sharing button\n…(more text below)\n(102 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "6898e1321438ada8",
+   "answer": "Wednesday",
+   "evidence": "Wednesday Jul 01 Canada Day Statutory Holiday National Day"
+  },
+  "s": 0.32,
+  "chars": 204,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Wednesday\",\"evidence\":\"Wednesday Jul 01 Canada Day Statutory Holiday National Day\",\"url\":\"https://www.officeholidays.com/countries/canada\",\"by\":\"you\",\"saved\":true}"
+ }
+]

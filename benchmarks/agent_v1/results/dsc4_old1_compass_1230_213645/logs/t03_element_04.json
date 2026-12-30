@@ -1,0 +1,60 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the thermal conductivity of silver in W/(m K) on periodictable.com",
+   "start_url": "https://periodictable.com/",
+   "values": {
+    "element": "silver",
+    "property": "thermal conductivity",
+    "unit": "W/(m K)"
+   },
+   "look": "silver | thermal conductivity"
+  },
+  "s": 10.27,
+  "chars": 3023,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"064056337a94c7ad\",\"hint\":\"A saved route for a task like this already did 0 step(s) on this page:\\nIts next step (click link \\\"{element} Technical Data\\\") failed its check: target_missing.\\nDo not repeat what is already done. Carry on from the page as it is now.\\nOnly the name was not certain. If what this step should click is on the page, send that one click with act_step(resume=true): the saved route then does the other 0 step(s) and reads the answer.\"}\nURL: https://periodictable.com/Elements/074/index.html\nTITLE: Pictures, stories, and facts about the element Tungsten in the Periodic Table\nELEMENTS (use the number in `el`):\n[0] link \"H\" near \"H Home Background Color: He\" href=../../Elements/001/index.html\n[1] link \"Home\"\n[2] link \"He\" near \"H Home Background Color: He\" href=../../Elements/002/index.html\n[3] link \"Li\" href=../../Elements/003/index.html\n[4] link \"Be\" href=../../Elements/004/index.html\n[5] link \"Tungsten Pictures Page\"\n[6] link \"Black\"\n[7] link \"White\"\n[8] link \"Gray\"\nPAGE TEXT:\nH\t\t\t\tHome\tBackground Color:\t\t\t\t\t\t\tHe\nLi\tBe\t\t\tTungsten Pictures Page\tBlack White Gray\t\tB\tC\tN\tO\tF\tNe\nNa\tMg\t\t\tTungsten Technical Data\t\t\t\t\t\t\t\t\t\t\tAl\tSi\tP\tS\tCl\tAr\nK\tCa\t\t\tTungsten Isotope Data\tSc\tTi\tV\tCr\tMn\tFe\tCo\tNi\tCu\tZn\tGa\tGe\tAs\tSe\tBr\tKr\nRb\tSr\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tY\tZr\tNb\tMo\tTc\tRu\tRh\tPd\tAg\tCd\tIn\tSn\tSb\tTe\tI\tXe\nCs\tBa\tLa\tCe\tPr\tNd\tPm\tSm\tEu\tGd\tTb\tDy\tHo\tEr\tTm\tYb\tLu\tHf\tTa\tW\tRe\tOs\tIr\tPt\tAu\tHg\tTl\tPb\tBi\tPo\tAt\tRn\nFr\tRa\tAc\tTh\tPa\tU\tNp\tPu\tAm\tCm\tBk\tCf\tEs\tFm\tMd\tNo\tLr\tRf\tDb\tSg\tBh\tHs\tMt\tDs\tRg\tCn\tNh\tFl\tMc\tLv\tTs\tOg\nTungsten\nAtomic Weight\t \t183.84\nDensity\t \t19.25 g/cm3\nMelting Point\t \t3422 °C\nBoiling Point\t \t5555 °C\nFull technical data\nTungsten is extremely hard to melt, so when large pieces are needed it is often sintered into solid form from loose powder, like this cube. The biggest application by far is tungsten wire for incandescent light bulbs.\nScroll down to see examples of Tungsten.\nClick here to buy a book, photographic periodic table poster, card deck, or 3D print based on the images you see here!\nLarger | Sp\n…(further down)\nBulbs like this reduce this problem by putting the glass very close to the filament, and using gases with relatively high thermal conductivity inside, resulting in a very, very hot glass surface that tends to re-evaporate any tungsten that lands on it. Thus the bulb doesn't darken, and some of the tungsten that evaporates off the filament ends up condensing back on it.\nThis re-condensation means that, at a given operating temperature, the filament will last longer. Alternately, it means you can get the same life while operating the filament at a higher temperature. The higher the temperature the more efficient the bulb, and the whiter the light.\nAt 2000W this is a big bulb, but I'm not sure what it was used for, or whether it's still in common use. Many high-power applications like projectors and search lights now use xenon arc lights, which are much more efficient.\n…(more text below)\n(151 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "064056337a94c7ad",
+   "steps": [
+    {
+     "verb": "goto",
+     "value": "https://periodictable.com/Elements/047/index.html",
+     "el": -1
+    }
+   ]
+  },
+  "s": 1.46,
+  "chars": 2636,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"064056337a94c7ad\",\"did\":[\"- goto = \\\"https://periodictable.com/Elements/047/index.html\\\" -> ok\"]}\nURL: https://periodictable.com/Elements/047/index.html\nTITLE: Pictures, stories, and facts about the element Silver in the Periodic Table\nELEMENTS (use the number in `el`):\n[5] link \"Silver Pictures Page\" near \"Li Be Silver Pictures Page Black White Gray B C N O F Ne\" href=../../Elements/047/pictures.html\n[17] link \"Silver Technical Data\" near \"Na Mg Silver Technical Data Al Si P S Cl Ar\" href=../../Elements/047/data.html\n[26] link \"Silver Isotope Data\" near \"K Ca Silver Isotope Data Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge \" href=../../Isotopes/047.107/index.html\n[125] link \"Silver\" href=../../Items/047.26/index.html\n[135] link \"Silver Silver halide film\" near \"Larger | Spin | 3D\" href=../../Items/047.48/index.html\n[143] link \"Silver Silver halide film\" near \"Larger | Spin | 3D\" href=../../Items/047.47/index.html\n[151] link \"Silver Antique sterling thimble\" href=../../Items/047.46/index.html\n[159] link \"http://www.sycee-on-line.com\" href=http://www.sycee-on-line.com/\nPAGE TEXT:\nH\t\t\t\tHome\tBackground Color:\t\t\t\t\t\t\tHe\nLi\tBe\t\t\tSilver Pictures Page\tBlack White Gray\t\tB\tC\tN\tO\tF\tNe\nNa\tMg\t\t\tSilver Technica\n…\nLINES THAT SAY \"silver | thermal conductivity\":\nH\t\t\t\tHome\tBackground Color:\t\t\t\t\t\t\tHe\nLi\tBe\t\t\tSilver Pictures Page\tBlack White Gray\t\tB\tC\tN\tO\tF\tNe\nNa\tMg\t\t\tSilver Technical Data\t\t\t\t\t\t\t\t\t\t\tAl\tSi\tP\tS\tCl\tAr\nK\tCa\t\t\tSilver Isotope Data\tSc\tTi\tV\tCr\tMn\tFe\tCo\tNi\tCu\tZn\tGa\tGe\tAs\tSe\tBr\tKr\nRb\tSr\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tY\tZr\tNb\tMo\tTc\tRu\tRh\tPd\tAg\tCd\tIn\tSn\tSb\tTe\tI\tXe\nCs\tBa\tLa\tCe\tPr\tNd\tPm\tSm\tEu\tGd\tTb\tDy\tHo\tEr\tTm\tYb\tLu\tHf\tTa\tW\tRe\tOs\tIr\tPt\tAu\tHg\tTl\tPb\tBi\tPo\tAt\tRn\nFr\tRa\tAc\tTh\tPa\tU\tNp\tPu\tAm\tCm\tBk\tCf\tEs\tFm\tMd\tNo\tLr\tRf\tDb\tSg\tBh\tHs\tMt\tDs\tRg\tCn\tNh\tFl\tMc\tLv\tTs\tOg\nSilver\nAtomic Weight\t \t107.8682\nDensity\t \t10.49 g/cm3\n…\nBoiling Point\t \t2162 °C\nFull technical data\nSilver has been used in coins since antiquity: This tetradrachm is from Greece, 261BC and is about 95% pure. In 0 AD this coin was older than the United States is today. Was it in someone's collection then?\nScroll down to see examples of Silver.\n  \t  \tClick here to buy a book, photographic periodic table poster, card deck, or 3D print based on the images you see here!\nLarger | Spin | 3D\tSilver halide film.\nBack in the dark ages people used silver halide film like this to take pictures.\nSource: Nick Mann\nContributor: Theodore Gray\n…\nSize: 1\"\nPurity: <10%\nLarger | Spin | 3D\tSilver halide film.\nBack in the dark ages people used silver halide film like this to take pictures.\nSource: Nick Mann\n(152 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "064056337a94c7ad",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 17
+    }
+   ]
+  },
+  "s": 1.36,
+  "chars": 2435,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"064056337a94c7ad\",\"did\":[\"- click link \\\"Silver Technical Data\\\" -> ok\"]}\nURL: https://periodictable.com/Elements/047/data.html\nTITLE: Technical data for the element Silver in the Periodic Table\nELEMENTS (use the number in `el`):\n[5] link \"Silver Main Page\" near \"Li Be Silver Main Page Black White Gray B C N O F Ne\" href=../../Elements/047/index.html\n[17] link \"Silver Pictures Page\" near \"Na Mg Silver Pictures Page Al Si P S Cl Ar\" href=../../Elements/047/pictures.html\n[26] link \"Silver Isotope Data\" near \"K Ca Silver Isotope Data Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge \" href=../../Isotopes/047.107/index.html\n[145] link \"Thermal Conductivity\" near \"Thermal Conductivity 430 W/(m K)\" href=../../Properties/A/ThermalConductivity.html\n[146] link \"Thermal Expansion\" near \"Thermal Expansion 0.0000189 K-1\" href=../../Properties/A/ThermalExpansion.html\n[157] link \"Thermal Conductivity\" near \"Thermal Conductivity 430 W/(m K)\" href=../../Properties/A/ThermalConductivity.html\nPAGE TEXT:\nH\t\t\t\tHome\tBackground Color:\t\t\t\t\t\t\tHe\nLi\tBe\t\t\tSilver Main Page\tBlack White Gray\t\tB\tC\tN\tO\tF\tNe\nNa\tMg\t\t\tSilver Pictures Pag\n…\nLINES THAT SAY \"silver | thermal conductivity\":\nH\t\t\t\tHome\tBackground Color:\t\t\t\t\t\t\tHe\nLi\tBe\t\t\tSilver Main Page\tBlack White Gray\t\tB\tC\tN\tO\tF\tNe\nNa\tMg\t\t\tSilver Pictures Page\t\t\t\t\t\t\t\t\t\t\tAl\tSi\tP\tS\tCl\tAr\nK\tCa\t\t\tSilver Isotope Data\tSc\tTi\tV\tCr\tMn\tFe\tCo\tNi\tCu\tZn\tGa\tGe\tAs\tSe\tBr\tKr\nRb\tSr\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tY\tZr\tNb\tMo\tTc\tRu\tRh\tPd\tAg\tCd\tIn\tSn\tSb\tTe\tI\tXe\nCs\tBa\tLa\tCe\tPr\tNd\tPm\tSm\tEu\tGd\tTb\tDy\tHo\tEr\tTm\tYb\tLu\tHf\tTa\tW\tRe\tOs\tIr\tPt\tAu\tHg\tTl\tPb\tBi\tPo\tAt\tRn\nFr\tRa\tAc\tTh\tPa\tU\tNp\tPu\tAm\tCm\tBk\tCf\tEs\tFm\tMd\tNo\tLr\tRf\tDb\tSg\tBh\tHs\tMt\tDs\tRg\tCn\tNh\tFl\tMc\tLv\tTs\tOg\nTechnical data for Silver\nClick any property name to see plots of that property for all the elements.\nOverview\nName\tSilver\nSymbol\tAg\nAtomic Number\t47\n…\nAdiabatic Index\tN/A\nNeel Point\tN/A\nThermal Conductivity\t430 W/(m K)\nThermal Expansion\t0.0000189 K-1\nBulk physical properties\n…\nRefractive Index\tN/A\nSpeed of Sound\t2600 m/s\nThermal Conductivity\t430 W/(m K)\nThermal Expansion\t0.0000189 K-1\nReactivity\n…\nSeries\tTransition Metal\nElectron Configuration\t[Kr]5s14d10\nColor\tSilver\nDiscovery\t\n3000 BC\n…\n107Ag\t51.839%\n109Ag\t48.161%\nNotes on the properties of Silver:\nSpecific Heat: Value given for solid phase.\nUp to date, curated data provided by Mathematica's ElementData function from Wolfram Research, Inc.\n(154 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "064056337a94c7ad",
+   "answer": "430 W/(m K)",
+   "evidence": "Thermal Conductivity\t430 W/(m K)"
+  },
+  "s": 0.47,
+  "chars": 181,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"430 W/(m K)\",\"evidence\":\"Thermal Conductivity 430 W/(m K)\",\"url\":\"https://periodictable.com/Elements/047/data.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

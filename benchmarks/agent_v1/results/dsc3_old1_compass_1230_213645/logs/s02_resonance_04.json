@@ -1,0 +1,128 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate the LC resonance frequency of a tank circuit with 15pF capacitance and 100nH inductance, in MHz",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "values": {
+    "capacitance": "15pF",
+    "inductance": "100nH"
+   }
+  },
+  "s": 11.26,
+  "chars": 1601,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"45b66dfd63786b52\",\"saved_steps\":{\"for\":\"Use the LC resonance calculator to find the resonant frequency in MHz for capacitance {capacitance} and inductance {inductance}.\",\"done_with\":{\"capacitance\":\"15pF\",\"inductance\":\"100nH\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\nELEMENTS (use the number in `el`):\n[4] link \"Circuits\"\n[9] textbox \"F\" near \"(MHz)\" value=\"NaN\"\n[10] textbox \"C\" near \"(pF)\" value=\"NaN\"\n[11] textbox \"L\" near \"(nH)\" value=\"NaN\"\n[12] button \"Calculate\" near \"Frequency: (MHz)\" value=\"Calculate\"\nPAGE TEXT:\nCircuits\nLC Resonance Calculator\nWhen an inductor or capacitor are placed in series or parallel they will have a resonant frequency which is determined by the design equation below. LC resonant circuits are useful as notch filters or band pass filters. The are also found in oscillator circuits.\nEnter in any two parameters for a resonant circuit, and this calculator will calculate the third missing parameter.\nFrequency:\t (MHz)\nCapacitance:\t (pF)\nInductance:\t (nH)\nDesign Equations:\n2*pi*F= 1/sqrt(L*C)\n[Plant Database], [Soil Moisture Sensor] [Water Level Sensor] [Soil Moisture Meter]\n© Copyright 2024 Daycounter, Inc. All rights Reserved. There is no guarantee for any information on this website. Use at your own risk.\n(13 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"F\": NaN\nBox \"C\": NaN\nBox \"L\": NaN"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "45b66dfd63786b52",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 10,
+     "value": "15"
+    },
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "100"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 2.67,
+  "chars": 1661,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"45b66dfd63786b52\",\"did\":[\"- fill textbox \\\"C\\\" = \\\"15\\\" -> ok\",\"- fill textbox \\\"L\\\" = \\\"100\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\nELEMENTS (use the number in `el`):\n[1] link \"About\"\n[4] link \"Circuits\"\n[8] link \"Soil Moisture Sensor Probe\" near \"LC Resonance Calculator\" href=https://www.vegetronix.com/soil-moisture-sensor\n[9] textbox \"F\" near \"(MHz)\" value=\"130\"\n[10] textbox \"C\" near \"(pF)\" value=\"15.0\"\n[11] textbox \"L\" near \"(nH)\" value=\"100\"\n[12] button \"Calculate\" near \"Frequency: (MHz)\" value=\"Calculate\"\n[13] link \"Water Level Sensor\" near \"LC Resonance Calculator\"\n[14] link \"Plant Database\" href=https://plants.vegeworx.com\n[15] link \"Soil Moisture Sensor\"\nPAGE TEXT:\nCircuits\nLC Resonance Calculator\nWhen an inductor or capacitor are placed in series or parallel they will have a resonant frequency which is determined by the design equation below. LC resonant circuits are useful as notch filters or band pass filters. The are also found in oscillator circuits.\nEnter in any two parameters for a resonant circuit, and this calculator will calculate the third missing parameter.\nFrequency:\t (MHz)\nCapacitance:\t (pF)\nInductance:\t (nH)\nDesign Equations:\n2*pi*F= 1/sqrt(L*C)\n[Plant Database], [Soil Moisture Sensor] [Water Level Sensor] [Soil Moisture Meter]\n© Copyright 2024 Daycounter, Inc. All rights Reserved. There is no guarantee for any information on this website. Use at your own risk.\n(8 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"F\": 130\nBox \"C\": 15.0"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "45b66dfd63786b52",
+   "answer": "130 MHz",
+   "evidence": "Box \"F\": 130"
+  },
+  "s": 0.08,
+  "chars": 381,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"45b66dfd63786b52\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "45b66dfd63786b52",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "130"
+    }
+   ]
+  },
+  "s": 0.06,
+  "chars": 165,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"45b66dfd63786b52\"}\n[9] textbox \"F\" near \"(MHz)\" value=\"130\"\nBox \"F\": 130\nBox \"C\": 15.0\nDaycounter - Engineering Resources"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "45b66dfd63786b52",
+   "answer": "130 MHz",
+   "evidence": "[9] textbox \"F\" near \"(MHz)\" value=\"130\""
+  },
+  "s": 0.08,
+  "chars": 340,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"45b66dfd63786b52\",\"error\":\"not proven: the line '[9] textbox \\\"F\\\" near \\\"(MHz)\\\" value=\\\"130\\\"' is not on the page\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "45b66dfd63786b52",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Frequency"
+    }
+   ]
+  },
+  "s": 0.04,
+  "chars": 595,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"45b66dfd63786b52\"}\n[12] button \"Calculate\" near \"Frequency: (MHz)\" value=\"Calculate\"\nSite Map\nLC Resonance Calculator\nWhen an inductor or capacitor are placed in series or parallel they will have a resonant frequency which is determined by the design equation below. LC resonant circuits are useful as notch filters or band pass filters. The are also found in oscillator circuits.\nEnter in any two parameters for a resonant circuit, and this calculator will calculate the third missing parameter.\nFrequency:\t (MHz)\nCapacitance:\t (pF)\nInductance:\t (nH)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "45b66dfd63786b52",
+   "answer": "130 MHz",
+   "evidence": "Box \"F\": 130"
+  },
+  "s": 0.05,
+  "chars": 381,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"45b66dfd63786b52\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "45b66dfd63786b52",
+   "answer": "130 MHz",
+   "evidence": "textbox \"F\" near \"(MHz)\" value=\"130\""
+  },
+  "s": 0.1,
+  "chars": 336,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"45b66dfd63786b52\",\"error\":\"not proven: the line 'textbox \\\"F\\\" near \\\"(MHz)\\\" value=\\\"130\\\"' is not on the page\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "45b66dfd63786b52",
+   "answer": "130",
+   "evidence": "Box \"F\": 130"
+  },
+  "s": 0.39,
+  "chars": 175,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"130\",\"evidence\":\"Box \\\"F\\\": 130\",\"url\":\"https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\",\"by\":\"you\",\"saved\":true}"
+ }
+]

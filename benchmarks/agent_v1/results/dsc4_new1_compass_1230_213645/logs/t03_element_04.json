@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the thermal conductivity of silver in W/(m K) on periodictable.com",
+   "start_url": "https://periodictable.com/",
+   "values": {
+    "element": "silver"
+   }
+  },
+  "s": 4.68,
+  "chars": 1749,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"27afbd0e215a6ca0\",\"saved_routes\":[{\"skill_id\":\"act_55df13286fa5931f\",\"task\":\"Find the {property} of {element} (in W/(m K)) on periodictable.com\",\"params\":[\"element\",\"property\"],\"here\":false},{\"skill_id\":\"act_1dbaa4546e2636c8\",\"task\":\"On periodictable.com, find the technical data of {element}: what is its {property} in W/(m K)?\",\"params\":[\"element\",\"property\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://periodictable.com/\nTITLE: The Photographic Periodic Table of the Elements\nELEMENTS (use the number in `el`):\n[0] link \"Newest samples\"\n[1] link \"What you'll find on this site\"\n[2] link \"My Popular Science Column\"\n[3] link \"Buy Posters, Card Decks and Books!\" href=https://home.theodoregray.com/products\n[4] link \"Banner\" href=https://home.theodoregray.com/products\n[5] link \"periodic table posters\" href=https://home.theodoregray.com/products\n[9] link \"Hydrogen\"\n[55] link \"Silver\" href=Elements/047/index.html\n[158] textbox \"q\" near \"Website created with Mathematica Sponsored by\"\n[159] button \"Search\" near \"Website created with Mathematica Sponsored by\" value=\"Search\"\nPAGE TEXT:\nClick any element below to see more.\nNewest samples 28 October, 2017\nWhat you'll find on this site\nMy Popular Science Column\nBuy Posters, Card Decks and Books!\t\t\nDon't miss the most\nBeautiful periodic table\nposters and card decks plus\nreal elements and displays\nfrom the creators of this site.\t\nAbout Us    Students    Teachers    Scientists    Stock Photo & Video    Samples & Displays    The Wooden Periodic Table Table\nWebsite created with Mathematica Sponsored by\n(150 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the thermal conductivity of silver in W/(m K) on periodictable.com",
+   "skill_id": "act_55df13286fa5931f",
+   "values": {
+    "element": "silver",
+    "property": "thermal conductivity"
+   }
+  },
+  "s": 8.41,
+  "chars": 210,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"430 W/(m K)\",\"evidence\":\"Thermal Conductivity 430 W/(m K)\",\"url\":\"https://periodictable.com/Elements/047/data.html\",\"by\":\"saved route\",\"skill_id\":\"act_55df13286fa5931f\"}"
+ }
+]

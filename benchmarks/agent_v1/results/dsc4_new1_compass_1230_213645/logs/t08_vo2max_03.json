@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What VO2 max do a max heart rate of 200 and resting heart rate of 50 give on https://www.brianmac.co.uk/vo2max.htm? Whole number.",
+   "start_url": "https://www.brianmac.co.uk/vo2max.htm",
+   "values": {
+    "max_hr": "200",
+    "rest_hr": "50"
+   }
+  },
+  "s": 10.57,
+  "chars": 4696,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"6991e4b823f8a328\",\"saved_routes\":[{\"skill_id\":\"act_1fb52048f48bd8b9\",\"task\":\"Use the VO2 max calculator that takes HR max and HR rest: what is the VO2 max for an HR max of {hrmax} and an HR rest of {hrrest}? Whole number.\",\"params\":[\"hrmax\",\"hrrest\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.brianmac.co.uk/vo2max.htm\nTITLE: VO2 Max\nELEMENTS (use the number in `el`):\n[0] link \"Sports Coach Logo\" href=/\n[1] img \"Sports Coach\"\n[2] link \"A-Z Page Index\"\n[3] link \"Article Library\"\n[4] link \"Anatomy & Physiology\"\n[5] link \"Coaching\"\n[6] link \"Fitness Development\"\n[7] link \"Fitness Testing\"\n[8] link \"Nutrition\"\n[9] link \"Planning\"\n[10] link \"Programs\"\n[11] link \"Psychology\"\n[21] link \"heart rate to between 65 and 85% of its maximum\" href=hrm1.htm\n[27] link \"maximum heart rate\" near \"As we get older, our VO2 max decreases. The decline is due t\" href=maxhr.htm\n[29] link \"vVO2 max\" near \"VO2 max on its own is a poor predictor of performance, but u\" href=vvo2max.htm\n[30] link \"tlimvVO2 max\" near \"VO2 max on its own is a poor predictor of performance, but u\" href=vvo2max.htm\n[34] link \"Balke VO2 max test\" near \"Balke VO2 max test - suitable for endurance sports.\" href=balke.htm\n[37] link \"Cooper VO2 max test\" near \"Cooper VO2 max test - suitable for endurance sports.\" href=gentest.htm\n[45] link \"Treadmill VO2 max test\" near \"Treadmill VO2 max test - VO2 max test.\" href=treadmill.htm\n[46] link \"VO2 max from non-exercise data\" near \"VO2 max from non-exercise data - VO2 max test.\" href=vo2maxnd.htm\n[52] textbox \"hrm\" near \"HRmax bpm\"\n[53] textbox \"hrr\" near \"HRrest bpm\"\n[54] button \"Calculate\" near \"HRmax bpm HRrest bpm VO2max ml/kg/min\" value=\"Calculate\"\n[55] textbox \"vo2\" near \"ml/kg/min\"\n[57] textbox \"rage\" near \"Age yrs\"\n[58] textbox \"rkg\" near \"Body Mass kg\"\n[59] textbox \"rhrr\" near \"HRrest bpm\"\n[60] button \"Calculate\" near \"Age yrs Body Mass kg HRrest bpm VO2max L/min ml/kg/min\" value=\"Calculate\"\n[61] textbox \"rlm\" near \"L/min\"\n[62] textbox \"rvo2\" near \"ml/kg/min\"\n[65] combobox \"age\" near \"13-19\" value=\"13-19\" options=[\"13-19\", \"20-29\", \"30-39\", \"40-49\", \"50-59\", \"60-69\"] (7 in all)\n[66] combobox \"gender\" near \"Female\" value=\"Male\" options=[\"Female\", \"Male\"]\n[67] textbox \"dist\" near \"VO2max ml/kg/min\"\n[68] button \"Calculate\" near \"Age\" value=\"Calculate\"\n[69] textbox \"assess\" near \"Assessment -\"\n[70] textbox \"assess1\" near \"Assessment -\"\n[77] textbox \"conv\" near \"MHR\"\n[78] combobox \"con\" near \"MHR\" value=\"VO2max\" options=[\"MHR\", \"VO2max\"]\n[79] button \"Calculate\" near \"Value = %\" value=\"Calculate\"\n[80] textbox \"ans2\" near \"Value = %\"\n[81] textbox \"ans3\" near \"Value = %\"\nPAGE TEXT:\nTOPICS\nA-Z Page Index\nArticle Library\nAnatomy & Physiology\nCoaching\nFitness Development\nFitness Testing\nNutrition\nPlanning\nPrograms\nPsychology\nSports\nSport Development\nSports Injury\nSports Merchandise\nTrack & Field\nTraining Aids\nWebsite Blog\nWebsite Information\nWeb Links\nVO2 max\nFitness can be measured by the volume of oxygen you can consume while exercising at your maximum capacity. VO2 max is the maximum amount of oxygen in millilitres one can use in one minute per kilogram of body weight. Those who are fit have higher VO2 max values and can exercise more intensely than those who are not as well-conditioned. Numerous studies show that you can increase your VO2 max by working out at an intensity that raises your heart rate to between 65 and 85% of its maximum for at least 20 minutes three to five times a week (referenced in French & Long (2012)[8]). The mean value of VO2 max for male athletes is about 3.5 litres/minute, and for female athletes, it is about 2.7 litres/minute.\nFactors a\n…(further down)\nRexhepi et al. (2014)[10] research with 1500 active football players aged 16 to 35 produced the following equation based on their Astrand Bike Test results using their age, body mass and resting heart rate.\nVO2 max = 3.542+ (-0.014 x Age) + (0.015 x Body Mass [kg]) + (-0.011 x Resting Heart Rate)\nThe following calculator will do the calculation for you. Enter your Age, Body Mass (kg) and HRrest and then select the \"Calculate\" button.\n…(further down)\nUTH, N. et al. (2004) Estimation of VO2 max from the ratio between HRmax and HRrest - the Heart Rate Ratio Method\". Eur J Appl Physiol. 91(1), p.111-115\nREXHEPI, A. M. et al. (2014) Prediction of vo2max based on age, body mass, and resting heart rate. Human Movement. 15 (1), p. 56-59.\nPage Reference\nIf you quote information from this page in your work, then the reference for this page is:\n…(more text below)\n(45 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the VO2 max calculator that takes HR max and HR rest: what is the VO2 max for an HR max of 200 and an HR rest of 50? Whole number.",
+   "values": {
+    "hrmax": "200",
+    "hrrest": "50"
+   },
+   "skill_id": "act_1fb52048f48bd8b9"
+  },
+  "s": 12.76,
+  "chars": 173,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"60\",\"evidence\":\"Box \\\"vo2\\\": 60\",\"url\":\"https://www.brianmac.co.uk/vo2max.htm\",\"by\":\"saved route\",\"skill_id\":\"act_1fb52048f48bd8b9\"}"
+ }
+]

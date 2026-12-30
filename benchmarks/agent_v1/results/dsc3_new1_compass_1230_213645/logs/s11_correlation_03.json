@@ -1,0 +1,63 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "In a study with 50 people, sleep and marks were correlated at 0.28. How likely is that by chance, two-tailed, according to https://www.danielsoper.com/statcalc/calculator.aspx?id=44? Four decimals.",
+   "start_url": "https://www.danielsoper.com/statcalc/calculator.aspx?id=44",
+   "values": {
+    "n": "50",
+    "r": "0.28"
+   }
+  },
+  "s": 11.7,
+  "chars": 2561,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9c6170e450037aec\"}\nURL: https://www.danielsoper.com/statcalc/calculator.aspx?id=44\nTITLE: Free p-Value Calculator for Correlation Coefficients - Free Statistics Calculators\nELEMENTS (use the number in `el`):\n[0] link \"Free Statistics Calculators version 4.0\" href=default.aspx\n[1] link \"Home\"\n[2] link \"Formulas\" href=formulas.aspx?id=44\n[3] link \"References\" href=references.aspx?id=44\n[4] link \"Related Calculators\" href=related.aspx?id=44\n[5] link \"\" near \"Home\"\n[6] img \"facebook sharing button\" near \"Home\"\n[7] img \"twitter sharing button\" near \"Home\"\n[8] img \"linkedin sharing button\" near \"Home\"\n[9] img \"pinterest sharing button\" near \"Home\"\n[10] img \"email sharing button\" near \"Home\"\n[12] link \"Skip Navigation Links\"\n[13] link \"Free Statistics Calculators: Home\"\n[14] textbox \"ctl00$pageContentPlaceholder$gridParameters$ctl02$txtParameterValue\" near \"Correlation value (r):\" value=\"0.4\"\n[15] textbox \"ctl00$pageContentPlaceholder$gridParameters$ctl03$txtParameterValue\" near \"Sample size:\" value=\"30\"\n[16] button \"Calculate!\" near \"Correlation value (r):\" value=\"Calculate!\"\n[22] img \"facebook sharing button\" near \"Free Statistics Calculators\"\n[23] img \"twitter sharing button\" near \"Free Statistics Calculators\"\n[24] img \"linkedin sharing button\" near \"Free Statistics Calculators\"\n[25] img \"pinterest sharing button\" near \"Free Statistics Calculators\"\n[26] img \"email sharing button\" near \"Free Statistics Calculators\"\nPAGE TEXT:\nFree Statistics Calculators\nversion 4.0\nproviding accurate calculations for 20+ years!\nHome\nFormulas\nReferences\nRelated Calculators\nCALCULATOR: P-VALUE FOR CORRELATION COEFFICIENTS\nFree Statistics Calculators: Home > p-Value for Correlation Coefficients Calculator\n\tp-Value Calculator for Correlation Coefficients\nThis calculator will tell you the significance (both one-tailed and two-tailed probability values) of a Pearson correlation coefficient, given the correlation value r, and the sample size.\nPlease enter the necessary parameter values, and then click 'Calculate'.\nCorrelation value (r):\t \t\nSample size:\t \t\nRelated Resources\nFormulas References Related Calculators Search\nFree Statistics Calculators\nversion 4.0\nThe Free Statistics Calculators index now contains 106 free statistics calculators!\nCopyright © 2006 - 2026 by Dr. Daniel Soper. All rights reserved.\nPicture \"Free Statistics Calculators version 4.0\": facebook sharing button\nPicture \"Free Statistics Calculators version 4.0\": t\n…(more text below)\n(8 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "9c6170e450037aec",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 14,
+     "value": "0.28"
+    },
+    {
+     "verb": "fill",
+     "el": 15,
+     "value": "50"
+    },
+    {
+     "verb": "click",
+     "el": 16
+    }
+   ]
+  },
+  "s": 2.69,
+  "chars": 1429,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9c6170e450037aec\",\"did\":[\"- fill textbox \\\"ctl00$pageContentPlaceholder$gridParameters$ctl02$txtParameterValue\\\" = \\\"0.28\\\" -> ok\",\"- fill textbox \\\"ctl00$pageContentPlaceholder$gridParameters$ctl03$txtParameterValue\\\" = \\\"50\\\" -> ok\",\"- click button \\\"Calculate!\\\" -> ok\"]}\nURL: https://www.danielsoper.com/statcalc/calculator.aspx?id=44\nTITLE: Free p-Value Calculator for Correlation Coefficients - Free Statistics Calculators\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [13] link \"Free Statistics Calculators: Home\"\n- [14] textbox \"ctl00$pageContentPlaceholder$gridParameters$ctl02$txtParameterValue\" near \"Correlation value (r):\" value=\"0.4\"\n- [15] textbox \"ctl00$pageContentPlaceholder$gridParameters$ctl03$txtParameterValue\" near \"Sample size:\" value=\"30\"\n+ [14] textbox \"ctl00$pageContentPlaceholder$gridParameters$ctl02$txtParameterValue\" near \"Correlation value (r):\" value=\"0.28\"\n+ [15] textbox \"ctl00$pageContentPlaceholder$gridParameters$ctl03$txtParameterValue\" near \"Sample size:\" value=\"50\"\nafter: Sample size:\t \t\n+ One-tailed probability:\t0.02445292\n+ Two-tailed probability:\t0.04890585\nafter: Copyright © 2006 - 2026 by Dr. Daniel Soper. All rights reserved.\n- Picture \"Free Statistics Calculators version 4.0\": facebook sharing button\n- Picture \"Free Statistics Calculators version 4.0\": t\n+ Picture \"Free Statistics Calculators version 4.0\": facebo"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "9c6170e450037aec",
+   "answer": "0.0489",
+   "evidence": "Two-tailed probability: 0.04890585"
+  },
+  "s": 0.09,
+  "chars": 377,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"9c6170e450037aec\",\"error\":\"not proven: that is only part of a number on the page; give the whole number\"}\nURL: https://www.danielsoper.com/statcalc/calculator.aspx?id=44\nTITLE: Free p-Value Calculator for Correlation Coefficients - Free Statistics Calculators\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "9c6170e450037aec",
+   "answer": "0.04890585",
+   "evidence": "Two-tailed probability: 0.04890585"
+  },
+  "s": 0.19,
+  "chars": 192,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"0.04890585\",\"evidence\":\"Two-tailed probability: 0.04890585\",\"url\":\"https://www.danielsoper.com/statcalc/calculator.aspx?id=44\",\"by\":\"you\",\"saved\":true}"
+ }
+]

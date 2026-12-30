@@ -1,0 +1,91 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the Ohm's law calculator to find the voltage in volts for a current of 3 A through a resistance of 16 ohms.",
+   "start_url": "https://www.endmemo.com/physics/ohmslaw.php",
+   "values": {
+    "current": "3",
+    "resistance": "16"
+   },
+   "look": "voltage | volts | V"
+  },
+  "s": 12.37,
+  "chars": 2958,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c43d4bb27284efe5\",\"saved_steps\":{\"for\":\"Use the Ohm's law calculator to find the resistance in ohms for a current of {current} A at a voltage of {voltage} V\",\"done_with\":{\"current\":\"3\",\"voltage\":\"16\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.endmemo.com/physics/ohmslaw.php\nTITLE: Ohm's Law Calculator -- EndMemo\nELEMENTS (use the number in `el`):\n[1] textbox \"q\" type=search near \"ENDMEMO\"\n[2] button \"Search\" near \"ENDMEMO\" value=\"Search\"\n[5] textbox \"a\" near \"Current (I):\" value=\"3\"\n[6] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[7] textbox \"f\" near \"Voltage (V):\" value=\"16\"\n[8] combobox \"fsel\" near \"mV\" value=\"V\" options=[\"V\", \"mV\", \"kV\", \"uV\"]\n[9] textbox \"m\" near \"Resistance (R):\" value=\"5.3333\"\n[10] combobox \"msel\" near \"Ohm (Ω)\" value=\"Ohm (Ω)\" options=[\"Ohm (Ω)\", \"milliOhm (mΩ)\", \"kiloOhm (kΩ)\", \"microOhm (uΩ)\", \"megaOhm (MΩ)\"]\n[11] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[12] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[13] textbox \"a\" near \"Current (I):\"\n[14] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[15] textbox \"f\" near \"Voltage (V):\"\n[16] combobox \"fsel\" near \"mV\" value=\"V\" options=[\"V\", \"mV\", \"kV\", \"uV\"]\n[17] textbox \"m\" near \"Power (P):\"\n[18] combobox \"msel\" near \"J (N.m)\" value=\"J (N.m)\" options=[\"J (N.m)\", \"kJ\", \"Watt Hours\", \"kW Hours\"]\n[19] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[20] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[21] textbox \"a\" near \"Current (I):\"\n[22] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[23] textbox \"f\" near \"Resistance (R):\"\n[24] combobox \"fsel\" near \"Ohm (Ω)\" value=\"Ohm (Ω)\" options=[\"Ohm (Ω)\", \"milliOhm (mΩ)\", \"kiloOhm (kΩ)\", \"microOhm (uΩ)\", \"megaOhm (MΩ)\"]\n[25] textbox \"m\" near \"Power (P):\"\n[27] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[28] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[33] button \"1.59 × 10-8\"\n[116] link \"Terms of Use\" href=/terms.php\nPAGE TEXT:\nENDMEMO\nHome\n»\nPhysics\n»\nOhm's Law Calculator\nCurrent (I):\nVoltage (V):\nV\nmV\nkV\nuV\nResistance (R):\nOhm's Law Calculator \n…\nLINES THAT SAY \"voltage | volts | V\":\nuA\nboit\nVoltage (V):\nV\nmV\nkV\n…\nuA\nboit\nVoltage (V):\nV\nmV\nkV\n…\nWatt Hours\nkW Hours\nOhm's Law states that the current through a conductor between two points is directly proportional to its resistance. Since current can be measured by power and voltage, Ohm's Law shows the relationship between the voltage (V), current (I), power (P) and resistance (R).\nOhm's Law formula is:\n  V = I * R\nOther two useful formulas:\n  P = I * V\n  P = I2 * R\nWhere:\n  V: Voltage, in Volts (V)\n  R: Resistance, in ohms (Ω)\n  I: Current, in Amps (A)\n(92 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"m\": 5.3333"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "c43d4bb27284efe5",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": ""
+    },
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "16"
+    },
+    {
+     "verb": "click",
+     "el": 11
+    }
+   ]
+  },
+  "s": 2.95,
+  "chars": 755,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c43d4bb27284efe5\",\"did\":[\"- fill textbox \\\"a\\\" = \\\"3\\\" -> ok\",\"- fill textbox \\\"f\\\" -> ok\",\"- fill textbox \\\"m\\\" = \\\"16\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.endmemo.com/physics/ohmslaw.php\nTITLE: Ohm's Law Calculator -- EndMemo\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [6] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n- [7] textbox \"f\" near \"Voltage (V):\" value=\"16\"\n+ [7] textbox \"f\" near \"Voltage (V):\" value=\"48\"\nafter: [8] combobox \"fsel\" near \"mV\" value=\"V\" options=[\"V\", \"mV\", \"kV\", \"uV\"]\n- [9] textbox \"m\" near \"Resistance (R):\" value=\"5.3333\"\n+ [9] textbox \"m\" near \"Resistance (R):\" value=\"16\"\nNEW ON THE PAGE:\nBox \"f\": 48"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "c43d4bb27284efe5",
+   "answer": "48 V",
+   "evidence": "Voltage (V): 48"
+  },
+  "s": 0.13,
+  "chars": 292,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"c43d4bb27284efe5\",\"error\":\"not proven: the line 'Voltage (V): 48' is not on the page\"}\nURL: https://www.endmemo.com/physics/ohmslaw.php\nTITLE: Ohm's Law Calculator -- EndMemo\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "c43d4bb27284efe5",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "48"
+    }
+   ]
+  },
+  "s": 0.08,
+  "chars": 221,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c43d4bb27284efe5\"}\n[7] textbox \"f\" near \"Voltage (V):\" value=\"48\"\n[84] button \"-0.048\" near \"Germanium\"\nBox \"f\": 48\nENDMEMO\nHome\n…\nGermanium\n4.6 × 10-1\n-0.048\nSilicon\n6.40 × 102"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "c43d4bb27284efe5",
+   "answer": "48 V",
+   "evidence": "Box \"f\": 48"
+  },
+  "s": 0.07,
+  "chars": 364,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"c43d4bb27284efe5\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.endmemo.com/physics/ohmslaw.php\nTITLE: Ohm's Law Calculator -- EndMemo\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "c43d4bb27284efe5",
+   "answer": "48",
+   "evidence": "Box \"f\": 48"
+  },
+  "s": 0.25,
+  "chars": 148,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"48\",\"evidence\":\"Box \\\"f\\\": 48\",\"url\":\"https://www.endmemo.com/physics/ohmslaw.php\",\"by\":\"you\",\"saved\":true}"
+ }
+]

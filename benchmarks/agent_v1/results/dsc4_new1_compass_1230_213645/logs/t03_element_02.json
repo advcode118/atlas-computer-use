@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On periodictable.com, find the technical data of copper: what is its thermal conductivity in W/(m K)?",
+   "start_url": "https://periodictable.com/",
+   "values": {
+    "element": "copper",
+    "property": "thermal conductivity"
+   },
+   "look": "thermal conductivity"
+  },
+  "s": 23.07,
+  "chars": 1731,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"118df5d7d4813380\",\"saved_steps\":{\"for\":\"Find the {property} of {element} (in W/(m K)) on periodictable.com\",\"done_with\":{\"element\":\"copper\",\"property\":\"thermal conductivity\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://periodictable.com/Elements/029/data.html\nTITLE: Technical data for the element Copper in the Periodic Table\nELEMENTS (use the number in `el`):\n[5] link \"Copper Main Page\" near \"Li Be Copper Main Page Black White Gray B C N O F Ne\" href=../../Elements/029/index.html\n[17] link \"Copper Pictures Page\" near \"Na Mg Copper Pictures Page Al Si P S Cl Ar\" href=../../Elements/029/pictures.html\n[26] link \"Copper Isotope Data\" near \"K Ca Copper Isotope Data Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge \" href=../../Isotopes/029.63/index.html\n[145] link \"Thermal Conductivity\" near \"Thermal Conductivity 400 W/(m K)\" href=../../Properties/A/ThermalConductivity.html\n[146] link \"Thermal Expansion\" near \"Thermal Expansion 0.0000165 K-1\" href=../../Properties/A/ThermalExpansion.html\n[157] link \"Thermal Conductivity\" near \"Thermal Conductivity 400 W/(m K)\" href=../../Properties/A/ThermalConductivity.html\nPAGE TEXT:\nH\t\t\t\tHome\tBackground Color:\t\t\t\t\t\t\tHe\nLi\tBe\t\t\tCopper Main Page\tBlack White Gray\t\tB\tC\tN\tO\tF\tNe\nNa\tMg\t\t\tCopper Pictures Pag\n…\nLINES THAT SAY \"thermal conductivity\":\nAdiabatic Index\tN/A\nNeel Point\tN/A\nThermal Conductivity\t400 W/(m K)\nThermal Expansion\t0.0000165 K-1\nBulk physical properties\n…\nRefractive Index\tN/A\nSpeed of Sound\t3570 m/s\nThermal Conductivity\t400 W/(m K)\nThermal Expansion\t0.0000165 K-1\nReactivity\n(154 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "118df5d7d4813380",
+   "answer": "400 W/(m K)",
+   "evidence": "Thermal Conductivity\t400 W/(m K)"
+  },
+  "s": 0.21,
+  "chars": 181,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"400 W/(m K)\",\"evidence\":\"Thermal Conductivity 400 W/(m K)\",\"url\":\"https://periodictable.com/Elements/029/data.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

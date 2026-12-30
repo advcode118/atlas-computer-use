@@ -1,0 +1,56 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the nearest web safe color for hex color c71585 on color-hex.com",
+   "start_url": "https://www.color-hex.com/color/c71585",
+   "values": {
+    "hex": "c71585"
+   },
+   "look": "web safe | nearest"
+  },
+  "s": 9.23,
+  "chars": 2452,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"85486d3a89ee1e27\",\"saved_routes\":[{\"skill_id\":\"act_520da52049b7565f\",\"task\":\"Look up the color {color} on color-hex.com and find which web safe color it gives for it\",\"params\":[\"color\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.color-hex.com/color/c71585\nTITLE: #c71585 Color Hex MediumVioletRed\nELEMENTS (use the number in `el`):\n[0] link \"Color Hex Logo\" href=/\n[1] textbox \"Color hex, name, RGB, HSL or HSV\" near \"Get Info\"\n[2] button \"▼\"\n[3] button \"Get Info\"\n[6] link \"Colors\" href=/popular-colors.php\n[8] link \"Color Hex\" near \"Color Hex »\" href=/\n[9] link \"Color Names\" near \"Color Names »\" href=/color-names.html\n[10] link \"0 Comments\" near \"37 Favorites 0 Comments\"\n[11] link \"#c71585 Color\"\n[14] link \"Color Schemes\" near \"#c71585 Color\"\n[15] link \"Color Preview\" near \"#c71585 Color\"\n[17] link \"Color Palettes\" near \"#c71585 Color\"\n[18] link \"Related Colors\" near \"#c71585 Color\"\n[22] link \"#c71585\" near \"Shades of #c71585\" href=/color/c71585\n[66] link \"SIN DEJAR DE COMER\" href=/color-palette/22888\n[78] link \"Color Hex on Facebook\" href=https://www.facebook.com/Colorhexcom\n[79] link \"Color Hex on Twitter\" href=https://twitter.com/ColorHex\n[80] link \"Color Hex on Instagram\" href=https://www.instagram.com/colorhexcom/\n[82] button \"DISABLE\" near \"We rely on ads to keep creating quality content for you to e\"\n[83] button \"Continue without supporting us\"\n[87] button \"Accept All\" in frame \"sp_message_iframe_1546513\"\n[88] button \"Reject All\" in frame \"sp_message_iframe_1546513\"\n[89] button \"Manage My Choices\" in frame \"sp_message_iframe_1546513\"\nPAGE TEXT:\n▼\n Get Info\nLatest Palettes\nPalettes \nColors \nLogin\nColor Hex » Color Names » MediumVioletRed\n#c71585 Color Hex MediumVi\n…\nLINES THAT SAY \"web safe | nearest\":\n#c71585 color RGB value is (199,21,133). #c71585 color name is MediumVioletRed color.\n#c71585 hex color red value is 199, green value is 21 and the blue value of its RGB is 133. Cylindrical-coordinate representations (also known as HSL) of color #c71585 hue: 0.90 , saturation: 0.81 and the lightness value of c71585 is 0.43.\nThe process color (four color CMYK) of #c71585 color hex is 0.00, 0.89, 0.33, 0.22. Web safe color of #c71585 is #cc0099. Color #c71585 contains mainly RED color.\nBase Numbers\nBase\tRed\tGreen\tBlue\n(67 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "85486d3a89ee1e27",
+   "answer": "#cc0099",
+   "evidence": "Web safe color of #c71585 is #cc0099.",
+   "skill_id": "act_520da52049b7565f"
+  },
+  "s": 0.52,
+  "chars": 444,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"85486d3a89ee1e27\",\"error\":\"not proven: 'Web safe color of #c71585 is #cc0099.' is only part of a longer line that was on the page before anything was done (instructions or examples prove nothing); quote the whole line that shows the result\"}\nURL: https://www.color-hex.com/color/c71585\nTITLE: #c71585 Color Hex MediumVioletRed\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "85486d3a89ee1e27",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Web safe color"
+    }
+   ]
+  },
+  "s": 0.13,
+  "chars": 584,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"85486d3a89ee1e27\"}\n#c71585 color RGB value is (199,21,133). #c71585 color name is MediumVioletRed color.\n#c71585 hex color red value is 199, green value is 21 and the blue value of its RGB is 133. Cylindrical-coordinate representations (also known as HSL) of color #c71585 hue: 0.90 , saturation: 0.81 and the lightness value of c71585 is 0.43.\nThe process color (four color CMYK) of #c71585 color hex is 0.00, 0.89, 0.33, 0.22. Web safe color of #c71585 is #cc0099. Color #c71585 contains mainly RED color.\nBase Numbers\nBase\tRed\tGreen\tBlue"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "85486d3a89ee1e27",
+   "answer": "#cc0099",
+   "evidence": "The process color (four color CMYK) of #c71585 color hex is 0.00, 0.89, 0.33, 0.22. Web safe color of #c71585 is #cc0099. Color #c71585 contains mainly RED color.",
+   "skill_id": "act_520da52049b7565f"
+  },
+  "s": 0.4,
+  "chars": 297,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"#cc0099\",\"evidence\":\"The process color (four color CMYK) of #c71585 color hex is 0.00, 0.89, 0.33, 0.22. Web safe color of #c71585 is #cc0099. Color #c71585 contains mainly RED color.\",\"url\":\"https://www.color-hex.com/color/c71585\",\"by\":\"you\",\"saved\":true}"
+ }
+]

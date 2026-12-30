@@ -1,0 +1,204 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the building Taipei 101 on skyscrapercenter.com and find how tall it is in metres to the architectural top.",
+   "start_url": "https://www.skyscrapercenter.com/",
+   "values": {
+    "building": "Taipei 101"
+   },
+   "look": "Taipei 101 | architectural top"
+  },
+  "s": 19.89,
+  "chars": 2254,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"68e46663590d3837\",\"saved_routes\":[{\"skill_id\":\"act_e2bd130b7a39ccad\",\"task\":\"Find the number of floors above ground of the {building} on skyscrapercenter.com\",\"params\":[\"building\",\"search_buildings_companies_loc\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.skyscrapercenter.com/\nTITLE: The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] img \"Shanghai Skyline\"\n[10] link \"Building Details\" near \"Building Data\" href=/explore-data\n[11] link \"View Data\" near \"Building Data\" href=/explore-data\n[12] link \"Tallest Buildings\" near \"Discover the tallest structures on the planet— organized by \" href=/buildings\n[13] link \"View Data\" near \"Tallest Buildings\" href=/buildings\n[14] img \"Building Criteria\" near \"Building Criteria & Standards\"\n[15] link \"View Criteria\" near \"Building Criteria & Standards\" href=/criteria\n[16] link \"Evolution Tower\" href=/building/evolution-tower/19725\n[38] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nExplore the World of Skyscrapers\nIndexing millions of data points across thousands of individual skyscrapers, this interactive database from the Council on Vertical Urbanism allows both professional and non-professional users to access all official information on these modern marvels of engineering.\nBuilding Data\nAccess detailed information on thousands of individual skyscrapers around the world, and even create custom lists, graphs, and maps.\nView Data\nTallest Buildings\nDiscover the tallest structures on the planet— organized by city, country, region, function, material, and more.\nView Data\nBuilding Criteria & Standards\nLearn about the Council for Vertical Urbanism's process for determining official building heights and rankings.\nView Criteria\nIconic Skyscrapers\nExplore stunning architectural marvels worldwide.\nMOSCOW\nEvolution Tower\nHONG KONG\nThe Jockey Club Innovation Tower\nMADRID\nPuerta de Europa Torre I\nLAS VEGAS\nVeer Towers East\nBrowse by location\nIf you'd rat\n…(more text below)\n(No line says \"Taipei 101 | architectural top\".)\n(27 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "68e46663590d3837",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Search"
+    }
+   ]
+  },
+  "s": 0.27,
+  "chars": 616,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"68e46663590d3837\"}\nVeer Towers East\nBrowse by location\nIf you'd rather explore skyscrapers by city or country, we've got you covered. These external tools let you search and compare the worlds tallest buildings by location.\nCities\nNarrow in on iconic towers across major cities.\n…\nHighcharts.com © Natural Earth\nLearn more about the Council on Vertical Urbanism\nDiscover how vertical living is shaping the next generation of urban environments. Explore insights, research, and global leadership in vertical urban development\nLearn More \n© 2026 Council on Vertical Urbanism"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the height in metres to the architectural top of Taipei 101 on skyscrapercenter.com",
+   "values": {
+    "building": "Taipei 101"
+   },
+   "skill_id": "act_e2bd130b7a39ccad"
+  },
+  "s": 0.0,
+  "chars": 268,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"that route does not fit this task: every one of its params needs a value copied word for word from the task, and one that starts on the page of a thing needs that page as start_url (skill_id=\\\"new\\\" starts without a saved route)\"}"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "68e46663590d3837",
+   "steps": [
+    {
+     "verb": "scroll",
+     "el": -1,
+     "value": "up"
+    },
+    {
+     "verb": "see",
+     "el": -1,
+     "value": ""
+    }
+   ]
+  },
+  "s": 2.28,
+  "chars": 514,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"68e46663590d3837\",\"did\":[\"- scroll = \\\"up\\\" -> ok\"],\"picture\":\"1280x898 of the 1280x1600 window, from 0,0; for what is below it give the value \\\"0,898,1280x702\\\"; 3 images of this page could not be loaded any more, so a blank place or another picture may be wrong (act_start with picture=true loads them from the start)\"}\nURL: https://www.skyscrapercenter.com/\nTITLE: The Skyscraper Center\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)\n[image]"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "68e46663590d3837",
+   "steps": []
+  },
+  "s": 0.12,
+  "chars": 4702,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"68e46663590d3837\",\"did\":[]}\nURL: https://www.skyscrapercenter.com/\nTITLE: The Skyscraper Center\nELEMENTS (use the number in `el`):\n[0] link \"Login\"\n[1] link \"Visit VerticalUrbanism.org\" href=https://verticalurbanism.org/\n[2] link \"Skyscraper Center Logo\" href=/\n[3] link \"Explore Data\" near \"Buildings\"\n[4] link \"Buildings\"\n[5] link \"Cities\"\n[6] link \"Companies\"\n[7] link \"Submit\" href=/portal\n[8] link \"Criteria\"\n[9] img \"Shanghai Skyline\"\n[10] link \"Building Details\" near \"Building Data\" href=/explore-data\n[11] link \"View Data\" near \"Building Data\" href=/explore-data\n[12] link \"Tallest Buildings\" near \"Discover the tallest structures on the planet— organized by \" href=/buildings\n[13] link \"View Data\" near \"Tallest Buildings\" href=/buildings\n[14] img \"Building Criteria\" near \"Building Criteria & Standards\"\n[15] link \"View Criteria\" near \"Building Criteria & Standards\" href=/criteria\n[16] link \"Evolution Tower\" near \"MOSCOW\" href=/building/evolution-tower/19725\n[17] link \"Evolution Tower\" near \"MOSCOW\" href=/building/evolution-tower/19725\n[18] link \"The Jockey Club Innovation Tower\" near \"HONG KONG\" href=/building/the-jockey-club-innovation-tower/15985\n[19] link \"The Jockey Club Innovation Tower\" near \"HONG KONG\" href=/building/the-jockey-club-innovation-tower/15985\n[20] link \"Puerta de Europa Torre I\" near \"MADRID\" href=/building/puerta-de-europa-torre-i/4887\n[21] link \"Puerta de Europa Torre I\" near \"MADRID\" href=/building/puerta-de-europa-torre-i/4887\n[22] link \"Veer Towers East\" near \"LAS VEGAS\" href=/building/veer-towers-east/9231\n[23] link \"Veer Towers East\" near \"LAS VEGAS\" href=/building/veer-towers-east/9231\n[24] link \"Explore City View\" href=/cities\n[25] link \"Explore Country View\" href=/countries\n[26] link \"Natural Earth\" near \"Highcharts.com © Natural Earth\" href=http://www.naturalearthdata.com\n[27] link \"Learn More\" href=https://verticalurbanism.org/\n[28] link \"Submit Data & Photos\" href=/portal\n[29] link \"FAQ\"\n[30] link \"Privacy Policy\" near \"© 2026 Council on Vertical Urbanism\" href=https://verticalurbanism.org/privacy-policy/\n[31] link \"X\" near \"© 2026 Council on Vertical Urbanism\" href=https://x.com/CVUrbanism\n[32] link \"Instagram\" href=https://www.instagram.com/verticalurbanism/\n[33] link \"YouTube\" href=https://www.youtube.com/channel/UCzBavRVklPYBdHW6ODuZ4sQ\n[34] link \"Facebook\" href=https://www.facebook.com/VerticalUrbanism/\n[35] link \"LinkedIn\" href=https://www.linkedin.com/company/council-on-vertical-urbanism/\n[36] link \"WeChat\" href=https://mp.weixin.qq.com/s/RLOqgvTosPoD8RLugaWqxQ\n[37] link \"Privacy Policy\" near \"We use cookies to improve your experience on our website. Re\" href=https://verticalurbanism.org/privacy-policy/\n[38] button \"Allow cookies\" near \"We use cookies to improve your experience on our website. Re\"\nPAGE TEXT:\nLogin\nVisit VerticalUrbanism.org\nExplore Data\nBuildings\nCities\nCompanies\nSubmit\nCriteria\nExplore the World of Skyscrapers\n\nIndexing millions of data points across thousands of individual skyscrapers, this interactive database from the Council on Vertical Urbanism allows both professional and non-professional users to access all official information on these modern marvels of engineering.\n\nBuilding Data\n\nAccess detailed information on thousands of individual skyscrapers around the world, and even create custom lists, graphs, and maps.\n\nView Data\nTallest Buildings\n\nDiscover the tallest structures on the planet— organized by city, country, region, function, material, and more.\n\nView Data\nBuilding Criteria & Standards\n\nLearn about the Council for Vertical Urbanism's process for determining official building heights and rankings.\n\nView Criteria\nIconic Skyscrapers\n\nExplore stunning architectural marvels worldwide.\n\nMOSCOW\n\nEvolution Tower\n\nHONG KONG\n\nThe Jockey Club Innovation Tower\n\nMADRID\n\nPuerta de Europa Torre I\n\nLAS VEGAS\n\nVeer Towers East\nBrowse by location\n\nIf you'd rather explore skyscrapers by city or country, we've got you covered. These external tools let you search and compare the worlds tallest buildings by location.\n\nCities\n\nNarrow in on iconic towers across major cities.\n\nExplore City View\n\nCountries\n\nSee how countries stack up in the skyline race.\n\nExplore Country View\n\nHighcharts.com © Natural Earth\nLearn more about the Council on Vertical Urbanism\n\nDiscover how vertical living is shaping the next generation of urban environments. Explore insights, research, and global leadership in vertical urban development\n\nLearn More \n\n© 2026 Council on Vertical Urbanism\nSubmit Data & Photos\nFAQ\nPrivacy Policy\n\n We use cookies to improve your experience on our website. Review our Privacy Policy for more information.\n\nAllow cookies"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "68e46663590d3837",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.skyscrapercenter.com/building/taipei-101/117"
+    }
+   ]
+  },
+  "s": 1.11,
+  "chars": 1328,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"68e46663590d3837\",\"note\":\"the site takes no more requests from here for now (too many in a short time). Wait some minutes, or use another source\",\"did\":[\"- goto = \\\"https://www.skyscrapercenter.com/building/taipei-101/117\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/taipei-101/117\nTITLE: Access denied | www.skyscrapercenter.com used Cloudflare to restrict access | www.skyscrapercenter.com | Cloudflare\nELEMENTS (use the number in `el`):\n[0] link \"this troubleshooting page\" href=https://developers.cloudflare.com/support/troubleshooting/ht…\n[1] button \"Yes\" near \"Was this page helpful? Yes No\"\n[2] button \"No\" near \"Was this page helpful? Yes No\"\n[3] button \"Click to reveal\" near \"Your IP: Click to reveal •\"\n[4] link \"Cloudflare\" href=https://www.cloudflare.com/5xx-error-landing\nPAGE TEXT:\nError 1015 Ray ID: a724378ef8aa6400 • 2026-12-30 21:42:54 UTC\nWhat happened?\nThe owner of this website (www.skyscrapercenter.com) has banned you temporarily from accessing this website.\nPlease see this troubleshooting page for more details.\nWas this page helpful? Yes No\nCloudflare Ray ID: a724378ef8aa6400 • Your IP: Click to reveal • Performance & security by Cloudflare\n(No line says \"Taipei 101 | architectural top\".)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "68e46663590d3837",
+   "steps": [
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    }
+   ]
+  },
+  "s": 7.28,
+  "chars": 479,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"68e46663590d3837\",\"note\":\"the site takes no more requests from here for now (too many in a short time). Wait some minutes, or use another source\",\"did\":[\"- wait = \\\"5\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/taipei-101/117\nTITLE: Access denied | www.skyscrapercenter.com used Cloudflare to restrict access | www.skyscrapercenter.com | Cloudflare\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "68e46663590d3837",
+   "steps": [
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.skyscrapercenter.com/building/taipei-101/117"
+    }
+   ]
+  },
+  "s": 9.62,
+  "chars": 1685,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"68e46663590d3837\",\"did\":[\"- wait = \\\"5\\\" -> ok\",\"- goto = \\\"https://www.skyscrapercenter.com/building/taipei-101/117\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/taipei-101/117\nTITLE: TAIPEI 101 - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] tab \"News\" near \"Overview\"\n[12] link \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)taipeifinancial.jpg\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)ta\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)taipeifinancial.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/tp101.jpg'></a></small>\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tp101.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-main_(c)tai\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main_(c)taipeifinancial.jpg\n[26] button \"Previous\" near \"1997\" disabled\n[27] button \"1997 Proposed 1999 Construction Start 2004 Completed 2009 Retrofit Start 2011 Re\"\n[28] button \"Next\" near \"Previous\"\n[59] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\n11\nGLOBAL\nHEIGHT RANK\nTAIPEI 101\nTaipei\nOverview\nAbout\nNews\n© Taipei Financial Center Corporation / \n…\nLINES THAT SAY \"Taipei 101 | architectural top\":\nGLOBAL\nHEIGHT RANK\nTAIPEI 101\nTaipei\nOverview\n(49 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "68e46663590d3837",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "architectural"
+    }
+   ]
+  },
+  "s": 0.08,
+  "chars": 115,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"68e46663590d3837\"}\n508 m / 1,667 ft\n2\nArchitectural:\n508 m / 1,667 ft\n3"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "68e46663590d3837",
+   "steps": [
+    {
+     "verb": "see",
+     "el": -1,
+     "value": ""
+    }
+   ]
+  },
+  "s": 0.08,
+  "chars": 181,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"68e46663590d3837\",\"picture\":\"1280x898 of the 1280x1600 window, from 0,0; for what is below it give the value \\\"0,898,1280x702\\\"\"}\n[image]"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "68e46663590d3837",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "508 m / 1,667 ft"
+    }
+   ]
+  },
+  "s": 0.08,
+  "chars": 135,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"68e46663590d3837\"}\n1\nTo Tip:\n508 m / 1,667 ft\n2\nArchitectural:\n508 m / 1,667 ft\n3\nOccupied:"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "68e46663590d3837",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Occupied | Observatory"
+    }
+   ]
+  },
+  "s": 0.09,
+  "chars": 110,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"68e46663590d3837\"}\n508 m / 1,667 ft\n3\nOccupied:\n438 m / 1,437 ft\n1"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "68e46663590d3837",
+   "answer": "508 m",
+   "evidence": "Architectural: 508 m / 1,667 ft"
+  },
+  "s": 2.09,
+  "chars": 182,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"508 m\",\"evidence\":\"Architectural: 508 m / 1,667 ft\",\"url\":\"https://www.skyscrapercenter.com/building/taipei-101/117\",\"by\":\"you\",\"saved\":true}"
+ }
+]

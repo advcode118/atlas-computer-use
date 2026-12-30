@@ -1,0 +1,558 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "How many storeys above ground does the Chrysler Building have, going by skyscrapercenter.com?",
+   "start_url": "https://www.skyscrapercenter.com/",
+   "values": {
+    "building": "Chrysler Building"
+   },
+   "look": "Chrysler"
+  },
+  "s": 11.51,
+  "chars": 2155,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"saved_routes\":[{\"skill_id\":\"act_9fa33fe8964e2888\",\"task\":\"Look up the building {building} on skyscrapercenter.com and find how many floors it has above ground.\",\"params\":[\"building\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.skyscrapercenter.com/\nTITLE: The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] img \"Shanghai Skyline\"\n[10] link \"Building Details\" near \"Building Data\" href=/explore-data\n[11] link \"View Data\" near \"Building Data\" href=/explore-data\n[12] link \"Tallest Buildings\" href=/buildings\n[13] link \"View Data\" near \"Tallest Buildings\" href=/buildings\n[14] img \"Building Criteria\" near \"Building Criteria & Standards\"\n[15] link \"View Criteria\" near \"Building Criteria & Standards\" href=/criteria\n[16] link \"Jeddah Tower\" href=/building/jeddah-tower/2\n[38] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nExplore the World of Skyscrapers\nIndexing millions of data points across thousands of individual skyscrapers, this interactive database from the Council on Vertical Urbanism allows both professional and non-professional users to access all official information on these modern marvels of engineering.\nBuilding Data\nAccess detailed information on thousands of individual skyscrapers around the world, and even create custom lists, graphs, and maps.\nView Data\nTallest Buildings\nDiscover the tallest structures on the planet— organized by city, country, region, function, material, and more.\nView Data\nBuilding Criteria & Standards\nLearn about the Council for Vertical Urbanism's process for determining official building heights and rankings.\nView Criteria\nIconic Skyscrapers\nExplore stunning architectural marvels worldwide.\nJEDDAH\nJeddah Tower\nDUBAI\nO-14\nCHONGQING\nChongqing Gaoke Taiyangzuo\nSHANGHAI\nShanghai Tower\nBrowse by location\nIf you'd rather explore skyscrapers by city o\n…(more text below)\n(No line says \"Chrysler\".)\n(27 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the building {building} on skyscrapercenter.com and find how many floors it has above ground.",
+   "values": {
+    "building": "Chrysler Building"
+   },
+   "skill_id": "act_9fa33fe8964e2888"
+  },
+  "s": 20.74,
+  "chars": 1953,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"333138be1d2f412c\",\"note\":\"the site takes no more requests from here for now (too many in a short time). Wait some minutes, or use another source\",\"hint\":\"A saved route for a task like this already did 5 step(s) on this page:\\n  1. goto = \\\"https://www.skyscrapercenter.com/buildings?search=Chrysler Building\\\"\\n  2. goto = \\\"https://www.skyscrapercenter.com/\\\"\\n  3. wait = \\\"5\\\"\\n  4. goto = \\\"https://www.skyscrapercenter.com/building/chrysler-building/451\\\"\\n  5. goto = \\\"https://www.skyscrapercenter.com/buildings?search=Chrysler Building\\\"\\nIts next step (click link \\\"{building}\\\") failed its check: target_missing.\\nDo not repeat what is already done. Carry on from the page as it is now.\\nOnly the name was not certain. If what this step should click is on the page, send that one click with act_step(resume=true): the saved route then does the other 6 step(s) and reads the answer.\"}\nURL: https://www.skyscrapercenter.com/buildings?search=Chrysler%20Building\nTITLE: Access denied | www.skyscrapercenter.com used Cloudflare to restrict access | www.skyscrapercenter.com | Cloudflare\nELEMENTS (use the number in `el`):\n[0] link \"this troubleshooting page\" href=https://developers.cloudflare.com/support/troubleshooting/ht…\n[1] button \"Yes\" near \"Was this page helpful? Yes No\"\n[2] button \"No\" near \"Was this page helpful? Yes No\"\n[3] button \"Click to reveal\" near \"Your IP: Click to reveal •\"\n[4] link \"Cloudflare\" href=https://www.cloudflare.com/5xx-error-landing\nPAGE TEXT:\nError 1015 Ray ID: a7243320a88cf40e • 2026-12-30 21:39:53 UTC\nWhat happened?\nThe owner of this website (www.skyscrapercenter.com) has banned you temporarily from accessing this website.\nPlease see this troubleshooting page for more details.\nWas this page helpful? Yes No\nCloudflare Ray ID: a7243320a88cf40e • Your IP: Click to reveal • Performance & security by Cloudflare\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "333138be1d2f412c",
+   "steps": [
+    {
+     "verb": "wait",
+     "value": "5"
+    }
+   ]
+  },
+  "s": 5.41,
+  "chars": 492,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"333138be1d2f412c\",\"note\":\"the site takes no more requests from here for now (too many in a short time). Wait some minutes, or use another source\",\"did\":[\"- wait = \\\"5\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/buildings?search=Chrysler%20Building\nTITLE: Access denied | www.skyscrapercenter.com used Cloudflare to restrict access | www.skyscrapercenter.com | Cloudflare\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "333138be1d2f412c",
+   "steps": [
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.skyscrapercenter.com/building/chrysler-building/451"
+    }
+   ]
+  },
+  "s": 11.31,
+  "chars": 1339,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"333138be1d2f412c\",\"note\":\"the site takes no more requests from here for now (too many in a short time). Wait some minutes, or use another source\",\"did\":[\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- goto = \\\"https://www.skyscrapercenter.com/building/chrysler-building/451\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/chrysler-building/451\nTITLE: Access denied | www.skyscrapercenter.com used Cloudflare to restrict access | www.skyscrapercenter.com | Cloudflare\nELEMENTS (use the number in `el`):\n[0] link \"this troubleshooting page\" href=https://developers.cloudflare.com/support/troubleshooting/ht…\n[1] button \"Yes\" near \"Was this page helpful? Yes No\"\n[2] button \"No\" near \"Was this page helpful? Yes No\"\n[3] button \"Click to reveal\" near \"Your IP: Click to reveal •\"\n[4] link \"Cloudflare\" href=https://www.cloudflare.com/5xx-error-landing\nPAGE TEXT:\nError 1015 Ray ID: a724339f5f68f40e • 2026-12-30 21:40:13 UTC\nWhat happened?\nThe owner of this website (www.skyscrapercenter.com) has banned you temporarily from accessing this website.\nPlease see this troubleshooting page for more details.\nWas this page helpful? Yes No\nCloudflare Ray ID: a724339f5f68f40e • Your IP: Click to reveal • Performance & security by Cloudflare\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "333138be1d2f412c",
+   "steps": [
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.skyscrapercenter.com/building/chrysler-building/451"
+    }
+   ]
+  },
+  "s": 32.47,
+  "chars": 1431,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"333138be1d2f412c\",\"note\":\"the site takes no more requests from here for now (too many in a short time). Wait some minutes, or use another source\",\"did\":[\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- goto = \\\"https://www.skyscrapercenter.com/building/chrysler-building/451\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/chrysler-building/451\nTITLE: Access denied | www.skyscrapercenter.com used Cloudflare to restrict access | www.skyscrapercenter.com | Cloudflare\nELEMENTS (use the number in `el`):\n[0] link \"this troubleshooting page\" href=https://developers.cloudflare.com/support/troubleshooting/ht…\n[1] button \"Yes\" near \"Was this page helpful? Yes No\"\n[2] button \"No\" near \"Was this page helpful? Yes No\"\n[3] button \"Click to reveal\" near \"Your IP: Click to reveal •\"\n[4] link \"Cloudflare\" href=https://www.cloudflare.com/5xx-error-landing\nPAGE TEXT:\nError 1015 Ray ID: a72434757f5b37aa • 2026-12-30 21:40:47 UTC\nWhat happened?\nThe owner of this website (www.skyscrapercenter.com) has banned you temporarily from accessing this website.\nPlease see this troubleshooting page for more details.\nWas this page helpful? Yes No\nCloudflare Ray ID: a72434757f5b37aa • Your IP: Click to reveal • Performance & security by Cloudflare\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.skyscrapercenter.com/building/chrysler-building/451"
+    }
+   ]
+  },
+  "s": 1.82,
+  "chars": 1320,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"note\":\"the site takes no more requests from here for now (too many in a short time). Wait some minutes, or use another source\",\"did\":[\"- goto = \\\"https://www.skyscrapercenter.com/building/chrysler-building/451\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/chrysler-building/451\nTITLE: Access denied | www.skyscrapercenter.com used Cloudflare to restrict access | www.skyscrapercenter.com | Cloudflare\nELEMENTS (use the number in `el`):\n[0] link \"this troubleshooting page\" href=https://developers.cloudflare.com/support/troubleshooting/ht…\n[1] button \"Yes\" near \"Was this page helpful? Yes No\"\n[2] button \"No\" near \"Was this page helpful? Yes No\"\n[3] button \"Click to reveal\" near \"Your IP: Click to reveal •\"\n[4] link \"Cloudflare\" href=https://www.cloudflare.com/5xx-error-landing\nPAGE TEXT:\nError 1015 Ray ID: a724348149c1eef9 • 2026-12-30 21:40:49 UTC\nWhat happened?\nThe owner of this website (www.skyscrapercenter.com) has banned you temporarily from accessing this website.\nPlease see this troubleshooting page for more details.\nWas this page helpful? Yes No\nCloudflare Ray ID: a724348149c1eef9 • Your IP: Click to reveal • Performance & security by Cloudflare\n(No line says \"Chrysler\".)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.skyscrapercenter.com/building/chrysler-building/451"
+    }
+   ]
+  },
+  "s": 106.12,
+  "chars": 3732,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- goto = \\\"https://www.skyscrapercenter.com/building/chrysler-building/451\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/chrysler-building/451\nTITLE: The Shard - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] tab \"News\" near \"Overview\"\n[12] link \"© Terri Meyer Boake\" href=//images.skyscrapercenter.com/building/shard_ext_overall2_(c…\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext_overall2_(c)te\" href=//images.skyscrapercenter.com/building/shard_ext_overall2_(c)terrimeyerboake.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext_overall1_(c)te\" href=//images.skyscrapercenter.com/building/shard_ext_overall1_(c)terrimeyerboake-0.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/the-shard_daniel-taylor1\" href=//images.skyscrapercenter.com/building/the-shard_daniel-taylor1.jpg\n[16] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext-top1_(c)philol\" href=//images.skyscrapercenter.com/building/shard_ext-top1_(c)philoldfield.jpg\n[19] link \"CVU DRAWING\"\n[20] link \"FACTS\"\n[21] img \"Login\" near \"METRICS\"\n[22] img \"The Shard\" near \"HEIGHT\"\n[23] link \"BY LOCATION\"\n[24] img \"Login\" near \"BY FUNCTION\"\n[25] img \"Login\" near \"BY MATERIAL\"\n[26] button \"2000 Proposed 2009 Construction Start 2013 Completed\"\n[27] link \"CVU MEMBER COMPANIES INVOLVED\" near \"ALL COMPANIES INVOLVED\"\n[29] link \"WSP Group\" href=/company/631\n[30] link \"Robert Bird Group\" href=/company/2044\n[31] link \"Arup\" href=/company/567\n[50] link \"See more\"\n[62] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\n217\nGLOBAL\nHEIGHT RANK\nThe Shard\nLondon\n METRICS\n HEIGHT\n1\nTo Tip:\n306 m / 1,004 ft\n2\nArchitectural:\n306 m / 1,004 ft\n3\nOccupied:\n244.3 m / 802 ft\n1\n2\n3\n   FLOORS\nAbove Ground\n73\nBelow Ground\n3\nRankings\nBY LOCATION\nBY FUNCTION\nBY MATERIAL\n#\n217\nTallest in the World\n#\n8\nTallest in Europe\n#\n1\nTallest in United Kingdom\n#\n1\nTallest in London\nConstruction Schedule\n2000\nProposed\n2009\nConstruction Start\n2013\nCompleted\nCVU MEMBER COMPANIES INVOLVED\nALL COMPANIES INVOLVED\nStructural Engineer\nDesign \nWSP Group\nEngineer of Record \nRobert Bird Group\nMEP Engineer\nDesign \nArup\nProject Manager \nTurner & Townsend\nOther Consultant \nAcoustics\nWSP Group\nCost\nalinea Consulting; AECOM\nFaçade \nConnell Mott MacDonald; Permasteelisa Group\nFire\nArup; WSP | Parsons Brinckerhoff\nGeotechnical\nWSP Group\nQuantity Surveyor\nDavis Langdon\nTraffic\nWSP Group\nVertical Transportation\nLerch Bates Europe\nWind\nRWDI\nMaterial Supplier \nConstruction Hoists\nAlimak Hek\nElevator\nKONE\nFaçade Maintenance Equipmen\n…(further down)\nCVU Awards & Distinctions\nBest Tall Building, by Region 2013 Winner\n2013 CVU Awards\nGlobal News\n…(further down)\nCTBUH In The Media: The Future of Skyscrapers: A Mile High, Slimmer Than Ever and Made from Wood\nHistory does not want for dizzying fantasies of tall buildings. From the Tower of Babel onwards, humanity has dreamed of ever-more wondrous skyscrapers, whether we...\nSee more\nLearn more about the Council on Vertical Urbanism\n…(more text below)\n(No line says \"Chrysler\".)\n(40 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.skyscrapercenter.com/buildings?search=Chrysler%20Building"
+    }
+   ]
+  },
+  "s": 3.52,
+  "chars": 4000,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[\"- goto = \\\"https://www.skyscrapercenter.com/buildings?search=Chrysler%20Building\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/buildings?search=Chrysler%20Building\nTITLE: The 100 Tallest Completed Buildings in the World in 2026 - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] link \"Explore Data\" near \"Use the filters below to create a tallest buildings list. To\"\n[10] link \"CVU Height Criteria\" near \"Use the filters below to create a tallest buildings list. To\"\n[11] combobox \"status\" near \"Completed\" value=\"Completed\" options=[\"Completed\", \"Under Construction\", \"Proposed\", \"Future\", \"Demolished\"]\n[12] combobox \"material\" near \"All Materials\" value=\"All Materials\" options=[\"All Materials\", \"Composite\", \"Mixed-Material\", \"All-Concrete\", \"All-Steel\", \"Timber\"]\n[13] combobox \"function\" near \"All Functions\" value=\"All Functions\" options=[\"All Functions\", \"All-Residential\", \"All-Office\", \"All-Hotel\", \"Mixed-Use\"]\n[14] combobox \"location\" value=\"the World\" options=[\"the World\", \"Argentina\", \"Buenos Aires\", \"Australia\", \"Brisbane\", \"Gold Coast\"] (107 in all)\n[15] combobox \"year\" value=\"2026\" options=[\"2026\", \"2025\", \"2024\", \"2023\", \"2022\", \"2021\"] (142 in all)\n[16] link \"\" near \"COMPLETION\" href=https://ctbuh.org/resource/height#tab-building-status\n[21] link \"Burj Khalifa\" href=/building/burj-khalifa/3\n[45] link \"International Commerce Centre\" href=/building/international-commerce-centre/137\n[53] link \"Vincom Landmark 81\" href=/building/vincom-landmark-81/18192\n[95] link \"Zijin Financial Building\" href=/building/zijin-financial-building/24137\n[139] link \"Empire State Building\" href=/building/empire-state-building/261\n[159] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nTallest Buildings\nUse the filters below to create a tallest buildings list. To create detailed lists and outputs, use the Explore Data tool.\nFull definitions can be found in the CVU Height Criteria.\nThe 100 Tallest \n, \n, \nBuildings in \nin \nRANK\nNAME\nCITY\nSTATUS\nCOMPLETION\nHEIGHT\nFLOORS\nMATERIAL\nFUNCTION\n1\nBurj Khalifa\nDubai\n2010\n828 m / 2,717 ft\n163\nSteel Over Concrete\nOffice / Residential / Hotel\n2\nMenara Merdeka Maybank\nKuala Lumpur\n2023\n679 m / 2,227 ft\n118\nConcrete-Steel Composite\nHotel / Serviced Apartments / Office\n3\nShanghai Tower\nShanghai\n2015\n632 m / 2,073 ft\n128\nConcrete-Steel Composite\nHotel / Office\n4\nMakkah Royal Clock Tower\nMecca\n2012\n601 m / 1,972 ft\n120\nSteel Over Concrete\nServiced Apartments / Hotel / Retail\n5\nPing An Finance Center\nShenzhen\n2017\n599 m / 1,965 ft\n115\nConcrete-Steel Composite\nOffice\n6\nLotte World Tower\nSeoul\n2017\n555 m / 1,819 ft\n123\nConcrete-Steel Composite\nHotel / Residential / Office / Retail\n7\nOne World Trade Center\nNew York City\n…(further down)\n94\nConcrete-Steel Composite\nOffice\n8\n…(further down)\n111\nComposite\nHotel / Residential / Office\n8\n…(further down)\n97\nConcrete-Steel Composite\nHotel / Serviced Apartments / Office\n10\n…(further down)\n109\nConcrete-Steel Composite\nOffice\n11\n…(further down)\n101\nComposite\nOffice\n12\n…(further down)\n101\nConcrete-Steel Composite\nHotel / Office\n13\nInternational Commerce Centre\nHong Kong\n2010\n…(further down)\n108\nConcrete-Steel Composite\nHotel / Office\n14\n…(further down)\n101\nConcrete-Steel Composite\nHotel / Serviced Apartments / Office\n15\n…(further down)\n87\nConcrete-Steel Composite\nOffice\n17\n…(further down)\n81\nConcrete-Steel Composite\nHotel / Residential\n18\n…(further down)\n98\nConcrete-Steel Composite\nHotel / Office\n19\n…(further down)\n95\nConcrete-Steel Composite\nOffice\n20\n…(further down)\n94\nConcrete-Steel Composite\nHotel / Office\n21\n…(further down)\n88\nConcrete-Steel Composite\nOffice\n21\n…(further down)\nConcrete-Steel Composite\n…(further down)\n38\nZijin Financial Building\nNanjing\n2025\n…(further down)\n60\nEmpire State Building\nNew York City\n1931\n…(more text below)\n(No line says \"Chrysler\".)\n(143 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": []
+  },
+  "s": 0.26,
+  "chars": 17576,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[]}\nURL: https://www.skyscrapercenter.com/buildings?search=Chrysler%20Building\nTITLE: The 100 Tallest Completed Buildings in the World in 2026 - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[0] link \"Login\"\n[1] link \"Visit VerticalUrbanism.org\" href=https://verticalurbanism.org/\n[2] link \"Skyscraper Center Logo\" href=/\n[3] link \"Explore Data\" near \"Buildings\" href=/explore-data\n[4] link \"Buildings\"\n[5] link \"Cities\"\n[6] link \"Companies\"\n[7] link \"Submit\" href=/portal\n[8] link \"Criteria\"\n[9] link \"Explore Data\" near \"Use the filters below to create a tallest buildings list. To\" href=/explore-data\n[10] link \"CVU Height Criteria\" near \"Use the filters below to create a tallest buildings list. To\" href=/criteria\n[11] combobox \"status\" near \"Completed\" value=\"Completed\" options=[\"Completed\", \"Under Construction\", \"Proposed\", \"Future\", \"Demolished\"]\n[12] combobox \"material\" near \"All Materials\" value=\"All Materials\" options=[\"All Materials\", \"Composite\", \"Mixed-Material\", \"All-Concrete\", \"All-Steel\", \"Timber\"]\n[13] combobox \"function\" near \"All Functions\" value=\"All Functions\" options=[\"All Functions\", \"All-Residential\", \"All-Office\", \"All-Hotel\", \"Mixed-Use\"]\n[14] combobox \"location\" value=\"the World\" options=[\"the World\", \"Argentina\", \"Buenos Aires\", \"Australia\", \"Brisbane\", \"Gold Coast\"] (107 in all)\n[15] combobox \"year\" value=\"2026\" options=[\"2026\", \"2025\", \"2024\", \"2023\", \"2022\", \"2021\"] (142 in all)\n[16] link \"\" near \"COMPLETION\" href=https://ctbuh.org/resource/height#tab-building-status\n[17] link \"\" near \"HEIGHT\" href=https://ctbuh.org/resource/height#tab-measuring-tall-building-height\n[18] link \"\" near \"FLOORS\" href=https://ctbuh.org/resource/height#tab-tall-building-characteristics\n[19] link \"\" near \"MATERIAL\" href=https://ctbuh.org/resource/height#tab-structural-materials\n[20] link \"\" near \"FUNCTION\" href=https://ctbuh.org/resource/height#tab-tall-building-characteristics\n[21] link \"Burj Khalifa\" href=/building/burj-khalifa/3\n[22] link \"Dubai\" near \"Burj Khalifa\" href=/city/dubai\n[23] link \"Menara Merdeka Maybank\" href=/building/menara-merdeka-maybank/10115\n[24] link \"Kuala Lumpur\" near \"Menara Merdeka Maybank\" href=/city/kuala-lumpur\n[25] link \"Shanghai Tower\" href=/building/shanghai-tower/56\n[26] link \"Shanghai\" near \"Shanghai Tower\" href=/city/shanghai\n[27] link \"Makkah Royal Clock Tower\" href=/building/makkah-royal-clock-tower/84\n[28] link \"Mecca\"\n[29] link \"Ping An Finance Center\" href=/building/ping-an-finance-center/54\n[30] link \"Shenzhen\" near \"599 m / 1,965 ft\" href=/city/shenzhen\n[31] link \"Lotte World Tower\" href=/building/lotte-world-tower/88\n[32] link \"Seoul\"\n[33] link \"One World Trade Center\" href=/building/one-world-trade-center/98\n[34] link \"New York City\" near \"One World Trade Center\" href=/city/new-york-city\n[35] link \"Guangzhou CTF Finance Centre\" href=/building/guangzhou-ctf-finance-centre/176\n[36] link \"Guangzhou\" near \"Guangzhou CTF Finance Centre\" href=/city/guangzhou\n[37] link \"Tianjin CTF Finance Centre\" href=/building/tianjin-ctf-finance-centre/310\n[38] link \"Tianjin\"\n[39] link \"CITIC Tower\" href=/building/citic-tower/11116\n[40] link \"Beijing\"\n[41] link \"TAIPEI 101\" href=/building/taipei-101/117\n[42] link \"Taipei\"\n[43] link \"Shanghai World Financial Center\" href=/building/shanghai-world-financial-center/131\n[44] link \"Shanghai\" near \"12\" href=/city/shanghai\n[45] link \"International Commerce Centre\" href=/building/international-commerce-centre/137\n[46] link \"Hong Kong\" near \"13\" href=/city/hong-kong\n[47] link \"Wuhan Greenland Center\" href=/building/wuhan-greenland-center/33983\n[48] link \"Wuhan\" near \"14\" href=/city/wuhan\n[49] link \"Central Park Tower\" href=/building/central-park-tower/14269\n[50] link \"New York City\" near \"15\" href=/city/new-york-city\n[51] link \"Lakhta Center\" href=/building/lakhta-center/12575\n[52] link \"St. Petersburg\"\n[53] link \"Vincom Landmark 81\" href=/building/vincom-landmark-81/18192\n[54] link \"Ho Chi Minh City\"\n[55] link \"International Land-Sea Center\" href=/building/international-land-sea-center/148\n[56] link \"Chongqing\"\n[57] link \"The Exchange 106\" href=/building/the-exchange-106/24971\n[58] link \"Kuala Lumpur\" near \"19\" href=/city/kuala-lumpur\n[59] link \"Changsha IFS Tower T1\" href=/building/changsha-ifs-tower-t1/13144\n[60] link \"Changsha\"\n[61] link \"Petronas Twin Tower 1\" href=/building/petronas-twin-tower-1/149\n[62] link \"Kuala Lumpur\" near \"Petronas Twin Tower 1\" href=/city/kuala-lumpur\n[63] link \"Petronas Twin Tower 2\" href=/building/petronas-twin-tower-2/150\n[64] link \"Kuala Lumpur\" near \"Petronas Twin Tower 2\" href=/city/kuala-lumpur\n[65] link \"Suzhou IFS\" href=/building/suzhou-ifs/196\n[66] link \"Suzhou\"\n[67] link \"Zifeng Tower\" href=/building/zifeng-tower/165\n[68] link \"Nanjing\" near \"Zifeng Tower\" href=/city/nanjing\n[69] link \"Wuhan Tower\" href=/building/wuhan-tower/8823\n[70] link \"Wuhan\" near \"25\" href=/city/wuhan\n[71] link \"Willis Tower\" href=/building/willis-tower/169\n[72] link \"Chicago\" near \"26\" href=/city/chicago\n[73] link \"KK100\" near \"27\" href=/building/kk100/173\n[74] link \"Shenzhen\" near \"27\" href=/city/shenzhen\n[75] link \"Guangzhou International Finance Center\" href=/building/guangzhou-international-finance-center/174\n[76] link \"Guangzhou\" near \"28\" href=/city/guangzhou\n[77] link \"111 West 57th Street\" href=/building/111-west-57th-street/14320\n[78] link \"New York City\" near \"29\" href=/city/new-york-city\n[79] link \"Greenland Shandong International Financial Center\" href=/building/greenland-shandong-international-financial-center/30121\n[80] link \"Jinan\"\n[81] link \"One Vanderbilt Avenue\" href=/building/one-vanderbilt-avenue/15833\n[82] link \"New York City\" near \"31\" href=/city/new-york-city\n[83] link \"432 Park Avenue\" href=/building/432-park-avenue/13227\n[84] link \"New York City\" near \"32\" href=/city/new-york-city\n[85] link \"Marina 101\" href=/building/marina-101/207\n[86] link \"Dubai\" near \"33\" href=/city/dubai\n[87] link \"Trump International Hotel & Tower\" href=/building/trump-international-hotel-tower/203\n[88] link \"Chicago\" near \"34\" href=/city/chicago\n[89] link \"JPMorganChase Tower\" href=/building/jpmorganchase-tower/34450\n[90] link \"New York City\" near \"35\" href=/city/new-york-city\n[91] link \"Minying International Trade Center T2\" href=/building/minying-international-trade-center-t2/14196\n[92] link \"Dongguan\"\n[93] link \"Jin Mao Tower\" href=/building/jin-mao-tower/189\n[94] link \"Shanghai\" near \"37\" href=/city/shanghai\n[95] link \"Zijin Financial Building\" href=/building/zijin-financial-building/24137\n[96] link \"Nanjing\" near \"38\" href=/city/nanjing\n[97] link \"Princess Tower\" href=/building/princess-tower/206\n[98] link \"Dubai\" near \"39\" href=/city/dubai\n[99] link \"Al Hamra Tower\" href=/building/al-hamra-tower/208\n[100] link \"Kuwait City\"\n[101] link \"Two International Finance Centre\" href=/building/two-international-finance-centre/205\n[102] link \"Hong Kong\" near \"41\" href=/city/hong-kong\n[103] link \"LCT The Sharp Landmark Tower\" href=/building/lct-the-sharp-landmark-tower/108\n[104] link \"Busan\"\n[105] link \"Ningbo Center Tower 1\" href=/building/ningbo-center-tower-1/13153\n[106] link \"Ningbo\"\n[107] link \"Guangxi China Resources Tower\" href=/building/guangxi-china-resources-tower/33180\n[108] link \"Nanning\" near \"44\" href=/city/nanning\n[109] link \"Guiyang International Financial Center T1\" href=/building/guiyang-international-financial-center-t1/33699\n[110] link \"Guiyang\"\n[111] link \"Iconic Tower\" href=/building/iconic-tower/34420\n[112] link \"Cairo\"\n[113] link \"China Merchants Bank Global Headquarters Main Tower\" href=/building/china-merchants-bank-global-headquarters-main-tower/42765\n[114] link \"Shenzhen\" near \"47\" href=/city/shenzhen\n[115] link \"China Resources Tower\" href=/building/china-resources-tower/14589\n[116] link \"Shenzhen\" near \"48\" href=/city/shenzhen\n[117] link \"23 Marina\" href=/building/23-marina/247\n[118] link \"Dubai\" near \"49\" href=/city/dubai\n[119] link \"CITIC Plaza\" href=/building/citic-plaza/242\n[120] link \"Guangzhou\" near \"50\" href=/city/guangzhou\n[121] link \"CITYMARK CENTRE\" href=/building/citymark-centre/22997\n[122] link \"Shenzhen\" near \"51\" href=/city/shenzhen\n[123] link \"Shum Yip Upperhills Tower 1\" href=/building/shum-yip-upperhills-tower-1/16001\n[124] link \"Shenzhen\" near \"52\" href=/city/shenzhen\n[125] link \"30 Hudson Yards\" href=/building/30-hudson-yards/13325\n[126] link \"New York City\" near \"53\" href=/city/new-york-city\n[127] link \"PIF Tower\" href=/building/pif-tower/8774\n[128] link \"Riyadh\"\n[129] link \"Shun Hing Square\" href=/building/shun-hing-square/258\n[130] link \"Shenzhen\" near \"Shun Hing Square\" href=/city/shenzhen\n[131] link \"Eton Place Dalian Tower 1\" href=/building/eton-place-dalian-tower-1/249\n[132] link \"Dalian\" near \"56\" href=/city/dalian\n[133] link \"Autograph Tower\" href=/building/autograph-tower/39449\n[134] link \"Jakarta\"\n[135] link \"Nanning Logan Century 1\" href=/building/nanning-logan-century-1/10698\n[136] link \"Nanning\" near \"58\" href=/city/nanning\n[137] link \"Burj Mohammed Bin Rashid\" href=/building/burj-mohammed-bin-rashid/259\n[138] link \"Abu Dhabi\"\n[139] link \"Empire State Building\" href=/building/empire-state-building/261\n[140] link \"New York City\" near \"Empire State Building\" href=/city/new-york-city\n[141] link \"Elite Residence\" href=/building/elite-residence/263\n[142] link \"Dubai\" near \"Elite Residence\" href=/city/dubai\n[143] link \"1 Corporate Avenue\" href=/building/1-corporate-avenue/9591\n[144] link \"Wuhan\" near \"1 Corporate Avenue\" href=/city/wuhan\n[145] link \"Dabaihui Plaza\" href=/building/dabaihui-plaza/14198\n[146] link \"Shenzhen\" near \"Dabaihui Plaza\" href=/city/shenzhen\n[147] link \"Guangdong Business Center\" href=/building/guangdong-business-center/30032\n[148] link \"Guangzhou\" near \"64\" href=/city/guangzhou\n[149] link \"Central Plaza\" href=/building/central-plaza/277\n[150] link \"Hong Kong\" near \"Central Plaza\" href=/city/hong-kong\n[151] link \"Federation Tower\" href=/building/federation-tower/118\n[152] link \"Moscow\"\n[153] link \"Ciel Tower\" href=/building/ciel-tower/34561\n[154] link \"Dubai\" near \"67\" href=/city/dubai\n[155] link \"Dalian International Trade Center\" href=/building/dalian-international-trade-center/8980\n[156] link \"Dalian\" near \"Dalian International Trade Center\" href=/city/dalian\n[157] link \"The Address Boulevard\" href=/building/the-address-boulevard/14606\n[158] link \"Privacy Policy\"\n[159] button \"Allow cookies\" near \"We use cookies to improve your experience on our website. Re\"\nPAGE TEXT:\nLogin\nVisit VerticalUrbanism.org\nExplore Data\nBuildings\nCities\nCompanies\nSubmit\nCriteria\nTallest Buildings\n\nUse the filters below to create a tallest buildings list. To create detailed lists and outputs, use the Explore Data tool.\n\nFull definitions can be found in the CVU Height Criteria.\n\nThe 100 Tallest \n\nCompleted\nUnder Construction\nProposed\nFuture\nDemolished\n\n, \n\nAll Materials\nComposite\nMixed-Material\nAll-Concrete\nAll-Steel\nTimber\n\n, \n\nAll Functions\nAll-Residential\nAll-Office\nAll-Hotel\nMixed-Use\n\n Buildings in \n\nthe World\nArgentina\n  Buenos Aires\nAustralia\n  Brisbane\n  Gold Coast\n  Melbourne\n  Sydney\nBrazil\n  Balneário Camboriú\n  Goiania\n  Recife\n  São Paulo\nCanada\n  Calgary\n  Montreal\n  Toronto\n  Vancouver\nChina\n  Beijing\n  Changsha\n  Chengdu\n  Chongqing\n  Dalian\n  Foshan\n  Guangzhou\n  Guigang\n  Hangzhou\n  Hefei\n  Hong Kong\n  Jinan\n  Kunming\n  Nanchang\n  Nanjing\n  Nanning\n  Shanghai\n  Shenyang\n  Shenzhen\n  Suzhou\n  Tianjin\n  Wuhan\n  Xi’an\n  Xiamen\n  Zhuhai\nFrance\nGermany\nIndia\n  Mumbai\nIndonesia\n  Jakarta\nIsrael\n  Tel Aviv\nJapan\n  Osaka\n  Tokyo\nMalaysia\n  Kuala Lumpur\n  Penang\nMexico\n  Mexico City\nNetherlands\nNorth Korea\n  Pyongyang\nPanama\n  Panama City\nPhilippines\n  Makati\nQatar\n  Doha\nRussia\n  Moscow\nSaudi Arabia\n  Riyadh\nSingapore\n  Singapore\nSouth Africa\nSouth Korea\n  Busan\n  Incheon\n  Seoul\nSpain\nThailand\n  Bangkok\nTürkiye\n  Istanbul\nUnited Arab Emirates\n  Abu Dhabi\n  Dubai\nUnited Kingdom\n  London\nUnited States\n  Atlanta\n  Boston\n  Chicago\n  Dallas\n  Honolulu\n  Houston\n  Jersey City\n  Las Vegas\n  Los Angeles\n  Miami\n  New York City\n  Philadelphia\n  San Francisco\n  Seattle\nVietnam\n  Ho Chi Minh City\n\n in \n\n2026\n2025\n2024\n2023\n2022\n2021\n2020\n2019\n2018\n2017\n2016\n2015\n2014\n2013\n2012\n2011\n2010\n2009\n2008\n2007\n2006\n2005\n2004\n2003\n2002\n2001\n2000\n1999\n1998\n1997\n1996\n1995\n1994\n1993\n1992\n1991\n1990\n1989\n1988\n1987\n1986\n1985\n1984\n1983\n1982\n1981\n1980\n1979\n1978\n1977\n1976\n1975\n1974\n1973\n1972\n1971\n1970\n1969\n1968\n1967\n1966\n1965\n1964\n1963\n1962\n1961\n1960\n1959\n1958\n1957\n1956\n1955\n1954\n1953\n1952\n1951\n1950\n1949\n1948\n1947\n1946\n1945\n1944\n1943\n1942\n1941\n1940\n1939\n1938\n1937\n1936\n1935\n1934\n1933\n1932\n1931\n1930\n1929\n1928\n1927\n1926\n1925\n1924\n1923\n1922\n1921\n1920\n1919\n1918\n1917\n1916\n1915\n1914\n1913\n1912\n1911\n1910\n1909\n1908\n1907\n1906\n1905\n1904\n1903\n1902\n1901\n1900\n1899\n1898\n1897\n1896\n1895\n1894\n1893\n1892\n1891\n1890\n1889\n1888\n1887\n1886\n1885\n\nRANK\n\n\t\n\nNAME\n\n\t\n\nCITY\n\n\t\n\nSTATUS\n\n\t\n\nCOMPLETION\n\n\t\n\nHEIGHT\n\n\t\n\nFLOORS\n\n\t\n\nMATERIAL\n\n\t\n\nFUNCTION\n\n\n\n\n1\n\n\t\n\nBurj Khalifa\n\n\t\n\nDubai\n\n\t\n\t\n\n2010\n\n\t\n\n828 m / 2,717 ft\n\n\t\n\n163\n\n\t\n\nSteel Over Concrete\n\n\t\n\nOffice / Residential / Hotel\n\n\n\n\n2\n\n\t\n\nMenara Merdeka Maybank\n\n\t\n\nKuala Lumpur\n\n\t\n\t\n\n2023\n\n\t\n\n679 m / 2,227 ft\n\n\t\n\n118\n\n\t\n\nConcrete-Steel Composite\n\n\t\n\nHotel / Serviced Apartments / Office\n\n\n\n\n3\n\n\t\n\nShanghai Tower\n\n\t\n\nShanghai\n\n\t\n\t\n\n2015\n\n\t\n\n632 m / 2,073 ft\n\n\t\n\n128\n\n\t\n\nConcrete-Steel Composite\n\n\t\n\nHotel / Office\n\n\n\n\n4\n\n\t\n\nMakkah Royal Clock Tower\n\n\t\n\nMecca\n\n\t\n\t\n\n2012\n\n\t\n\n601 m / 1,972 ft\n\n\t\n\n120\n\n\t\n\nSteel Over Concrete\n\n\t\n\nServiced Apartments / Hotel / Retail\n\n\n\n\n5\n\n\t\n\nPing An Finance Center\n\n\t\n\nShenzhen\n\n\t\n\t\n\n2017\n\n\t\n\n599 m / 1,965 ft\n\n\t\n\n115\n\n\t\n\nConcrete-Steel Composite\n\n\t\n\nOffice\n\n\n\n\n6\n\n\t\n\nLotte World Tower\n\n\t\n\nSeoul\n\n\t\n\t\n\n2017\n\n\t\n\n555 m / 1,819 ft\n\n\t\n\n123\n\n\t\n\nConcrete-Steel Composite\n\n\t\n\nHotel / Residential / Office / Retail\n\n\n\n\n7\n\n\t\n\nOne World Trade Center\n\n\t\n\nNew York City\n\n\t\n\t\n\n2014\n\n\t\n\n541 m / 1,776 ft\n\n\t\n\n94\n\n\t\n\nConcrete-Steel Composite\n\n\t\n\nOffice\n\n\n\n\n8\n\n\t\n\nGuangzhou CTF Finance Centre\n\n\t\n\nGuangzhou\n\n\t\n\t\n\n2016\n\n\t\n\n530 m / 1,739 ft\n\n\t\n\n111\n\n\t\n\nComposite\n\n\t\n\nHotel / Residential / Office\n\n\n\n\n8\n\n\t\n\nTianjin CTF Finance Centre\n\n\t\n\nTianjin\n\n\t\n\t\n\n2019\n\n\t\n\n530 m / 1,739 ft\n\n\t\n\n97\n\n\t\n\nConcrete-Steel Composite\n\n\t\n\nHotel / Serviced Apartments / Office\n\n\n\n\n10\n\n\t\n\nCITIC Tower\n\n\t\n\nBeijing\n\n\t\n\t\n\n2018\n\n\t\n\n528 m / 1,731 ft\n\n\t\n\n109\n\n\t\n\nConcrete-Steel Composite\n\n\t\n\nOffice\n\n\n\n\n11\n\n\t\n\nTAIPEI 101\n\n\t\n\nTaipei\n\n\t\n\t\n\n2004\n\n\t\n\n508 m / 1,667 ft\n\n\t\n\n101\n\n\t\n\nComposite\n\n\t\n\nOffice\n\n\n\n\n12\n\n\t\n\nShanghai World Financial Center\n\n\t\n\nShanghai\n\n\t\n\t\n\n2008\n\n\t\n\n492 m / 1,614 ft\n\n\t\n\n101\n\n\t\n\nConcrete-Steel Composite\n\n\t\n\nHotel / Office\n\n\n\n\n13\n\n\t\n\nInternational Commerce Centre\n\n\t\n\nHong Kong\n\n\t\n\t\n\n2010\n\n\t\n\n484 m / 1,588 ft\n\n\t\n\n108\n\n\t\n\nConcrete-Steel Composite\n\n\t\n\nHotel / Office\n\n\n\n\n14\n\n\t\n\nWuhan Greenland Center\n\n\t\n\nWuhan\n\n\t\n\t\n\n2023\n\n\t\n\n476 m / 1,560 ft\n\n\t\n\n101\n\n\t\n\nConcrete-Steel Composite\n\n\t\n\nHotel / Serviced Apartments / Office\n\n\n\n\n15\n\n\t\n\nCentral Park Tower\n\n\t\n\nNew York City\n\n\t\n\t\n\n2020\n\n\t\n\n472 m / 1,550 ft\n\n\t\n\n98\n\n\t\n\nAll-Concrete\n\n\t\n\nResidential / Retail\n\n\n\n\n16\n\n\t\n\nLakhta Center\n\n\t\n\nSt. Petersburg\n\n\t\n\t\n\n2019\n\n\t\n\n462 m / 1,516 ft\n\n\t\n\n87\n\n\t\n\nConcrete-Steel Composite\n\n\t\n\nOffice\n\n\n\n\n17\n\n\t\n\nVincom Landmark 81\n\n\t\n\nHo Chi Minh City\n\n\t\n\t\n\n2018\n\n\t\n\n461 m / 1,513 ft\n\n\t\n\n81\n\n\t\n\nConcrete-Steel Composite\n\n\t\n\nHotel / Residential\n\n\n\n\n18\n\n\t\n\nInternational Land-Sea Center\n\n\t\n\nChongqing\n\n\t\n\t\n\n2026\n\n\t\n\n458 m / 1,503 ft\n\n\t\n\n98\n\n\t\n\nConcrete-Steel Composite\n\n\t\n\nHotel / Office\n\n\n\n\n19\n\n\t\n\nThe Exchange 106\n\n\t\n\nKuala Lumpur\n\n\t\n\t\n\n2019\n\n\t\n\n454 m / 1,488 ft\n\n\t\n\n95\n\n\t\n\nC\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nZijin Financial Building\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nComposite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nEmpire State Building\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nComposite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(further down)\nConcrete-Steel Composite\n…(more text below)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.skyscrapercenter.com/search?q=Chrysler+Building"
+    }
+   ]
+  },
+  "s": 4.8,
+  "chars": 1307,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[\"- goto = \\\"https://www.skyscrapercenter.com/search?q=Chrysler+Building\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/search#q=Chrysler%20Building\nTITLE: Search - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[0] link \"Login\"\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] textbox \"Search Buildings, Companies, Cities & Countries\" near \"Start typing in the field below to begin searching.\"\n[10] link \"Algolia Realtime Search\" href=https://www.algolia.com/?utm_source=skyscrapercenter&utm_med…\n[11] link \"Learn More\" href=https://verticalurbanism.org/\n[21] link \"Privacy Policy\"\n[22] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nSearch the Skyscraper Center\nStart typing in the field below to begin searching.\nPowered by \nLearn more about the Council on Vertical Urbanism\nDiscover how vertical living is shaping the next generation of urban environments. Explore insights, research, and global leadership in vertical urban development\nLearn More \n© 2026 Council on Vertical Urbanism\nWe use cookies to improve your experience on our website. Review our Privacy Policy for more information.\nAllow cookies\n(No line says \"Chrysler\".)\n(14 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "Chrysler Building"
+    }
+   ]
+  },
+  "s": 1.2,
+  "chars": 629,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[\"- fill textbox \\\"Search Buildings, Companies, Cities & Countries\\\" = \\\"Chrysler Building\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/search#q=Chrysler%20Building\nTITLE: Search - The Skyscraper Center\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [6] link \"Companies\"\n- [9] textbox \"Search Buildings, Companies, Cities & Countries\" near \"Start typing in the field below to begin searching.\"\n+ [9] textbox \"Search Buildings, Companies, Cities & Countries\" near \"Start typing in the field below to begin searching.\" value=\"Chrysler Building\""
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "wait",
+     "value": "3"
+    }
+   ]
+  },
+  "s": 3.39,
+  "chars": 271,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[\"- wait = \\\"3\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/search#q=Chrysler%20Building\nTITLE: Search - The Skyscraper Center\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 9
+    },
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "Chrysler"
+    }
+   ]
+  },
+  "s": 1.46,
+  "chars": 713,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[\"- click textbox \\\"Search Buildings, Companies, Cities & Countries\\\" -> ok\",\"- fill textbox \\\"Search Buildings, Companies, Cities & Countries\\\" = \\\"Chrysler\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/search#q=Chrysler%20Building\nTITLE: Search - The Skyscraper Center\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [6] link \"Companies\"\n- [9] textbox \"Search Buildings, Companies, Cities & Countries\" near \"Start typing in the field below to begin searching.\" value=\"Chrysler Building\"\n+ [9] textbox \"Search Buildings, Companies, Cities & Countries\" near \"Start typing in the field below to begin searching.\" value=\"Chrysler\""
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://duckduckgo.com/html/?q=site%3Askyscrapercenter.com+chrysler+building"
+    }
+   ]
+  },
+  "s": 1.7,
+  "chars": 577,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[\"- goto = \\\"https://duckduckgo.com/html/?q=site%3Askyscrapercenter.com+chrysler+building\\\" -> ok\"]}\nURL: https://html.duckduckgo.com/html/?q=site%3Askyscrapercenter.com+chrysler+building\nTITLE: \nELEMENTS (use the number in `el`):\n[0] link \"email us\" href=mailto:error-lite+84f2@duckduckgo.com?subject=Error getting results\nPAGE TEXT:\nIf this persists, please email us.\nOur support email address includes an anonymized error code that helps us understand the context of your search.\n(No line says \"Chrysler\".)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.bing.com/search?q=site%3Askyscrapercenter.com+%22Chrysler+Building%22"
+    }
+   ]
+  },
+  "s": 2.31,
+  "chars": 928,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[\"- goto = \\\"https://www.bing.com/search?q=site%3Askyscrapercenter.com+%22Chrysler+Building%22\\\" -> ok\"]}\nURL: https://www.bing.com/search?q=site%3Askyscrapercenter.com+%22Chrysler+Building%22\nTITLE: site:skyscrapercenter.com \"Chrysler Building\" - Search\nELEMENTS (use the number in `el`):\n[0] button \"Skip to content\"\n[1] button \"Accessibility Feedback\"\n[3] button \"Create images\"\n[4] textbox \"Enter your search here – Search suggestions will show as you type\" type=search near \"Skip to content\" value=\"site:skyscrapercenter.com \\\"Chrysler Building\\\"\"\n[5] button \"Search using an image\"\n[6] button \"Search\"\nPAGE TEXT:\n\n…\nLINES THAT SAY \"Chrysler\":\nBox \"Enter your search here – Search suggestions will show as you type\": site:skyscrapercenter.com \"Chrysler Building\"\nSkip to content\nAccessibility Feedback\n(12 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "wait",
+     "value": "3"
+    }
+   ]
+  },
+  "s": 3.87,
+  "chars": 357,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[\"- wait = \\\"3\\\" -> ok\"]}\nURL: https://www.bing.com/search?q=site%3Askyscrapercenter.com+%22Chrysler+Building%22\nTITLE: site:skyscrapercenter.com \"Chrysler Building\" - Search\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [6] button \"Search\"\n+ [7] button \"Microsoft Rewards\""
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "wait",
+     "value": "5"
+    }
+   ]
+  },
+  "s": 5.86,
+  "chars": 924,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[\"- wait = \\\"5\\\" -> ok\"]}\nURL: https://www.bing.com/search?q=site%3Askyscrapercenter.com+%22Chrysler+Building%22&rdr=1&rdrig=95E3D5C77C044E5A8AC1C5C8994EE4F3\nTITLE: site:skyscrapercenter.com \"Chrysler Building\" - Search\nELEMENTS (use the number in `el`):\n[0] button \"Skip to content\"\n[1] button \"Accessibility Feedback\"\n[3] button \"Create images\"\n[4] textbox \"Enter your search here – Search suggestions will show as you type\" type=search near \"Skip to content\" value=\"site:skyscrapercenter.com \\\"Chrysler Building\\\"\"\n[5] button \"Search using an image\"\n[6] button \"Search\"\n[7] button \"Microsoft Rewards\"\nPAGE TEXT:\n\n…\nLINES THAT SAY \"Chrysler\":\nBox \"Enter your search here – Search suggestions will show as you type\": site:skyscrapercenter.com \"Chrysler Building\"\nSkip to content\nAccessibility Feedback\n(12 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": []
+  },
+  "s": 0.02,
+  "chars": 2121,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[]}\nURL: https://www.bing.com/search?q=site%3Askyscrapercenter.com+%22Chrysler+Building%22&rdr=1&rdrig=95E3D5C77C044E5A8AC1C5C8994EE4F3\nTITLE: site:skyscrapercenter.com \"Chrysler Building\" - Search\nELEMENTS (use the number in `el`):\n[0] button \"Skip to content\" near \"Accessibility Feedback\" href=#\n[1] button \"Accessibility Feedback\" near \"Skip to content\" href=#\n[2] link \"\" near \"Skip to content\" href=/?FORM=Z9FD1\n[3] button \"Create images\" near \"Skip to content\"\n[4] textbox \"Enter your search here – Search suggestions will show as you type\" type=search near \"Skip to content\" value=\"site:skyscrapercenter.com \\\"Chrysler Building\\\"\"\n[5] button \"Search using an image\" near \"Skip to content\"\n[6] button \"Search\" near \"Skip to content\"\n[7] button \"Microsoft Rewards\" near \"Rewards\" href=javascript:void(0)\n[8] link \"Profile Picture\" href=javascript:void(0)\n[9] link \"AI Mode\" href=/copilotsearch?q=site%3askyscrapercenter.com+%22Chrysler+Building%22&FORM=CSSCOP\n[10] link \"All\" href=/?scope=web&FORM=HDRSC1\n[11] link \"Web\" href=/ck/a?!&&p=2d9fd9359055f8663cb19b1e5d452bd5a4cb3a8344e633896177776bd71ae2b9Jmltd\n[12] link \"Images\" href=/ck/a?!&&p=2623246bdc0eb0be7cd6b46815ffd297d29d6510359accf57936b121748eb25fJmltd\n[13] link \"Videos\" href=/ck/a?!&&p=1b8d76df0fae2cf902eb19ebfcf85a494c481f502e81ed08d26c3cf17e4cc0d3Jmltd\n[14] link \"Maps\" href=/ck/a?!&&p=5ff6a4c044af24ab69d9ba2d4aebc06cb22360ffb42c7b3f713a977a678fd538Jmltd\n[15] link \"News\" href=/ck/a?!&&p=3d5425472b4d5262225f27b8b6cd453949405999e214201ae8d708fd5aedf7c9Jmltd\n[16] button \"More\" near \"AI ModeAllWebImagesVideosMapsNews\" href=javascript:void(0);\n[17] link \"Privacy\" href=/ck/a?!&&p=dd6f50b68a1b2ded57478d99dda4ebec33e8e7469f80325040b8fef7fa95cb85Jmltd\n[18] link \"Terms\" href=/ck/a?!&&p=102fd33ee1c4fee23299b2af950befedec73c704144b5b9afddfd2d52411b5f1Jmltd\nPAGE TEXT:\nBox \"Enter your search here – Search suggestions will show as you type\": site:skyscrapercenter.com \"Chrysler Building\"\nSkip to content\nAccessibility Feedback\nRewards\nAI ModeAllWebImagesVideosMapsNews\nMore\nPrivacy\nTerms"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.skyscrapercenter.com/search"
+    },
+    {
+     "verb": "choose",
+     "el": 9,
+     "value": "Chrysler Building"
+    }
+   ]
+  },
+  "s": 3.63,
+  "chars": 1292,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[\"- goto = \\\"https://www.skyscrapercenter.com/search\\\" -> ok\"],\"not_done\":[\"choose el 9\"]}\nURL: https://www.skyscrapercenter.com/search\nTITLE: Search - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[0] link \"Login\"\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] textbox \"Search Buildings, Companies, Cities & Countries\" near \"Start typing in the field below to begin searching.\"\n[10] link \"Algolia Realtime Search\" href=https://www.algolia.com/?utm_source=skyscrapercenter&utm_med…\n[11] link \"Learn More\" href=https://verticalurbanism.org/\n[21] link \"Privacy Policy\"\n[22] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nSearch the Skyscraper Center\nStart typing in the field below to begin searching.\nPowered by \nLearn more about the Council on Vertical Urbanism\nDiscover how vertical living is shaping the next generation of urban environments. Explore insights, research, and global leadership in vertical urban development\nLearn More \n© 2026 Council on Vertical Urbanism\nWe use cookies to improve your experience on our website. Review our Privacy Policy for more information.\nAllow cookies\n(No line says \"Chrysler\".)\n(14 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 9
+    },
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "c"
+    },
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "h"
+    },
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "r"
+    },
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "y"
+    },
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "s"
+    },
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "l"
+    },
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "e"
+    },
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "r"
+    },
+    {
+     "verb": "wait",
+     "value": "3"
+    }
+   ]
+  },
+  "s": 3.37,
+  "chars": 3710,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[\"- click textbox \\\"Search Buildings, Companies, Cities & Countries\\\" -> ok\",\"- press = \\\"c\\\" -> ok\",\"- press = \\\"h\\\" -> ok\"],\"not_done\":[\"press el -1\",\"press el -1\",\"press el -1\",\"press el -1\",\"press el -1\",\"press el -1\",\"wait el None\"]}\nURL: https://www.skyscrapercenter.com/search#q=ch\nTITLE: Search - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[9] textbox \"Search Buildings, Companies, Cities & Countries\" value=\"ch\"\n[10] link \"Algolia Realtime Search\" href=https://www.algolia.com/?utm_source=skyscrapercenter&utm_med…\n[11] link \"Chongqing Jiangbeizui Real Estate Co., Ltd\" href=/company/9966\n[12] link \"Chongqing Yugao Science & Technology Industry (Group) Cp., Ltd\" href=/company/9963\n[14] link \"China IPPR International Engineering Corporation\" href=/company/9901\n[25] link \"Chengdu Tiantou Real Estate Development Company Limited\" href=/company/9367\n[27] link \"China Communications Construction Group\" href=/company/9154\n[60] link \"Chongqing International Trade and Commerce Center\" href=/complex/233\n[69] link \"Previous\"\n[70] link \"1\"\n[71] link \"2\"\n[72] link \"3\"\n[73] link \"4\"\n[74] link \"5\"\n[75] link \"10\"\n[76] link \"Next\"\n[119] link \"China Resources Building\" near \"China Resources Building Hong Kong\" href=/building/china-resources-building/2422\n[121] link \"Chicago Temple Building\" near \"Chicago Temple Building Chicago\" href=/building/chicago-temple-building/2609\n[125] link \"Chanin Building\" near \"Chanin Building New York City\" href=/building/chanin-building/1766\n[127] link \"Chongqing International Trade and Commerce Center 3\" near \"Chongqing International Trade and Commerce Center 3 Chongqin\" href=/building/chongqing-international-trade-and-commerce-center-3/1744\n[159] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nSearch the Skyscraper Center\nStart typing in the field below to begin searching.\nPowered by \nCompany Results\nChongqing Jiangbeizui Real Estate Co., Ltd\nChongqing Yugao Science & Technology Industry (Group) Cp., Ltd\nChina State Construction Overseas Development Co., Ltd. (Chengwei Bian)\nChina IPPR International Engineering Corporation\nChina Construction America\nChina Vanke Co.,Ltd\nChina Nuclear Power Engineering Co.\nChina Coal Technology & Engineering Group\nChina Merchants Shekou Industrial Zone Holding Co., Ltd.\nChina National Electronics Import and Export Corporation\nChristian Liaigre\nChicago Art Institute\nchapmanbdsp\nChinatown-International District BIA\nChengdu Tiantou Real Estate Development Company Limited\nChristiani Johnson Architects\nChina Communications Construction Group\nChelsfield\nChelSI\nChurba / Bernardini\nCity Results\nCountry Results\nChina\nChile\nChad\nBuilding Complex Results\nChurchilllaan\nChunshui'an Donghu Tianyu\nChuangzhi Cloud City\nChristina Landing\nCh\n…(further down)\nChistye Prudy\nBuilding Results\nNote: All listed data for proposed or under construction buildings is based on the most reliable information currently available. This data is thus subject to change until the building has completed and all information can be confirmed and ratified by CVU.\nShowing 1 to 50 of 500 entries\nPrevious12345…10Next\nBuilding Name City Status Completion Height (m) Height (ft) Floors Material Use\nChina Resources Tower Shenzhen\n2018 393 1288 68 Concrete-Steel Composite office\n…(further down)\nChina Resources Building Hong Kong\n…(further down)\n- 388 1273 - Concrete Over Steel hotel / office / retail\nChongqing Rural Commercial Bank Financial Building Chongqing\n2016 218 715 42 All-Concrete office\nChina Resources Center 2 Hefei\n…(more text below)\n(No line says \"Chrysler\".)\n(138 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "y"
+    },
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "s"
+    },
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "l"
+    },
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "e"
+    },
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "r"
+    },
+    {
+     "verb": "wait",
+     "value": "3"
+    }
+   ]
+  },
+  "s": 2.16,
+  "chars": 3993,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[\"- press = \\\"y\\\" -> ok\"],\"not_done\":[\"press el -1\",\"press el -1\",\"press el -1\",\"press el -1\",\"wait el None\"]}\nURL: https://www.skyscrapercenter.com/search#q=chy\nTITLE: Search - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[9] textbox \"Search Buildings, Companies, Cities & Countries\" value=\"chy\"\n[10] link \"Algolia Realtime Search\" href=https://www.algolia.com/?utm_source=skyscrapercenter&utm_med…\n[11] link \"Chyau Fwu Development (Singapore) Private Limited\" href=/company/3773\n[12] link \"CHY Architects Sdn Bhd\" href=/company/29570\n[13] link \"CHYBIK + KRISTOF\" href=/company/28808\n[14] link \"CHY Architecture Urban Landscape\" href=/company/21742\n[17] link \"Previous\"\n[18] link \"1\"\n[19] link \"2\"\n[20] link \"3\"\n[21] link \"4\"\n[22] link \"5\"\n[23] link \"10\"\n[24] link \"Next\"\n[73] link \"China Resources Building\" near \"China Resources Building Hong Kong\" href=/building/china-resources-building/2422\n[75] link \"Chicago Temple Building\" near \"Chicago Temple Building Chicago\" href=/building/chicago-temple-building/2609\n[79] link \"Chanin Building\" near \"Chanin Building New York City\" href=/building/chanin-building/1766\n[81] link \"Chongqing International Trade and Commerce Center 3\" near \"Chongqing International Trade and Commerce Center 3 Chongqin\" href=/building/chongqing-international-trade-and-commerce-center-3/1744\n[101] link \"Chongqing Rural Commercial Bank Financial Building\" near \"Chongqing Rural Commercial Bank Financial Building Chongqing\" href=/building/chongqing-rural-commercial-bank-financial-building/11927\n[136] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nSearch the Skyscraper Center\nStart typing in the field below to begin searching.\nPowered by \nCompany Results\nBuilding Results\nNote: All listed data for proposed or under construction buildings is based on the most reliable information currently available. This data is thus subject to change until the building has completed and all information can be confirmed and ratified by CVU.\nShowing 1 to 50 of 500 entries\nPrevious12345…10Next\nBuilding Name\tCity\tStatus\tCompletion\tHeight (m)\tHeight (ft)\tFloors\tMaterial\tUse\nCayan Tower\tDubai\t\n\t2013\t306\t1005\t73\tAll-Concrete\tresidential\nChina Resources Tower\tShenzhen\t\n\t2018\t393\t1288\t68\tConcrete-Steel Composite\toffice\nChina World Tower\tBeijing\t\n\t2010\t330\t1083\t74\tConcrete-Steel Composite\thotel / office\nChangsha IFS Tower T1\tChangsha\t\n\t2018\t452\t1483\t94\tConcrete-Steel Composite\thotel / office\nChengdu Greenland Tower\tChengdu\t\n\t2029\t468\t1535\t101\tConcrete-Steel Composite\thotel / office\nChongqing World Financial Center\tChongqing\t\n\t2015\t339\t\n…(further down)\nChina International Silk Road Center Xi’an\n2027 498 1634 101 Concrete-Steel Composite hotel / office\nChongqing Tall Tower Chongqing\n…(further down)\n2018 308 1010 63 Concrete-Steel Composite hotel / serviced apartments / office\nChina Resources Building Hong Kong\n1983 178 584 50 All-Concrete office\nChicago Temple Building Chicago\n1924 173 568 23 All-Steel office / religious\nChelsea Tower Dubai\n2005 250 820 49 All-Concrete residential / hotel\nChanin Building New York City\n1929 198 649 56 All-Steel office\nChongqing International Trade and Commerce Center 3 Chongqing\n…(further down)\n- 388 1273 - Concrete Over Steel hotel / office / retail\nChongqing Rural Commercial Bank Financial Building Chongqing\n2016 218 715 42 All-Concrete office\nChina Resources Center 2 Hefei\n…(more text below)\n(No line says \"Chrysler\".)\n(115 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"Search Buildings, Companies, Cities & Countries\": chy\nCHY Architecture Urban Landscape\nChyi Yuh Construction\nBeijing Chyau Fwu Properties Co. Ltd\n\t2016\t316\t1038\t63\tConcrete-Steel Composite\thotel / office\nCrystal Top Tower\tIncheon\t\n\t2030\t448\t1470\t27\tAll-Steel\tobservation\n\t2014\t247\t810\t50\tConcrete-Steel Composite\toffice\nCrystal Tower\tKuwait City\t\n\t2014\t240\t787\t52\tAll-Concrete\toffice"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "s"
+    }
+   ]
+  },
+  "s": 1.98,
+  "chars": 1494,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[\"- press = \\\"s\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/search#q=chys\nTITLE: Search - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] textbox \"Search Buildings, Companies, Cities & Countries\" value=\"chys\"\n[55] link \"Previous\"\n[61] link \"Next\"\n[70] link \"Chrysler East\" near \"Chrysler East New York City\" href=/building/chrysler-east/12589\n[74] link \"Chushang Building\" near \"Chushang Building Wuhan\" href=/building/chushang-building/34992\n[80] link \"Chrysler House\" near \"Chrysler House Detroit\" href=/building/chrysler-house/17923\n[148] link \"Crystal Building Oost\" near \"Crystal Building Oost Capelle aan den IJssel\" href=/building/crystal-building-oost/5599\n[154] link \"Chase Manhattan Bank Building\" near \"Chase Manhattan Bank Building New York City\" href=/building/chase-manhattan-bank-building/28973\n[159] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nSearch the Skyscraper Center\nStart typing in the field below to begin searching.\nPowered by \nCompany\n…\nLINES THAT SAY \"Chrysler\":\nCrystal Tower 1\tRiyadh\t\n\t2022\t135\t443\t26\tConcrete Over Steel\toffice\nChrysler East\tNew York City\t\n\t1999\t132\t432\t32\tAll-Steel\toffice\nCrystal Tower 2\tRiyadh\t\n…\nCrystal Laputa Tower 3\tChengdu\t\n\t2017\t112\t368\t30\tAll-Concrete\tresidential\nChrysler House\tDetroit\t\n\t1913\t99\t323\t23\tAll-Steel\toffice\nChestnut Tower\tChicago\t\n(149 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "press",
+     "el": -1,
+     "value": "l"
+    }
+   ]
+  },
+  "s": 2.13,
+  "chars": 2440,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[\"- press = \\\"l\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/search#q=chysl\nTITLE: Search - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[4] link \"Buildings\"\n[9] textbox \"Search Buildings, Companies, Cities & Countries\" value=\"chysl\"\n[12] link \"Daimler-Chrysler AG\" href=/company/8937\n[13] link \"WP Chrysler\" near \"Company Results\" href=/company/1723\n[15] link \"Previous\"\n[17] link \"Next\"\n[18] link \"Chrysler East\" near \"Chrysler East New York City\" href=/building/chrysler-east/12589\n[20] link \"Chrysler House\" near \"Chrysler House Detroit\" href=/building/chrysler-house/17923\n[22] link \"Chrysler Building\" near \"Chrysler Building New York City\" href=/building/chrysler-building/422\n[24] link \"The Chrysler East Tower\" near \"The Chrysler East Tower Toronto\" href=/building/the-chrysler-east-tower/19129\n[26] link \"The Chrysler West Tower\" near \"The Chrysler West Tower Toronto\" href=/building/the-chrysler-west-tower/19130\n[30] link \"Kent Building\" near \"Kent Building New York City\" href=/building/kent-building/18047\n[45] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nSearch the Skyscraper Center\nStart typing in the field below to begin searching.\nPowered by \nCompany\n…\nLINES THAT SAY \"Chrysler\":\nCompany Results\nChesler Solomon Ltd.\nDaimler-Chrysler AG\nWP Chrysler\nBuilding Complex Results\nNY Towers\n…\nPrevious1Next\nBuilding Name\tCity\tStatus\tCompletion\tHeight (m)\tHeight (ft)\tFloors\tMaterial\tUse\nChrysler East\tNew York City\t\n\t1999\t132\t432\t32\tAll-Steel\toffice\nChrysler House\tDetroit\t\n\t1913\t99\t323\t23\tAll-Steel\toffice\nChrysler Building\tNew York City\t\n\t1930\t319\t1046\t77\tAll-Steel\toffice\nThe Chrysler East Tower\tToronto\t\n\t2002\t114\t374\t28\tAll-Concrete\tresidential\nThe Chrysler West Tower\tToronto\t\n\t2002\t114\t374\t28\tAll-Concrete\tresidential\nEdificio Prourban\tBuenos Aires\t\n(33 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"Search Buildings, Companies, Cities & Countries\": chysl\nNote: All listed data for proposed or under construction buildings is based on the most reliable information currently available. This data is thus subject to change until the building has completed a\nShowing 1 to 8 of 8 entries\nEdificio Prourban\tBuenos Aires\t\n\t1987\t107\t351\t29\t\toffice\nKent Building\tNew York City\t\n\t1952\t132\t432\t32\tAll-Steel\toffice\nDetroit MLS Stadium and District Hotel/Residential Tower\tDetroit\t\n\t-\t0\t-\t30\t\tresidential / hotel"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 22
+    }
+   ]
+  },
+  "s": 3.7,
+  "chars": 1907,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[\"- click link \\\"Chrysler Building\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/chrysler-building/422\nTITLE: Chrysler Building - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[12] link \"<small> <a href='//images.skyscrapercenter.com/building/chryslerbldg-3b.jpg'></a\" href=//images.skyscrapercenter.com/building/chryslerbldg-3b.jpg\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/ny004.jpg'></a></small>\" href=//images.skyscrapercenter.com/building/ny004.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/chryslerbuilding_ext-loo\" href=//images.skyscrapercenter.com/building/chryslerbuilding_ext-lookingup_(c)stevenhenry.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/425lexington_ext-overall\" href=//images.skyscrapercenter.com/building/425lexington_ext-overall_(c)rainerviertlbock.jpg\n[25] button \"1928 Construction Start 1930 Completed 2026 Retrofit Start\"\n[26] link \"CVU MEMBER COMPANIES INVOLVED\" near \"ALL COMPANIES INVOLVED\"\n[45] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\n173\nGLOBAL\nHEIGHT RANK\nChrysler Building\nNew York City\n METRICS\n HEIGHT\n1\nTo Tip:\n318.9 m / 1,046 ft\n…\nLINES THAT SAY \"Chrysler\":\nGLOBAL\nHEIGHT RANK\nChrysler Building\nNew York City\nOverview\n…\n28 May 2020\nA New York City Art Deco Staple is Getting A New Observation Deck\nIt’s the Chrysler Building’s time to shine. The Art Deco skyscraper, built in 1928, is getting a brand-new observation deck. The Landmarks Preservation Commission (LPC)...\nLearn more about the Council on Vertical Urbanism\nDiscover how vertical living is shaping the next generation of urban environments. Explore insights, research, and global leadership in vertical urban development\n(37 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "47a2b3325e9a6671",
+   "steps": []
+  },
+  "s": 0.05,
+  "chars": 5173,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"47a2b3325e9a6671\",\"did\":[]}\nURL: https://www.skyscrapercenter.com/building/chrysler-building/422\nTITLE: Chrysler Building - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[0] link \"Login\"\n[1] link \"Visit VerticalUrbanism.org\" href=https://verticalurbanism.org/\n[2] link \"Skyscraper Center Logo\" href=/\n[3] link \"Explore Data\" near \"Buildings\"\n[4] link \"Buildings\"\n[5] link \"Cities\"\n[6] link \"Companies\"\n[7] link \"Submit\" href=/portal\n[8] link \"Criteria\"\n[9] tab \"Overview\" near \"About\" href=#overview\n[10] tab \"About\" near \"Overview\" href=#about\n[11] link \"© John W. Cahill/CTBUH\" href=//images.skyscrapercenter.com/building/chryslerbldg-3b.jpg\n[12] link \"<small> <a href='//images.skyscrapercenter.com/building/chryslerbldg-3b.jpg'></a\" href=//images.skyscrapercenter.com/building/chryslerbldg-3b.jpg\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/ny004.jpg'></a></small>\" href=//images.skyscrapercenter.com/building/ny004.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/chryslerbuilding_ext-loo\" href=//images.skyscrapercenter.com/building/chryslerbuilding_ext-lookingup_(c)stevenhenry.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/425lexington_ext-overall\" href=//images.skyscrapercenter.com/building/425lexington_ext-overall_(c)rainerviertlbock.jpg\n[16] link \"<small> <a href='//images.skyscrapercenter.com/building/chrysler_topornamentatio\" href=//images.skyscrapercenter.com/building/chrysler_topornamentation_aw.jpg\n[17] link \"<small> <a href='//images.skyscrapercenter.com/building/nyc11.jpg'></a></small>\" href=//images.skyscrapercenter.com/building/nyc11.jpg\n[18] link \"CVU DRAWING\" href=#drawing\n[19] link \"FACTS\"\n[20] img \"Login\" near \"METRICS\"\n[21] img \"Chrysler Building\" near \"HEIGHT\"\n[22] link \"BY LOCATION\" href=#location\n[23] img \"Login\" near \"BY FUNCTION\"\n[24] img \"Login\" near \"BY MATERIAL\"\n[25] button \"1928 Construction Start 1930 Completed 2026 Retrofit Start\" near \"1928\"\n[26] link \"CVU MEMBER COMPANIES INVOLVED\" near \"ALL COMPANIES INVOLVED\" href=#memberCompanies\n[27] link \"ALL COMPANIES INVOLVED\" near \"CVU MEMBER COMPANIES INVOLVED\" href=#allCompanies\n[28] link \"Tishman Speyer Properties\" near \"Current\" href=/company/2062\n[29] link \"Abu Dhabi Investment Council\" href=/company/5608\n[30] link \"Otis Elevator Company\" href=/company/1386\n[31] link \"Dow Corning Corporation\" href=/company/5528\n[32] link \"Tishman Speyer Properties\" near \"Developer\" href=/company/2062\n[33] link \"A New York City Art Deco Staple is Getting A New Observation Deck\" href=javascript:void(0)\n[34] link \"Learn More\" href=https://verticalurbanism.org/\n[35] link \"Submit Data & Photos\" href=/portal\n[36] link \"FAQ\"\n[37] link \"Privacy Policy\" near \"© 2026 Council on Vertical Urbanism\" href=https://verticalurbanism.org/privacy-policy/\n[38] link \"X\" near \"© 2026 Council on Vertical Urbanism\" href=https://x.com/CVUrbanism\n[39] link \"Instagram\" href=https://www.instagram.com/verticalurbanism/\n[40] link \"YouTube\" href=https://www.youtube.com/channel/UCzBavRVklPYBdHW6ODuZ4sQ\n[41] link \"Facebook\" href=https://www.facebook.com/VerticalUrbanism/\n[42] link \"LinkedIn\" href=https://www.linkedin.com/company/council-on-vertical-urbanism/\n[43] link \"WeChat\" href=https://mp.weixin.qq.com/s/RLOqgvTosPoD8RLugaWqxQ\n[44] link \"Privacy Policy\" near \"We use cookies to improve your experience on our website. Re\" href=https://verticalurbanism.org/privacy-policy/\n[45] button \"Allow cookies\" near \"We use cookies to improve your experience on our website. Re\"\nPAGE TEXT:\nLogin\nVisit VerticalUrbanism.org\nExplore Data\nBuildings\nCities\nCompanies\nSubmit\nCriteria\n173\nGLOBAL\nHEIGHT RANK\nChrysler Building\nNew York City\nOverview\nAbout\n\n© John W. Cahill/CTBUH\n\nCVU DRAWING\nFACTS\n METRICS\n HEIGHT\n1\nTo Tip:\n318.9 m / 1,046 ft\n2\nArchitectural:\n318.9 m / 1,046 ft\n3\nOccupied:\n252.3 m / 828 ft\n1\n2\n3\n   FLOORS\nAbove Ground\n77\nRankings\nBY LOCATION\nBY FUNCTION\nBY MATERIAL\n#\n173\nTallest in the World\n#\n21\nTallest in North America\n#\n20\nTallest in United States\n#\n12\nTallest in New York City\nConstruction Schedule\n1928\n\nConstruction Start\n\n1930\n\nCompleted\n\n2026\n\nRetrofit Start\n\nCVU MEMBER COMPANIES INVOLVED\nALL COMPANIES INVOLVED\nOriginal Companies Involved\nOwner\nCurrent\nTishman Speyer Properties\nPast\nAbu Dhabi Investment Council\nMaterial Supplier \nElevator\nOtis Elevator Company\nSealants\nDow Corning Corporation\nRetrofit Companies Involved\nDeveloper\nTishman Speyer Properties\nGlobal News\n\n28 May 2020\n\nA New York City Art Deco Staple is Getting A New Observation Deck\n\nIt’s the Chrysler Building’s time to shine. The Art Deco skyscraper, built in 1928, is getting a brand-new observation deck. The Landmarks Preservation Commission (LPC)...\n\n \nLearn more about the Council on Vertical Urbanism\n\nDiscover how vertical living is shaping the next generation of urban environments. Explore insights, research, and global leadership in vertical urban development\n\nLearn More \n\n© 2026 Council on Vertical Urbanism\nSubmit Data & Photos\nFAQ\nPrivacy Policy\n\n We use cookies to improve your experience on our website. Review our Privacy Policy for more information.\n\nAllow cookies"
+ }
+]

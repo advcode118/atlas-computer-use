@@ -1,0 +1,170 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate VO2 max from heart rates: HR max 176 bpm, HR rest 80 bpm, using the heart-rate formula on https://www.brianmac.co.uk/vo2max.htm",
+   "start_url": "https://www.brianmac.co.uk/vo2max.htm",
+   "values": {
+    "hr_max": "176",
+    "hr_rest": "80"
+   }
+  },
+  "s": 8.42,
+  "chars": 4358,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b3a40e6fda8eb9d5\",\"saved_steps\":{\"for\":\"Use the VO2 max calculator that takes HR max and HR rest: what is the VO2 max for an HR max of {hrmax} and an HR rest of {hrrest}? Whole number.\",\"done_with\":{\"hrmax\":\"176\",\"hrrest\":\"80\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.brianmac.co.uk/vo2max.htm\nTITLE: VO2 Max\nELEMENTS (use the number in `el`):\n[21] link \"heart rate to between 65 and 85% of its maximum\" href=hrm1.htm\n[27] link \"maximum heart rate\" near \"As we get older, our VO2 max decreases. The decline is due t\" href=maxhr.htm\n[29] link \"vVO2 max\" near \"VO2 max on its own is a poor predictor of performance, but u\" href=vvo2max.htm\n[30] link \"tlimvVO2 max\" near \"VO2 max on its own is a poor predictor of performance, but u\" href=vvo2max.htm\n[34] link \"Balke VO2 max test\" near \"Balke VO2 max test - suitable for endurance sports.\" href=balke.htm\n[37] link \"Cooper VO2 max test\" near \"Cooper VO2 max test - suitable for endurance sports.\" href=gentest.htm\n[45] link \"Treadmill VO2 max test\" near \"Treadmill VO2 max test - VO2 max test.\" href=treadmill.htm\n[46] link \"VO2 max from non-exercise data\" near \"VO2 max from non-exercise data - VO2 max test.\" href=vo2maxnd.htm\n[52] textbox \"hrm\" near \"HRmax bpm\" value=\"176\"\n[53] textbox \"hrr\" near \"HRrest bpm\" value=\"80\"\n[54] button \"Calculate\" near \"HRmax bpm HRrest bpm VO2max ml/kg/min\" value=\"Calculate\"\n[55] textbox \"vo2\" near \"ml/kg/min\" value=\"33\"\n[57] textbox \"rage\" near \"Age yrs\"\n[58] textbox \"rkg\" near \"Body Mass kg\"\n[59] textbox \"rhrr\" near \"HRrest bpm\"\n[60] button \"Calculate\" near \"Age yrs Body Mass kg HRrest bpm VO2max L/min ml/kg/min\" value=\"Calculate\"\n[61] textbox \"rlm\" near \"L/min\"\n[62] textbox \"rvo2\" near \"ml/kg/min\"\n[65] combobox \"age\" near \"13-19\" value=\"13-19\" options=[\"13-19\", \"20-29\", \"30-39\", \"40-49\", \"50-59\", \"60-69\"] (7 in all)\n[66] combobox \"gender\" near \"Female\" value=\"Male\" options=[\"Female\", \"Male\"]\n[67] textbox \"dist\" near \"VO2max ml/kg/min\"\n[68] button \"Calculate\" near \"Age\" value=\"Calculate\"\n[69] textbox \"assess\" near \"Assessment -\"\n[70] textbox \"assess1\" near \"Assessment -\"\n[77] textbox \"conv\" near \"MHR\"\n[78] combobox \"con\" near \"MHR\" value=\"VO2max\" options=[\"MHR\", \"VO2max\"]\n[79] button \"Calculate\" near \"Value = %\" value=\"Calculate\"\n[80] textbox \"ans2\" near \"Value = %\"\n[81] textbox \"ans3\" near \"Value = %\"\nPAGE TEXT:\nTOPICS\nA-Z Page Index\nArticle Library\nAnatomy & Physiology\nCoaching\nFitness Development\nFitness Testing\nNutrition\nPlanning\nPrograms\nPsychology\nSports\nSport Development\nSports Injury\nSports Merchandise\nTrack & Field\nTraining Aids\nWebsite Blog\nWebsite Information\nWeb Links\nVO2 max\nFitness can be measured by the volume of oxygen you can consume while exercising at your maximum capacity. VO2 max is the maximum amount of oxygen in millilitres one can use in one minute per kilogram of body weight. Those who are fit have higher VO2 max values and can exercise more intensely than those who are not as well-conditioned. Numerous studies show that you can increase your VO2 max by working out at an intensity that raises your heart rate to between 65 and 85% of its maximum for at least 20 minutes three to five times a week (referenced in French & Long (2012)[8]). The mean value of VO2 max for male athletes is about 3.5 litres/minute, and for female athletes, it is about 2.7 litres/minute.\nFactors a\n…(further down)\n91.0 Harri Kirvesniem Male Cross Country Skiing\n88.0 Miguel Indurain Male Cycling\n87.4 Marius Bakken Male 5K Runner\n85.0 Dave Bedford Male 10K Runner\n85.0 John Ngugi Male Cross Country Runner\n73.5 Greta Waitz Female Marathon runner\n71.2 Ingrid Kristiansen Female Marathon Runner\n67.2 Rosa Mota Female Marathon Runner\nVO2 max and age\nAs we get older, our VO2 max decreases. The decline is due to many factors, including a maximum heart rate and stroke volume reduction. A study by Jackson et al. (1995)[5] found the average decrease was 0.46 ml/kg/min per year for men (1.2%) and 0.54 ml/kg/min for women (1.7%).\n…(further down)\nREXHEPI, A. M. et al. (2014) Prediction of vo2max based on age, body mass, and resting heart rate. Human Movement. 15 (1), p. 56-59.\n…(more text below)\n(57 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"vo2\": 33"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b3a40e6fda8eb9d5",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "VO2max ml/kg/min | 15.3 x HRmax"
+    }
+   ]
+  },
+  "s": 0.05,
+  "chars": 737,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b3a40e6fda8eb9d5\"}\n[54] button \"Calculate\" near \"HRmax bpm HRrest bpm VO2max ml/kg/min\" value=\"Calculate\"\n[67] textbox \"dist\" near \"VO2max ml/kg/min\"\nVO2 max = 15 x (HRmax ÷ HRrest)\nThe following calculator will do the calculation for you. Enter your HRmax and HRrest, and then select the \"Calculate\" button.\nHRmax  bpm\tHRrest  bpm\t\tVO2max\t ml/kg/min\nVO2max - using Age, Body Mass and HRrest\nRexhepi et al. (2014)[10] research with 1500 active football players aged 16 to 35 produced the following equation based on their Astrand Bike Test results using their age, body mass and resting heart rate.\n…\nFemale\nMale\n\tVO2max  ml/kg/min\n\tAssessment - \t'v' 1997 Tables\n\tAssessment - \t'v' 2005 Tables"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b3a40e6fda8eb9d5",
+   "answer": "33 ml/kg/min",
+   "evidence": "VO2max ml/kg/min 33"
+  },
+  "s": 0.15,
+  "chars": 759,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"b3a40e6fda8eb9d5\",\"error\":\"not proven: the line 'VO2max ml/kg/min 33' is not on the page\"}\nURL: https://www.brianmac.co.uk/vo2max.htm\nTITLE: VO2 Max\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: ELEMENTS (use the number in `el`):\n+ [0] link \"Sports Coach Logo\" href=/\n+ [1] img \"Sports Coach\"\n+ [2] link \"A-Z Page Index\"\n+ [3] link \"Article Library\"\n+ [4] link \"Anatomy & Physiology\"\n+ [5] link \"Coaching\"\n+ [6] link \"Fitness Development\"\n+ [7] link \"Fitness Testing\"\n+ [8] link \"Nutrition\"\n+ [9] link \"Planning\"\n+ [10] link \"Programs\"\n+ [11] link \"Psychology\"\nafter: …(more text below)\n- (57 more elements/text omitted; use look or steps=[])\n+ (45 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b3a40e6fda8eb9d5",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "33"
+    }
+   ]
+  },
+  "s": 0.05,
+  "chars": 1724,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b3a40e6fda8eb9d5\"}\n[55] textbox \"vo2\" near \"ml/kg/min\" value=\"33\"\nBox \"vo2\": 33\n            TOPICS\nA-Z Page Index\n…\nAge\tMale\tFemale\n10-19\t47-56\t38-46\n20-29\t43-52\t33-42\n30-39\t39-48\t30-38\n40-49\t36-44\t26-35\n50-59\t34-41\t24-33\n60-69\t31-38\t22-30\n70-79\t28-35\t20-27\n…\nAge\tVery Poor\tPoor\tFair\tGood\tExcellent\tSuperior\n13-19\t<25\t25 - 30\t31 - 34\t35 - 38\t39 - 41\t>41\n20-29\t<24\t24 - 28\t29 - 32\t33 - 36\t37 - 41\t>41\n30-39\t<23\t23 - 27\t28 - 31\t32 - 36\t37 - 40\t>40\n40-49\t<21\t21 - 24\t25 - 28\t29 - 32\t33 - 36\t>36\n50-59\t<20\t20 - 22\t23 - 26\t27 - 31\t32 - 35\t>35\n60+\t<17\t17 - 19\t20 - 24\t25 - 29\t30 - 31\t>31\n…\nAge\tVery Poor\tPoor\tFair\tGood\tExcellent\tSuperior\n13-19\t<35\t35 - 37\t38 - 44\t45 - 50\t51 - 55\t>55\n20-29\t<33\t33 - 35\t36 - 41\t42 - 45\t46 - 52\t>52\n30-39\t<31\t31 - 34\t35 - 40\t41 - 44\t45 - 49\t>49\n40-49\t<30\t30 - 32\t33 - 38\t39 - 42\t43 - 47\t>48\n50-59\t<26\t26 - 30\t31 - 35\t36 - 40\t41 - 45\t>45\n60+\t<20\t20 - 25\t26 - 31\t32 - 35\t36 - 44\t>44\n…\nWILMORE, J.H. and COSTILL, D.L. (2005) Physiology of Sport and Exercise. 3rd ed. Champaign, IL: Human Kinetics\nSALTIN, B. and ROWELL, L.B. (1980) Functional adaptations to physical activity and inactivity. Federation Proceeding. 39 (5), p. 1506-1513\nGOLLNICK, P.D. et al. (1972) Enzyme activity and fibre composition in skeletal muscle of untrained and trained men. J Appl Physiol., 33 (3), p. 312-319\nJACKSON, A.S. et al. (1995) Changes in aerobic power of men, ages 25-70 yr. Med Sci Sports Exerc., 27 (1), p. 113-120\nHEYWARD, V. (1998) The Physical Fitness Specialist Certification Manual, The Cooper Institute for Aerobics Research, Dallas TX, revised 1997. In: HEYWOOD, V (1998) Advance Fitness Assessment & Exercise Prescription, 3rd Ed. Leeds: Human Kinetics. p. 48"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b3a40e6fda8eb9d5",
+   "answer": "33 ml/kg/min",
+   "evidence": "VO2 max = 15 x (HRmax ÷ HRrest)"
+  },
+  "s": 0.09,
+  "chars": 334,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"b3a40e6fda8eb9d5\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.brianmac.co.uk/vo2max.htm\nTITLE: VO2 Max\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b3a40e6fda8eb9d5",
+   "steps": [
+    {
+     "verb": "see",
+     "el": 54,
+     "value": ""
+    }
+   ]
+  },
+  "s": 0.24,
+  "chars": 127,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b3a40e6fda8eb9d5\",\"picture\":\"71x21 of the 1280x1600 window, from 743,1579\"}\n[image]"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b3a40e6fda8eb9d5",
+   "answer": "33 ml/kg/min",
+   "evidence": "33"
+  },
+  "s": 0.17,
+  "chars": 334,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"b3a40e6fda8eb9d5\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.brianmac.co.uk/vo2max.htm\nTITLE: VO2 Max\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b3a40e6fda8eb9d5",
+   "answer": "33 ml/kg/min",
+   "evidence": "33 ml/kg/min"
+  },
+  "s": 0.12,
+  "chars": 259,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"b3a40e6fda8eb9d5\",\"error\":\"not proven: the line '33 ml/kg/min' is not on the page\"}\nURL: https://www.brianmac.co.uk/vo2max.htm\nTITLE: VO2 Max\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b3a40e6fda8eb9d5",
+   "answer": "33",
+   "evidence": "textbox \"vo2\" near \"ml/kg/min\" value=\"33\""
+  },
+  "s": 0.12,
+  "chars": 294,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"b3a40e6fda8eb9d5\",\"error\":\"not proven: the line 'textbox \\\"vo2\\\" near \\\"ml/kg/min\\\" value=\\\"33\\\"' is not on the page\"}\nURL: https://www.brianmac.co.uk/vo2max.htm\nTITLE: VO2 Max\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b3a40e6fda8eb9d5",
+   "answer": "33 ml/kg/min",
+   "evidence": "VO2 max = 15 x (HRmax ÷ HRrest)",
+   "worked": "15 × (176 ÷ 80) = 33"
+  },
+  "s": 0.12,
+  "chars": 334,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"b3a40e6fda8eb9d5\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.brianmac.co.uk/vo2max.htm\nTITLE: VO2 Max\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b3a40e6fda8eb9d5",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "HRmax  bpm HRrest  bpm"
+    }
+   ]
+  },
+  "s": 0.08,
+  "chars": 598,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b3a40e6fda8eb9d5\"}\n[54] button \"Calculate\" near \"HRmax bpm HRrest bpm VO2max ml/kg/min\" value=\"Calculate\"\nVO2 max = 15 x (HRmax ÷ HRrest)\nThe following calculator will do the calculation for you. Enter your HRmax and HRrest, and then select the \"Calculate\" button.\nHRmax  bpm\tHRrest  bpm\t\tVO2max\t ml/kg/min\nVO2max - using Age, Body Mass and HRrest\nRexhepi et al. (2014)[10] research with 1500 active football players aged 16 to 35 produced the following equation based on their Astrand Bike Test results using their age, body mass and resting heart rate."
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b3a40e6fda8eb9d5",
+   "answer": "",
+   "evidence": "VO2 max = 15 x (HRmax ÷ HRrest)",
+   "table": {
+    "names": [
+     "VO2 max",
+     "unit"
+    ],
+    "rows": [
+     [
+      "33",
+      "ml/kg/min"
+     ]
+    ]
+   }
+  },
+  "s": 0.15,
+  "chars": 294,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"b3a40e6fda8eb9d5\",\"error\":\"not proven: the line 'VO2 max = 15 x (HRmax ÷ HRrest)' with '33' in it is not on the page\"}\nURL: https://www.brianmac.co.uk/vo2max.htm\nTITLE: VO2 Max\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ }
+]

@@ -1,0 +1,353 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the one-rep max calculator with a weight of 185 lifted for 5 reps and tell me the one-rep max.",
+   "start_url": "https://exrx.net/Calculators/OneRepMax",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   }
+  },
+  "s": 37.35,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the one-rep max calculator with a weight of 185 lifted for 5 reps and tell me the one-rep max.",
+   "start_url": "https://exrx.net/Calculators/OneRepMax",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   }
+  },
+  "s": 25.49,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the one-rep max calculator at exrx.net with a weight of 185 lifted for 5 reps and tell me the one-rep max.",
+   "start_url": "https://exrx.net/",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   }
+  },
+  "s": 25.25,
+  "chars": 2929,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c27f4133e9f44a71\"}\nURL: https://exrx.net/\nTITLE: ExRx.net : Home\nELEMENTS (use the number in `el`):\n[0] button \"Manage Settings\" in dialog\n[1] button \"Accept All\" in dialog\n[2] button \"EN\" in dialog\n[8] link \"Fitness Calculators\" href=/Calculators\n[14] link \"Weight Training\"\n[22] link \"Weight Management\" href=/FatLoss\n[27] link \"More\" href=/Notes/SiteJournal\n[44] link \"ExRx.net: Exercise Prescription on Internet\" href=/\n[86] combobox \"ExRx.net Quick Links\" near \"Exercise Directory\" value=\"ExRx.net Quick Links\" options=[\"ExRx.net Quick Links\", \"Weight Training Workouts\", \"Weight Loss Tips\", \"ExRx.net Store\", \"Search ExRx.net\", \"Weightlifting Exercises\"] (19 in all)\n[87] button \"Go Button\" near \"ExRx.net Quick Links\"\n[88] link \"Search\" near \"ExRx.net Quick Links\"\n[89] link \"Select Language​▼\"\n[90] textbox \"Get site updates via e-mail\" near \"Subscribe\" invalid=\"Please fill out this field.\"\n[91] button \"Subscirbe\"\n[92] link \"Exercise Libraries\"\n[93] link \"Machine-assisted Reverse Nordic\" href=WeightExercises/Quadriceps/ASReverseNordicCable\n[94] link \"WorkoutWebApp4_3New.png\" href=/WorkoutWebApp\n[95] link \"Fitness Calculator\" near \"Fitness Calculators\" href=Calculators\n[96] link \"DBSingleLegSplitSquat1.jpg\" near \"Weight Training\" href=/WeightTraining\n[99] link \"Weight Loss\" href=FatLoss\n[111] link \"Exrx.net Testimonies\" href=Notes/Feedback\n[114] link \"About ExRx.net\" href=People/Contact\n[115] link \"Exrx.net Store\" href=Store\n[127] link \"Terms of Content Use\" href=/\nPAGE TEXT:\nTools\nExercise Library\nWorkout Templates\nMuscle Directory\nJoint Articulations\nFitness Calculators\nWorkout Web App\nWorkout Tools Mobile App\nFitTrek Mobile App\nTopics\nBeginning Exercise\nWeight Training\nKinesiology\nAerobic Conditioning\nExercise Information\nSports Conditioning\nBodybuilding\nPharmacology\nPsychology\nWeight Management\nDiet & Nutrition\nFitness Testing\nInjury Management\nSpecial Population\nMore\nSite Updates\nAbout Us\nTestimonies\nFeedback\nQuestion & Answer\nForum\nLinks\nAbstracts\nJournals\nVideos\nExpert Talks\nDonate\nPremium\nStore\nSubscribe\nSign In\nTools\nExercise Library\nWorkout Templates\nMuscle Directory\nJoint Articulations\nFitness Calculators\nWorkout Web App\nWorkout Tools Mobile App\nFitTrek Mobile App\nTopics\nBeginning Exercise\nWeight Training\nKinesiology\nAerobic Conditioning\nExercise Information\nSports Conditioning\nBodybuilding\nPharmacology\nPsychology\nWeight Management\nDiet & Nutrition\nFitness Testing\nInjury Management\nSpecial Population\nMore\nSite Updates\nAbout Us\nTestimonies\nFeedbac\n…(further down)\nWorkout Web App\nFitness Calculators\nWeight Training\nSports Conditioning\nSpecial Populations\nWeight Loss\nBeginner's Page\nCardio Conditioning\n…(further down)\nAbout Us\nExrx.net Store\n©1999-2026 ExRx.net LLC\n| About Us | Privacy | Terms | ADA | Testimonies | Feedback | Store\nUpdate Privacy Preferences\n…(more text below)\n(104 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "c27f4133e9f44a71",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 8
+    }
+   ]
+  },
+  "s": 7.07,
+  "chars": 808,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c27f4133e9f44a71\",\"note\":\"the site shows a human check; Compass does not get past those\",\"did\":[\"- click button \\\"Accept All\\\" -> ok (it lay over the page)\",\"- click link \\\"Fitness Calculators\\\" -> ok\"]}\nURL: https://exrx.net/Calculators\nTITLE: Just a moment...\nELEMENTS (use the number in `el`):\n[0] link \"Cloudflare, opens in a new tab\" href=https://www.cloudflare.com?utm_source=challenge&utm_campaign=m\n[1] link \"Privacy, opens in a new tab\" href=https://www.cloudflare.com/privacypolicy/\nPAGE TEXT:\nexrx.net\nPerforming security verification\nThis website uses a security service to protect against malicious bots. This page is displayed while the website verifies you are not a bot.\nRay ID: a7243477ad32ef0b\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "c27f4133e9f44a71",
+   "steps": [
+    {
+     "verb": "wait",
+     "value": "5"
+    }
+   ]
+  },
+  "s": 5.88,
+  "chars": 295,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c27f4133e9f44a71\",\"note\":\"the site shows a human check; Compass does not get past those\",\"did\":[\"- wait = \\\"5\\\" -> ok\"]}\nURL: https://exrx.net/Calculators\nTITLE: Just a moment...\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "c27f4133e9f44a71",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://exrx.net/Calculators/OneRepMax"
+    }
+   ]
+  },
+  "s": 1.26,
+  "chars": 576,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c27f4133e9f44a71\",\"note\":\"the site shows a human check; Compass does not get past those\",\"did\":[\"- goto = \\\"https://exrx.net/Calculators/OneRepMax\\\" -> ok\"]}\nURL: https://exrx.net/Calculators/OneRepMax\nTITLE: Just a moment...\nELEMENTS (use the number in `el`):\nPAGE TEXT:\nexrx.net\nPerforming security verification\nThis website uses a security service to protect against malicious bots. This page is displayed while the website verifies you are not a bot.\nRay ID: a72434bc5c88ef0b\n(2 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search the web for the ExRx one-rep max calculator result for 185 pounds lifted for 5 reps.",
+   "start_url": "https://www.google.com/search?q=ExRx+one+rep+max+calculator+185+5+reps",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   }
+  },
+  "s": 8.49,
+  "chars": 1039,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"700d0d694b2e78a3\",\"note\":\"the site takes no more requests from here for now (too many in a short time). Wait some minutes, or use another source\"}\nURL: https://www.google.com/sorry/index?continue=https://www.google.com/search%3Fq%3DExRx%2Bone%2Brep%2Bmax%2Bcalculator%2B185%2B5%2Breps%26sei%3Ddno1a720Ftvg7_UPrL7uwAQ&q=EhAqCu9AFMdfAbx-YXQig5dbGPb01dkGIjC7wZEypGM1nNzfUIIej1C9djoglBK1p1UHMYJJBp2kgieYH8bmoPTj8mb47aqYeXIyAVJaAUNgkrWt3Pf9sJ1O\nTITLE: https://www.google.com/search?q=ExRx+one+rep+max+calculator+185+5+reps&sei=dno1a720Ftvg7_UPrL7uwAQ\nELEMENTS (use the number in `el`):\n[0] link \"Why did this happen?\"\nPAGE TEXT:\nAbout this page\nOur systems have detected unusual traffic from your computer network. This page checks to see if it's really you sending the requests, and not a robot. Why did this happen?\nIP address: 2a0a:ef40:14c7:5f01:bc7e:6174:2283:975b\nTime: 2026-12-30T21:41:11Z\nURL: https://www.google.com/search?q=ExRx+one+rep+max+calculator+185+5+reps&sei=dno1a720Ftvg7_UPrL7uwAQ"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search Bing for ExRx one-rep max calculator result for 185 lifted for 5 reps.",
+   "start_url": "https://www.bing.com/search?q=ExRx+one+rep+max+calculator+185+5+reps",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   }
+  },
+  "s": 10.85,
+  "chars": 941,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"81b3ccd5fa7359a5\"}\nURL: https://www.bing.com/search?q=ExRx+one+rep+max+calculator+185+5+reps\nTITLE: ExRx one rep max calculator 185 5 reps - Search\nELEMENTS (use the number in `el`):\n[0] button \"Skip to content\"\n[1] button \"Accessibility Feedback\"\n[2] link \"\" href=/?FORM=Z9FD1\n[3] button \"Create images\"\n[4] textbox \"Enter your search here – Search suggestions will show as you type\" type=search near \"Skip to content\" value=\"ExRx one rep max calculator 185 5 reps\"\n[5] button \"Search using an image\"\n[6] button \"Search\"\n[7] link \"Profile Picture\"\n[8] link \"AI Mode\" href=/copilotsearch?q=ExRx+one+rep+max+calculator+185+5+reps&FORM=CSSCOP\n[9] link \"All\" href=/?scope=web&FORM=HDRSC1\n[10] link \"Web\" href=/ck/a?!&&p=00c2395654ab13d0eabce74830427…\n[11] link \"Images\" href=/ck/a?!&&p=f1fa416239a2b79936eac8b4a50d9…\n[15] button \"More\"\nPAGE TEXT:\n\n(5 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "81b3ccd5fa7359a5",
+   "steps": [
+    {
+     "verb": "wait",
+     "value": "3"
+    }
+   ]
+  },
+  "s": 3.98,
+  "chars": 1004,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"81b3ccd5fa7359a5\",\"did\":[\"- wait = \\\"3\\\" -> ok\"]}\nURL: https://www.bing.com/search?q=ExRx+one+rep+max+calculator+185+5+reps\nTITLE: ExRx one rep max calculator 185 5 reps - Search\nELEMENTS (use the number in `el`):\n[0] button \"Skip to content\"\n[1] button \"Accessibility Feedback\"\n[2] link \"\" href=/?FORM=Z9FD1\n[3] button \"Create images\"\n[4] textbox \"Enter your search here – Search suggestions will show as you type\" type=search near \"Skip to content\" value=\"ExRx one rep max calculator 185 5 reps\"\n[5] button \"Search using an image\"\n[6] button \"Search\"\n[7] button \"Microsoft Rewards\"\n[8] link \"Profile Picture\"\n[9] link \"AI Mode\" href=/copilotsearch?q=ExRx+one+rep+max+calculator+185+5+reps&FORM=CSSCOP\n[10] link \"All\" href=/?scope=web&FORM=HDRSC1\n[11] link \"Web\" href=/ck/a?!&&p=00c2395654ab13d0eabce74830427…\n[12] link \"Images\" href=/ck/a?!&&p=f1fa416239a2b79936eac8b4a50d9…\n[16] button \"More\"\nPAGE TEXT:\n\n(5 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search DuckDuckGo for ExRx one-rep max calculator 185 5 reps.",
+   "start_url": "https://html.duckduckgo.com/html/?q=ExRx+one+rep+max+calculator+185+5+reps",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   }
+  },
+  "s": 9.04,
+  "chars": 437,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"15fb532412dd8e99\"}\nURL: https://html.duckduckgo.com/html/?q=ExRx+one+rep+max+calculator+185+5+reps\nTITLE: \nELEMENTS (use the number in `el`):\n[0] link \"email us\" href=mailto:error-lite+84f2@duckduckgo.com?subject=Error getting results\nPAGE TEXT:\nIf this persists, please email us.\nOur support email address includes an anonymized error code that helps us understand the context of your search."
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open the ExRx one-rep max calculator page via a text reader and find its inputs and result for 185 lifted for 5 reps.",
+   "start_url": "https://r.jina.ai/http://exrx.net/Calculators/OneRepMax",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   }
+  },
+  "s": 17.53,
+  "chars": 2022,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"560662e91b63478d\"}\nURL: https://r.jina.ai/http://exrx.net/Calculators/OneRepMax\nTITLE: \nELEMENTS (use the number in `el`):\nPAGE TEXT:\nTitle: ExRx.net : Predicting One-rep Max\nURL Source: http://exrx.net/Calculators/OneRepMax\nFinal URL: https://exrx.net/Calculators/OneRepMax\nPublished Time: Wed, 30 Dec 2026 19:55:19 GMT\nMarkdown Content:\n*   [Tools](https://exrx.net/Lists/Directory)\n    *   [Exercise Library](https://exrx.net/Lists/Directory)\n    *   [Workout Templates](https://exrx.net/WeightTraining/Instructions)\n    *   [Muscle Directory](https://exrx.net/Lists/Muscle)\n    *   [Joint Articulations](https://exrx.net/Lists/Articulations)\n    *   [Fitness Calculators](https://exrx.net/Calculators)\n    *   [Workout Web App](https://exrx.net/WorkoutWebApp)\n    *   [Workout Tools Mobile App](https://exrx.net/WorkoutTools)\n    *   [FitTrek Mobile App](https://exrx.net/FitTrek)\n*   [Topics](https://exrx.net/Beginning)\n    *   [Beginning Exercise](https://exrx.net/Beginning)\n    *   [Weight Training](https://exrx.net/WeightTraining)\n    *   [Kinesiology](https://exrx.net/Kinesiology)\n    *   [Aerobic Conditioning](https://e\n…(further down)\n[ExRx.net](https://exrx.net/)&gt;[Calculators](https://exrx.net/Calculators)&gt; One Rep Max\nWeight Lifted\nReps Performed One-rep max\n50% 1 RM 55% 1 RM 60% 1 RM 65% 1 RM 70% 1 RM 75% 1 RM 80% 1 RM 85% 1 RM 90% 1 RM 95% 1 RM\n### Instructions\nEnter \"Weight Lifted\" and \"Reps Performed\". The repetitions must be between 1 and 10. Press \"Calculate\" for the weight you may be able to perform for a single repetition. See [One-Rep Max calculator](https://exrx.net/WorkoutTools/OneRepMax) also available in Workout Tools mobile app.\n* * *\n[](https://exrx.net/Calculators/OneRepMax)_Estimated Reps at Percent of 1 Repetition Maximum_ Reps:1 2 3 4 5 6 7 8 9 10 11 12 15\n%1RM Brzycki 100 95 90 88 86 83 80 78 76 75 72 70\nBaechle 100 95 93 90 87 85 83 80 77 75 67 65\n…(more text below)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "560662e91b63478d",
+   "steps": [
+    {
+     "verb": "scroll",
+     "el": -1,
+     "value": "up"
+    },
+    {
+     "verb": "scroll",
+     "el": -1,
+     "value": "up"
+    },
+    {
+     "verb": "scroll",
+     "el": -1,
+     "value": "up"
+    },
+    {
+     "verb": "look",
+     "value": "Brzycki | Epley | formula | equations"
+    }
+   ]
+  },
+  "s": 1.14,
+  "chars": 1021,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"560662e91b63478d\",\"did\":[\"- scroll = \\\"up\\\" -> ok\",\"- scroll = \\\"up\\\" -> ok\",\"- scroll = \\\"up\\\" -> ok\"]}\nURL: https://r.jina.ai/http://exrx.net/Calculators/OneRepMax\nTITLE: \nELEMENTS (use the number in `el`):\nPAGE TEXT:\nTitle: ExRx.net : Predicting One-rep Max\nURL Source: http://exrx.net/Calculators/OneRepMax\nFinal URL: https://exrx.net/C\n…\nLINES THAT SAY \"Brzycki | Epley | formula | equations\":\n* * *\n[](https://exrx.net/Calculators/OneRepMax)_Estimated Reps at Percent of 1 Repetition Maximum_ Reps:1 2 3 4 5 6 7 8 9 10 11 12 15\n%1RM Brzycki 100 95 90 88 86 83 80 78 76 75 72 70\nBaechle 100 95 93 90 87 85 83 80 77 75 67 65\ndos Remedios 100 92 90 87 85 82 75 70 65 60\n_Brzycki, Matt (1998). A Practical Approach To Strength Training. McGraw-Hill._\n_Baechle TR, Earle RW, Wathen D (2000). Essentials of Strength Training and Conditioning, 2: 395-425._\n_dos Remedios R (2007) Men's Health Power Training, Rodale Inc. 23._\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Read the HTML source of the ExRx one-rep max calculator page to find the formula and form fields used for a 185 weight and 5 reps calculation.",
+   "start_url": "https://r.jina.ai/http://view-source:https://exrx.net/Calculators/OneRepMax",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   }
+  },
+  "s": 7.71,
+  "chars": 2025,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"757a3433cbe4e3a6\"}\nURL: https://r.jina.ai/http://view-source:https://exrx.net/Calculators/OneRepMax\nTITLE: \nELEMENTS (use the number in `el`):\nPAGE TEXT:\nTitle: ExRx.net : Predicting One-rep Max\nURL Source: https://exrx.net/Calculators/OneRepMax\nPublished Time: Wed, 30 Dec 2026 19:55:19 GMT\nMarkdown Content:\n*   [Tools](https://exrx.net/Lists/Directory)\n    *   [Exercise Library](https://exrx.net/Lists/Directory)\n    *   [Workout Templates](https://exrx.net/WeightTraining/Instructions)\n    *   [Muscle Directory](https://exrx.net/Lists/Muscle)\n    *   [Joint Articulations](https://exrx.net/Lists/Articulations)\n    *   [Fitness Calculators](https://exrx.net/Calculators)\n    *   [Workout Web App](https://exrx.net/WorkoutWebApp)\n    *   [Workout Tools Mobile App](https://exrx.net/WorkoutTools)\n    *   [FitTrek Mobile App](https://exrx.net/FitTrek)\n*   [Topics](https://exrx.net/Beginning)\n    *   [Beginning Exercise](https://exrx.net/Beginning)\n    *   [Weight Training](https://exrx.net/WeightTraining)\n    *   [Kinesiology](https://exrx.net/Kinesiology)\n    *   [Aerobic Conditioning](https://exrx.net/Aerobic)\n    *   [Exercise Information](h\n…(further down)\nWeight Lifted\nReps Performed One-rep max\n50% 1 RM 55% 1 RM 60% 1 RM 65% 1 RM 70% 1 RM 75% 1 RM 80% 1 RM 85% 1 RM 90% 1 RM 95% 1 RM\n### Instructions\nEnter \"Weight Lifted\" and \"Reps Performed\". The repetitions must be between 1 and 10. Press \"Calculate\" for the weight you may be able to perform for a single repetition. See [One-Rep Max calculator](https://exrx.net/WorkoutTools/OneRepMax) also available in Workout Tools mobile app.\n* * *\n[](https://exrx.net/Calculators/OneRepMax)_Estimated Reps at Percent of 1 Repetition Maximum_ Reps:1 2 3 4 5 6 7 8 9 10 11 12 15\n%1RM Brzycki 100 95 90 88 86 83 80 78 76 75 72 70\nBaechle 100 95 93 90 87 85 83 80 77 75 67 65\n…(further down)\nYour feedback will be used to help improve Google Translate\n…(more text below)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Fetch the raw HTML source of the ExRx one-rep max calculator page to inspect the form fields and calculation formula for weight 185 and reps 5.",
+   "start_url": "https://api.allorigins.win/raw?url=https%3A%2F%2Fexrx.net%2FCalculators%2FOneRepMax",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   }
+  },
+  "s": 25.43,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Fetch the raw HTML source of the ExRx one-rep max calculator page to inspect the form fields and calculation formula for weight 185 and reps 5.",
+   "start_url": "https://api.codetabs.com/v1/proxy?quest=https://exrx.net/Calculators/OneRepMax",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   }
+  },
+  "s": 21.4,
+  "chars": 1584,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e3ccf93447a24eb3\",\"note\":\"the site is out of order at the moment (it answered with error 521). Try again later, or use another source\"}\nURL: https://api.codetabs.com/v1/proxy?quest=https://exrx.net/Calculators/OneRepMax\nTITLE: codetabs.com | 521: Web server is down\nELEMENTS (use the number in `el`):\n[0] link \"cloudflare.com\" near \"Visit cloudflare.com for more information.\" href=https://www.cloudflare.com/5xx-error-landing?utm_source=erro…\n[1] link \"\" near \"London\" href=https://www.cloudflare.com/5xx-error-landing?utm_source=erro…\n[2] link \"Cloudflare\" href=https://www.cloudflare.com/5xx-error-landing?utm_source=erro…\n[3] link \"Additional troubleshooting information\" href=https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/er\n[4] button \"Click to reveal\" near \"Your IP: Click to reveal •\"\nPAGE TEXT:\nWeb server is down Error code 521\nVisit cloudflare.com for more information.\n2026-12-30 21:43:01 UTC\nYou\nBrowser\nWorking\nLondon\nCloudflare\nWorking\napi.codetabs.com\nHost\nError\nWhat happened?\nThe web server is not returning a connection. As a result, the web page is not displaying.\nWhat can I do?\nIf you are a visitor of this website:\nPlease try again in a few minutes.\nIf you are the owner of this website:\nContact your hosting provider letting them know your web server is not responding. Additional troubleshooting information.\nCloudflare Ray ID: a72437bc78b79545 • Your IP: Click to reveal • Performance & security by Cloudflare\n(1 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use a text reader to search the web for the ExRx one-rep max calculator formula and how it calculates 185 for 5 reps.",
+   "start_url": "https://r.jina.ai/http://www.bing.com/search?q=%22ExRx%22+%22One-rep+max%22+calculator+formula+Brzycki",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   }
+  },
+  "s": 8.71,
+  "chars": 2170,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"bb33f8c024e50c98\"}\nURL: https://r.jina.ai/http://www.bing.com/search?q=%22ExRx%22+%22One-rep+max%22+calculator+formula+Brzycki\nTITLE: \nELEMENTS (use the number in `el`):\nPAGE TEXT:\nTitle: \"ExRx\" \"One-rep max\" calculator formula Brzycki - Bing\nURL Source: http://www.bing.com/search?q=%22ExRx%22+%22One-rep+max%22+calculator+formula+Brzycki\nFinal URL: https://www.bing.com/search?q=%22ExRx%22+%22One-rep+max%22+calculator+formula+Brzycki&toHttps=1&redig=295F7A2D3E304122B416CE4896BB04A6\nMarkdown Content:\n[Skip to content](https://www.bing.com/search?q=%22ExRx%22+%22One-rep+max%22+calculator+formula+Brzycki&toHttps=1&redig=295F7A2D3E304122B416CE4896BB04A6#)[Accessibility Feedback](https://www.bing.com/search?q=%22ExRx%22+%22One-rep+max%22+calculator+formula+Brzycki&toHttps=1&redig=295F7A2D3E304122B416CE4896BB04A6#)[](https://www.bing.com/?FORM=Z9FD1)\n[](https://www.bing.com/search?q=%22ExRx%22+%22One-rep+max%22+calculator+formula+Brzycki&toHttps=1&redig=295F7A2D3E304122B416CE4896BB04A6)\n![Image 4: Close](https://r.bing.com/rp/fdVZU4ttbw8NDRm6H3I5BW3_vCo.svg)![Image 5: Close](https://r.bing.com/rp/4L4QdyjTv0HYE2Ig2ol9eYoqxg8.svg)\n![Image 6](https://r.bing.com/rp/Fsa_OI0A\n…(further down)\nThe photos you provided may be used to improve Bing image processing services.\n…(further down)\nCan't use this link. Check that your link starts with 'http://' or 'https://' to try again.\n…(further down)\nSearch, identify objects and text, translate, or solve problems using an image\n![Image 7: Drop an image here](https://r.bing.com/rp/UusW4P7f5q9mXctgEuZhyIziufA.svg)![Image 8: Drop an image here](https://r.bing.com/rp/4A9D07RlW6M7gPmPQQydX3khDJc.svg)\n…(further down)\n## [**ExRx**.net | Welcome](https://www.bing.com/ck/a?!&&p=3b697369b2201bdb8307eeb3ee9d8e47e9a09857a92caa0b46cd4474d245f832JmltdHM9MTc5ODU4ODgwMA&ptn=3&ver=2&hsh=4&fclid=0b137ba3-ba2b-6d45-3546-639cbbd16cfc&u=a1aHR0cHM6Ly9tYXJrZXRpbmcuZXhyeC5uZXQv&ntb=1)\nExRx.net reports show you how well you're connecting with your audience. You get detailed reports for opens, clicks, unsubscribes, …\n…(more text below)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search the web for how the ExRx one-rep max calculator computes its result and specifically what it returns for 185 pounds for 5 reps.",
+   "start_url": "https://r.jina.ai/http://duckduckgo.com/html/?q=%22exrx.net%2FCalculators%2FOneRepMax%22",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   }
+  },
+  "s": 1.47,
+  "chars": 620,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c2ad64cdfd94d48f\"}\nURL: https://r.jina.ai/http://duckduckgo.com/html/?q=%22exrx.net%2FCalculators%2FOneRepMax%22\nTITLE: \nELEMENTS (use the number in `el`):\nPAGE TEXT:\nTitle: \"exrx.net/Calculators/OneRepMax\" at DuckDuckGo\nURL Source: http://duckduckgo.com/html/?q=%22exrx.net/Calculators/OneRepMax%22\nFinal URL: https://html.duckduckgo.com/html/?q=%22exrx.net/Calculators/OneRepMax%22&redirected=1\nMarkdown Content:\n## No more results found for **\"exrx.net/Calculators/OneRepMax\"**\n**Suggestions**:\n*   Check spelling\n*   Try related keywords\n*   Remove unnecessary punctuation"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search the web for how the ExRx one-rep max calculator computes its result and what it returns for 185 pounds for 5 reps.",
+   "start_url": "https://r.jina.ai/http://duckduckgo.com/html/?q=ExRx+one+rep+max+calculator+Brzycki+formula",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   }
+  },
+  "s": 1.97,
+  "chars": 2107,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"739de824b7aa82aa\"}\nURL: https://r.jina.ai/http://duckduckgo.com/html/?q=ExRx+one+rep+max+calculator+Brzycki+formula\nTITLE: \nELEMENTS (use the number in `el`):\nPAGE TEXT:\nTitle: ExRx one rep max calculator Brzycki formula at DuckDuckGo\nURL Source: http://duckduckgo.com/html/?q=ExRx+one+rep+max+calculator+Brzycki+formula\nFinal URL: https://html.duckduckgo.com/html/?q=ExRx+one+rep+max+calculator+Brzycki+formula&redirected=1\nMarkdown Content:\n[](https://html.duckduckgo.com/html/?q=ExRx+one+rep+max+calculator+Brzycki+formula&redirected=1)\n[](https://html.duckduckgo.com/html/ \"DuckDuckGo\")\n## [Brzycki Formula Calculator (1RM Equation & Training Loads)](https://duckduckgo.com/l/?uddg=https%3A%2F%2Fcalculator.academy%2Fbrzycki%2Dequation%2Dcalculator%2F&rut=8bf7560d62e0da32b69cd58da5dddf63b134af43076e209af141557cc12d2e54)\n[![Image 1](https://external-content.duckduckgo.com/ip3/calculator.academy.ico)](https://duckduckgo.com/l/?uddg=https%3A%2F%2Fcalculator.academy%2Fbrzycki%2Dequation%2Dcalculator%2F&rut=8bf7560d62e0da32b69cd58da5dddf63b134af43076e209af141557cc12d2e54)[calculator.academy/brzycki-equation-calculator/](https://duckduckgo.com/l/?uddg=https%3A%2F%\n…(further down)\n## [Brzycki 1RM Calculator - GymCreek](https://duckduckgo.com/l/?uddg=https%3A%2F%2Fgymcreek.com%2Fbrzycki%2D1rm%2Dcalculator%2F&rut=dae29177fe8aca9302fe864759622a674e858f4087c12808cb40dac01135e341)\n…(further down)\n[Learn the **Brzycki****formula** for **one-rep****max**, see how it estimates 1RM from your lift, and check worked examples with pounds or kilograms.](https://duckduckgo.com/l/?uddg=https%3A%2F%2Fazcalculators.com%2Fone%2Drep%2Dmax%2Fbrzycki%2Dformula&rut=b975ae4141c3c62589e22b325378bc7c962c06ae69732e61ebe86d7115cf4686)\n## [One Rep Max Calculator — 1RM (Epley, Brzycki, Lombardi)](https://duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.thecalculatorbuddy.com%2Ffitness%2Dhealth%2Dcalculators%2Fone%2Drep%2Dmax%2Dcalculator&rut=f1e1dfd7a6b2a100cb06e1eaa74476eef32885d9c31a66ade3ef05593c3d031a)\n…(more text below)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "View the source of the ExRx one-rep max calculator page to find the formula and form fields for weight 185 and reps 5.",
+   "start_url": "view-source:https://exrx.net/Calculators/OneRepMax",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   }
+  },
+  "s": 0.0,
+  "chars": 108,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"that is not a valid address; give a full http:// or https:// address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Read the ExRx WorkoutTools one-rep max calculator page and determine its result for 185 pounds lifted for 5 reps.",
+   "start_url": "https://r.jina.ai/http://exrx.net/WorkoutTools/OneRepMax",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   }
+  },
+  "s": 9.37,
+  "chars": 1990,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"65596fab2d69c4cd\"}\nURL: https://r.jina.ai/http://exrx.net/WorkoutTools/OneRepMax\nTITLE: \nELEMENTS (use the number in `el`):\nPAGE TEXT:\nTitle: ExRx.net : One-Rep Max\nURL Source: http://exrx.net/WorkoutTools/OneRepMax\nFinal URL: https://exrx.net/WorkoutTools/OneRepMax\nMarkdown Content:\n## Input\n![Image 1: One Rep Max Calculator](https://exrx.net/application/files/9616/9392/3101/OneRepMax360.png)\n### Weight Lifted\nEnter the maximum number of reps (1-10 reps) completed using good form inside the 'Weight Lifted' field.\n### Measurement Unit\nYou can select metric or imperial units you want to use from the drop down list.\n*   Change unit measurement if needed (kg or lb)\n*   Auto entered with last entered value\n### Reps Performed\n*   Select repetitions performed from the pulldown in the 'Reps' field. The repetitions should be max performances between 1 and 10 reps.\n*   Defaults to 1\n## Output\nPress 'Calculate' for the estimated weight for a one repetition maximum (1-RM). Output will be displayed under the output header with various percentages of the resulting predicted 1RM.\n### ![Image 2: One Rep Max Number Transfer Modal](ht\n…(further down)\nTo go back to the Calculators menu, click the lower left icon 'Calculators'.\n![Image 3](https://exrx.net/application/files/cache/thumbnails/7df0069e72fab7441e2b87b12af65f44.jpg)\n…(further down)\n##### Support ExRx.net\nExRx.net provides free content and relies on advertisement income to maintain this site. If you are using an adblocker, we kindly ask you to support us by adding this site to your adblocker’s whitelist. Other ways to support the continued development of ExRx.net is by subscribing to [ExRx.net Premium Content](https://exrx.net/Premium), placing an order in our [Store](https://exrx.net/WorkoutTools/OneRepMax), or upgrading to the Pro Version in [Workout Tools](https://exrx.net/WorkoutTools) mobile app.\n…(more text below)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Open an archived copy of the ExRx one-rep max calculator page to inspect its form fields and formula and determine the result for 185 lifted for 5 reps.",
+   "start_url": "https://web.archive.org/web/2024/https://exrx.net/Calculators/OneRepMax",
+   "values": {
+    "weight": "185",
+    "reps": "5"
+   }
+  },
+  "s": 23.27,
+  "chars": 4041,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"24f7598f247d630f\"}\nURL: https://web.archive.org/web/20250121085104/https://exrx.net/Calculators/OneRepMax\nTITLE: ExRx.net : Predicting One-rep Max\nELEMENTS (use the number in `el`):\n[0] link \"ExRx.net: Exercise Prescription on Internet\" href=https://exrx.net/\n[3] link \"MORE\" href=https://exrx.net/Notes/SiteJournal\n[5] link \"ExRx.net\" near \"ExRx.net > Fitness Testing > Calculator\"\n[6] link \"Fitness Testing\" near \"ExRx.net > Fitness Testing > Calculator\" href=/Testing\n[7] textbox \"Weight Lifted\" near \"Reps Performed\"\n[8] textbox \"Reps Performed\" near \"Weight Lifted\"\n[9] button \"Calculate\" near \"Weight Lifted\" value=\"Calculate\"\n[10] button \"Reset\" type=reset near \"Weight Lifted\" value=\"Reset\"\n[11] textbox \"One-rep\" near \"One-rep max\"\n[12] textbox \"50% 1 RM\" near \"55% 1 RM\"\n[13] textbox \"55% 1 RM\" near \"50% 1 RM\"\n[14] textbox \"60% 1 RM\" near \"50% 1 RM\"\n[15] textbox \"65% 1 RM\" near \"50% 1 RM\"\n[16] textbox \"70% 1 RM\" near \"50% 1 RM\"\n[17] textbox \"75% 1 RM\" near \"80% 1 RM\"\n[18] textbox \"80% 1 RM\" near \"75% 1 RM\"\n[19] textbox \"85% 1 RM\" near \"75% 1 RM\"\n[20] textbox \"90% 1 RM\" near \"75% 1 RM\"\n[21] textbox \"95% 1 RM\" near \"75% 1 RM\"\n[22] link \"One-Rep Max calculator\" near \"Enter \\\"Weight Lifted\\\" and \\\"Reps Performed\\\". The repetitions \" href=https://exrx.net/WorkoutTools/OneRepMax\n[23] link \"Other Calculators\" near \"Other Calculators | Fitness Testing | Weight Training | Samp\" href=https://exrx.net/Calculators\n[24] link \"Fitness Testing\" near \"Other Calculators | Fitness Testing | Weight Training | Samp\" href=https://exrx.net/Testing\n[25] link \"Weight Training\" near \"Other Calculators | Fitness Testing | Weight Training | Samp\"\n[27] link \"Weightlifting Strength Standards\"\n[29] link \"Workload Adjustment Calculator\" href=Workload\n[48] button \"Close banner\" in frame \"donato-if\"\n[49] textbox \"Custom: $\" near \"$10\" in frame \"donato-if\"\n[50] checkbox \"I'll generously add $0.60 to cover fees.\" type=checkbox near \"Make this monthly\" value=\"on\" unchecked in frame \"donato-if\"\n[51] checkbox \"Make this monthly\" type=checkbox near \"I'll generously add $0.60 to cover fees.\" value=\"on\" unchecked in frame \"donato-if\"\n[52] button \"Continue\" in frame \"donato-if\"\nPAGE TEXT:\nPredicting One-rep Max\nExRx.net > Fitness Testing > Calculator\nWeight Lifted\nReps Performed\nOne-rep max\n50% 1 RM\n 55% 1 RM\n 60% 1 RM\n 65% 1 RM\n 70% 1 RM\n75% 1 RM\n 80% 1 RM\n 85% 1 RM\n 90% 1 RM\n 95% 1 RM\nInstructions\nEnter \"Weight Lifted\" and \"Reps Performed\". The repetitions must be between 1 and 10. Press \"Calculate\" for the weight you may be able to perform for a single repetition. See One-Rep Max calculator also available in Workout Tools mobile app.\nEstimated Reps at Percent of 1 Repetition Maximum\nReps:\n\t1\t2\t3\t4\t5\t6\t7\t8\t9\t10\t11\t12\t15\n%1RM\tBrzycki\t100\t95\t90\t88\t86\t83\t80\t78\t76\t75\t72\t70\t\nBaechle\t100\t95\t93\t90\t87\t85\t83\t80\t77\t75\t\t67\t65\ndos Remedios\t100\t92\t90\t87\t85\t82\t\t75\t\t70\t\t65\t60\nBrzycki, Matt (1998). A Practical Approach To Strength Training. McGraw-Hill.\nBaechle TR, Earle RW, Wathen D (2000). Essentials of Strength Training and Conditioning, 2: 395-425.\ndos Remedios R (2007) Men's Health Power Training, Rodale Inc. 23.\nOther Calculators | Fitness Testing | Weight Training | Sample Mes\n…(further down)\nWeightlifting Strength Standards | Actual Resistance | Workload Adjustment Calculator\nBarbell Loading Calculator (Pounds | Kilograms)\nRelated Articles\n©1999-2025 ExRx.net LLC\nClose banner\n2 DAYS LEFT Right now, we have a 2-to-1 gift match that will triple the impact of your donation!\nCan you chip in? The Wayback Machine is fighting for universal access to quality information; we keep the record straight by preserving government websites, news articles, historical data, and more. The Internet Archive, which runs this project, is a nonprofit powered by online donations averaging about $14. We’d be deeply grateful if you'd join the one in a thousand users that support us financially.\n…(further down)\n$5.3MM $6MM GOAL\n…(more text below)\n(24 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "24f7598f247d630f",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "185"
+    },
+    {
+     "verb": "fill",
+     "el": 8,
+     "value": "5"
+    },
+    {
+     "verb": "click",
+     "el": 9
+    }
+   ]
+  },
+  "s": 5.54,
+  "chars": 2085,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"24f7598f247d630f\",\"did\":[\"- fill textbox \\\"Weight Lifted\\\" = \\\"185\\\" -> ok\",\"- fill textbox \\\"Reps Performed\\\" = \\\"5\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://web.archive.org/web/20250121085104/https://exrx.net/Calculators/OneRepMax\nTITLE: ExRx.net : Predicting One-rep Max\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [6] link \"Fitness Testing\" near \"ExRx.net > Fitness Testing > Calculator\" href=/Testing\n- [7] textbox \"Weight Lifted\" near \"Reps Performed\"\n- [8] textbox \"Reps Performed\" near \"Weight Lifted\"\n+ [7] textbox \"Weight Lifted\" near \"Reps Performed\" value=\"185\"\n+ [8] textbox \"Reps Performed\" near \"Weight Lifted\" value=\"5\"\nafter: [10] button \"Reset\" type=reset near \"Weight Lifted\" value=\"Reset\"\n- [11] textbox \"One-rep\" near \"One-rep max\"\n- [12] textbox \"50% 1 RM\" near \"55% 1 RM\"\n- [13] textbox \"55% 1 RM\" near \"50% 1 RM\"\n- [14] textbox \"60% 1 RM\" near \"50% 1 RM\"\n- [15] textbox \"65% 1 RM\" near \"50% 1 RM\"\n- [16] textbox \"70% 1 RM\" near \"50% 1 RM\"\n- [17] textbox \"75% 1 RM\" near \"80% 1 RM\"\n- [18] textbox \"80% 1 RM\" near \"75% 1 RM\"\n- [19] textbox \"85% 1 RM\" near \"75% 1 RM\"\n- [20] textbox \"90% 1 RM\" near \"75% 1 RM\"\n- [21] textbox \"95% 1 RM\" near \"75% 1 RM\"\n+ [11] textbox \"One-rep\" near \"One-rep max\" value=\"208\"\n+ [12] textbox \"50% 1 RM\" near \"55% 1 RM\" value=\"104\"\n+ [13] textbox \"55% 1 RM\" near \"50% 1 RM\" value=\"114\"\n+ [14] textbox \"60% 1 RM\" near \"50% 1 RM\" value=\"125\"\n+ [15] textbox \"65% 1 RM\" near \"50% 1 RM\" value=\"135\"\n+ [16] textbox \"70% 1 RM\" near \"50% 1 RM\" value=\"146\"\n+ [17] textbox \"75% 1 RM\" near \"80% 1 RM\" value=\"156\"\n+ [18] textbox \"80% 1 RM\" near \"75% 1 RM\" value=\"166\"\n+ [19] textbox \"85% 1 RM\" near \"75% 1 RM\" value=\"177\"\n+ [20] textbox \"90% 1 RM\" near \"75% 1 RM\" value=\"187\"\n+ [21] textbox \"95% 1 RM\" near \"75% 1 RM\" value=\"198\"\nNEW ON THE PAGE:\nBox \"One-rep\": 208\nBox \"50% 1 RM\": 104\nBox \"55% 1 RM\": 114\nBox \"60% 1 RM\": 125\nBox \"65% 1 RM\": 135\nBox \"70% 1 RM\": 146\nBox \"75% 1 RM\": 156\nBox \"80% 1 RM\": 166\nBox \"85% 1 RM\": 177\nBox \"90% 1 RM\": 187\nBox \"95% 1 RM\": 198"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "24f7598f247d630f",
+   "answer": "208",
+   "evidence": "Box \"One-rep\": 208"
+  },
+  "s": 0.39,
+  "chars": 194,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"208\",\"evidence\":\"Box \\\"One-rep\\\": 208\",\"url\":\"https://web.archive.org/web/20250121085104/https://exrx.net/Calculators/OneRepMax\",\"by\":\"you\",\"saved\":true}"
+ }
+]

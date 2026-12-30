@@ -1,0 +1,64 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the heat index calculator to find the heat index in degrees Fahrenheit at an air temperature of 95 degrees Fahrenheit and a dewpoint of 75 degrees Fahrenheit",
+   "start_url": "https://www.wpc.ncep.noaa.gov/html/heatindex.shtml",
+   "values": {
+    "temperature": "95",
+    "dewpoint": "75"
+   },
+   "look": "heat index"
+  },
+  "s": 2.1,
+  "chars": 3829,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7426cf9395de3f08\",\"hint\":\"A saved route for a task like this already did 0 step(s) on this page:\\nIts next step (fill textbox \\\"tempair\\\" = \\\"{temperature}\\\") failed its check: off_route.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.wpc.ncep.noaa.gov/html/heatindex.shtml\nTITLE: Heat Index Calculation\nELEMENTS (use the number in `el`):\n[0] link \"Skip Navigation Links\"\n[1] link \"weather.gov\" href=https://www.weather.gov/\n[2] link \"NOAA logo - Click to go to the NOAA homepage\" href=http://www.noaa.gov/\n[3] img \"National Weather Service\"\n[4] link \"NWS logo - Click to go to the NWS homepage\" href=https://www.weather.gov/\n[5] link \"The Weather Prediction Center\" href=/index.shtml\n[6] link \"Site Map\"\n[9] textbox \"Search\" near \"Site Map News Organization\"\n[10] button \"Go\" near \"Search\" value=\"Go\"\n[12] link \"NOAA\" href=http://www.noaa.gov\n[24] textbox \"Local forecast by\\\"City, St\\\" or Zip Code\" value=\"City, St\"\n[25] button \"Go\" near \"Local forecast by\" value=\"Go\"\n[26] textbox \"query\" near \"Search WPC\"\n[27] button \"Go\" near \"Search WPC\" value=\"Go\"\n[45] link \"Heat Index\" href=/heatindex/heatindex.php\n[67] link \"Meteorological Calculators\" href=/html/calc.shtml\n[71] link \"How do we calculate the heat index?\" near \"Heat Index Calculator\" href=/html/heatindex_equation.shtml\n[72] textbox \"tempair2\" near \"Air Temperature\"\n[73] textbox \"tempair3\" near \"Air Temperature\"\n[74] textbox \"dewpoint\" near \"Dew Point Temperature\"\n[75] textbox \"dewpoint_c\" near \"Dew Point Temperature\"\n[76] button \"Calculate\" near \"Dew Point Temperature\" value=\" Calculate\"\n[77] button \"Reset\" type=reset near \"Dew Point Temperature\" value=\"Reset\"\n[78] textbox \"answer\" near \"Heat Index =\"\n[79] textbox \"tempair\" near \"oF\"\n[80] textbox \"tempair4\" near \"oC\"\n[81] textbox \"RHumidity\" near \"Relative Humidity\"\n[82] button \"Calculate\" near \"Relative Humidity\" value=\" Calculate\"\n[83] button \"Reset\" type=reset near \"Relative Humidity\" value=\"Reset\"\n[84] textbox \"heatindex\" near \"Heat Index =\"\n[85] link \"Heat Index Chart and Explanation\" near \"WPC Heat Index Forecasts\" href=https://www.weather.gov/safety/heat-index\n[86] link \"WPC Heat Index Forecasts\" href=/heat_index.shtml\nPAGE TEXT:\nBox \"Local forecast by\\\"City, St\\\" or Zip Code\": City, St\n weather.gov \nSite Map\tNews\tOrganization\t\nSearch    \nDOC\tNOAA\tNWS\tNCEP Centers:\tAWC\tCPC\tEMC\tNCO\tNHC\tOPC\tSPC\tSWPC\tWPC\nLocal forecast by\n\"City, St\" or Zip Code\nSearch WPC\nWPC Home\nAnalyses and Forecasts\nNational Forecast\nCharts\n   Excessive\nRainfall\nMesoscale Precip\nDiscussion\nFlood Outlook\n   Winter Weather\n   Storm Summaries\n   Heat Index\n   Tropical Products\n   Daily Weather Map\n   GIS Products\nCurrent Watches/\nWarnings\nSatellite and Radar Imagery\n  GOES-East Satellite\n  GOES-West Satellite\n  National Radar\nProduct Archive\nWPC Verification\nDevelopment and Training\nWPC HydroMet\nTestbed\nWPC Overview\n   About the WPC\nMission and\nVision\n   WPC History\nAbout Our\nProducts\n   Other Sites\n   FAQs\nMeteorological Calculators\nContact Us\n   About Our Site\nAbout Our\nProducts\nMeteorological Conversions and Calculations\nHeat Index Calculator\nHow do we calculate the heat index?\nChoose the appropriate calculator and enter the values. Then click\n…(further down)\nUsing Dew Point Temperature Using Relative Humidity\nAir Temperature\noF oC\nDew Point Temperature\noF oC\nHeat Index =\nAir Temperature\noF oC\nRelative Humidity\n%\nHeat Index =\n* Please note: The Heat Index calculation may produce meaningless results for temperatures and dew points outside of the range depicted on the Heat Index Chart linked below.\nHeat Index Chart and Explanation\nWPC Heat Index Forecasts\nMore Meteorological Conversions and Calculations\nNOAA/ National Weather Service\n…(more text below)\n(66 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7426cf9395de3f08",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 72,
+     "value": "95"
+    },
+    {
+     "verb": "fill",
+     "el": 74,
+     "value": "75"
+    },
+    {
+     "verb": "click",
+     "el": 76
+    }
+   ]
+  },
+  "s": 1.15,
+  "chars": 2687,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7426cf9395de3f08\",\"did\":[\"- fill textbox \\\"tempair2\\\" = \\\"95\\\" -> ok\",\"- fill textbox \\\"dewpoint\\\" = \\\"75\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.wpc.ncep.noaa.gov/html/heatindex.shtml\nTITLE: Heat Index Calculation\nELEMENTS (use the number in `el`):\n[9] textbox \"Search\" near \"Site Map News Organization\"\n[10] button \"Go\" near \"Search\" value=\"Go\"\n[24] textbox \"Local forecast by\\\"City, St\\\" or Zip Code\" value=\"City, St\"\n[26] textbox \"query\" near \"Search WPC\"\n[45] link \"Heat Index\" href=/heatindex/heatindex.php\n[67] link \"Meteorological Calculators\" href=/html/calc.shtml\n[71] link \"How do we calculate the heat index?\" near \"Heat Index Calculator\" href=/html/heatindex_equation.shtml\n[72] textbox \"tempair2\" near \"Air Temperature\" value=\"95\"\n[73] textbox \"tempair3\" near \"Air Temperature\" value=\"35\"\n[74] textbox \"dewpoint\" near \"Dew Point Temperature\" value=\"75\"\n[75] textbox \"dewpoint_c\" near \"Dew Point Temperature\" value=\"23.89\"\n[76] button \"Calculate\" near \"Dew Point Temperature\" value=\" Calculate\"\n[77] button \"Reset\" type=reset near \"Dew Point Temperature\" value=\"Reset\"\n[78] textbox \"answer\" near \"Heat Index =\" value=\"107.4 F / 41.9 C\"\n[79] textbox \"tempair\" near \"oF\"\n[80] textbox \"tempair4\" near \"oC\"\n[81] textbox \"RHumidity\" near \"Relative Humidity\"\n[84] textbox \"heatindex\" near \"Heat Index =\"\n[85] link \"Heat Index Chart and Explanation\" near \"WPC Heat Index Forecasts\" href=https://www.weather.gov/safety/heat-index\n[86] link \"WPC Heat Index Forecasts\" href=/heat_index.shtml\nPAGE TEXT:\nBox \"Local forecast by\\\"City, St\\\" or Zip Code\": City, St\n weather.gov \nSite Map\tNews\tOrganization\t\nSearch    \nDOC\tNOAA\t\n…\nLINES THAT SAY \"heat index\":\n   Winter Weather\n   Storm Summaries\n   Heat Index\n   Tropical Products\n   Daily Weather Map\n…\nProducts\nMeteorological Conversions and Calculations\nHeat Index Calculator\nHow do we calculate the heat index?\nChoose the appropriate calculator and enter the values. Then click \"Calculate\".\nUsing Dew Point Temperature\tUsing Relative Humidity\n…\nDew Point Temperature\n oF  oC\nHeat Index = \n  Air Temperature\n oF  oC\nRelative Humidity\n %\nHeat Index = \n* Please note: The Heat Index calculation may produce meaningless results for temperatures and dew points outside of the range depicted on the Heat Index Chart linked below.\n Heat Index Chart and Explanation\nWPC Heat Index Forecasts\nMore Meteorological Conversions and Calculations\nNOAA/ National Weather Service\n(78 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"Local forecast by\\\"City, St\\\" or Zip Code\": City, St\nBox \"tempair3\": 35\nBox \"dewpoint_c\": 23.89\nBox \"answer\": 107.4 F / 41.9 C"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7426cf9395de3f08",
+   "answer": "107 °F",
+   "evidence": "Box \"answer\": 107.4 F / 41.9 C"
+  },
+  "s": 0.06,
+  "chars": 362,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"7426cf9395de3f08\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.wpc.ncep.noaa.gov/html/heatindex.shtml\nTITLE: Heat Index Calculation\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7426cf9395de3f08",
+   "answer": "107",
+   "evidence": "Box \"answer\": 107.4 F / 41.9 C"
+  },
+  "s": 0.24,
+  "chars": 175,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"107\",\"evidence\":\"Box \\\"answer\\\": 107.4 F / 41.9 C\",\"url\":\"https://www.wpc.ncep.noaa.gov/html/heatindex.shtml\",\"by\":\"you\",\"saved\":true}"
+ }
+]

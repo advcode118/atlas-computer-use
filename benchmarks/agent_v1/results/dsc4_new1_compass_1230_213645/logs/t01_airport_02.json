@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up airport KDEN on AirNav and find its surveyed elevation in feet",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KDEN"
+   },
+   "look": "elevation"
+  },
+  "s": 9.53,
+  "chars": 203,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"5433.8\",\"evidence\":\"Elevation: 5433.8 ft. / 1656.2 m (surveyed)\",\"url\":\"https://www.airnav.com/airport/KDEN\",\"by\":\"saved route\",\"skill_id\":\"act_4a468a407589c877\"}"
+ }
+]

@@ -1,0 +1,26 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 55 kg to lbs",
+   "start_url": "https://www.manuelsweb.com/kg_lbs.htm",
+   "values": {
+    "kg": "55"
+   }
+  },
+  "s": 11.83,
+  "chars": 1965,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"89773ee21bc89ae0\",\"saved_steps\":{\"for\":\"Use the calculator at https://www.manuelsweb.com/kg_lbs.htm: how many pounds are {kilograms} kilograms?\",\"done_with\":{\"kilograms\":\"55\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.manuelsweb.com/kg_lbs.htm\nTITLE: converting kilograms and pounds\nELEMENTS (use the number in `el`):\n[4] textbox \"wt\" near \"enter weight\" value=\"55\"\n[5] radio \"choice\" type=radio near \"convert to kilograms\" value=\"0\" unchecked\n[6] radio \"choice\" type=radio near \"convert to pounds\" value=\"1\" checked\n[7] button \"convert\" near \"enter weight\" value=\"convert\"\n[8] textbox \"answer\" near \"result\" value=\"55 kg = 121 lbs\"\n[9] button \"reset\" type=reset near \"enter weight\" value=\"reset\"\n[10] textbox \"show\" near \"solution\" value=\"55 kilograms multiplied by 2.2 = 121 pounds.\"\nPAGE TEXT:\nconvert kilograms & pounds\nnursing calculators\tsearch\tsite map\nenter weight\t\nconvert to kilograms\t\nconvert to pounds\t\nresult\t\nsolution\nDirections\nEnter weight to be converted at top of calculator.  Select the radio button to convert into kilograms or pounds .  Press the \"convert\" button.  The result will appear at the bottom of  the calculator.\nFormula\nlbs / 2.2 = kilograms\nkg x  2.2 = pounds\nExamples\nA man weighing 70 kilograms weighs 154 pounds\n70 kg  x  2.2 = 154 lbs\nA woman weighing 110 pounds weighs 50 kilograms\n110 lbs / 2.2 = 50 kg\nReference\nMunday, L. D., & Curren, A. M. (1990). Math for meds: Dosages and solutions. (6th ed.). San Diego, CA: Wallcur Inc.\nmanuelsweb.com\n©2006 m. villanueva\n[ home ] [ download nursing calculators ] [ my cocker spaniel ] [ the lance missile ] [ nursing ] [ site map ] [ links ] [ guestbook ] [ e-mail me ]\n(13 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"answer\": 55 kg = 121 lbs\nBox \"show\": 55 kilograms multiplied by 2.2 = 121 pounds."
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "89773ee21bc89ae0",
+   "answer": "121 lbs",
+   "evidence": "55 kg = 121 lbs"
+  },
+  "s": 0.41,
+  "chars": 149,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"121 lbs\",\"evidence\":\"55 kg = 121 lbs\",\"url\":\"https://www.manuelsweb.com/kg_lbs.htm\",\"by\":\"you\",\"saved\":true}"
+ }
+]

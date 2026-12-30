@@ -1,0 +1,50 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the temperature converter to convert 61 degrees Celsius to degrees Fahrenheit, one decimal.",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "values": {
+    "celsius": "61"
+   }
+  },
+  "s": 7.44,
+  "chars": 1953,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1031492f938d5789\",\"saved_routes\":[{\"skill_id\":\"act_4defb9c5bcd82b70\",\"task\":\"Convert {value} degrees {from} to Celsius\",\"params\":[\"from\",\"value\"],\"here\":false},{\"skill_id\":\"act_408d7f757dbbfeb4\",\"task\":\"Convert {value} degrees {from} to Celsius using https://www.albireo.ch/temperatureconverter/ and give the result to two decimals.\",\"params\":[\"from\",\"value\"],\"here\":false},{\"skill_id\":\"act_46ec1c5b6ce5bdf1\",\"task\":\"Use the temperature converter to find how many degrees Celsius {value} degrees {from} is, to two decimals.\",\"params\":[\"from\",\"value\"],\"here\":false},{\"skill_id\":\"act_22dce728a6c7ce71\",\"task\":\"Use the converter at https://www.albireo.ch/temperatureconverter/: how many degrees Celsius are {value} degrees {from}?\",\"params\":[\"from\",\"value\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\nELEMENTS (use the number in `el`):\n[0] link \"albireo\"\n[1] button \"English\"\n[2] textbox \"F\" near \"Fahrenheit\"\n[3] button \"Convert\" near \"Fahrenheit\"\n[4] textbox \"C\" near \"Celsius\"\n[5] button \"Convert\" near \"Celsius\"\n[6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" checked\n[7] link \"Formula\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/formula.html\n[8] link \"Conversion Table\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/table.html\n[9] link \"More Converters\" near \"Formula Conversion Table More Converters\" href=../index.html\nPAGE TEXT:\nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Convert\nrounded results\nFormula Conversion Table More Converters\n© Copyright 1998 - 2020 Ch. Schlup / info@albireo.ch\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "1031492f938d5789",
+   "steps": [
+    {
+     "verb": "uncheck",
+     "el": 6
+    },
+    {
+     "verb": "fill",
+     "el": 4,
+     "value": "61"
+    },
+    {
+     "verb": "click",
+     "el": 5
+    }
+   ]
+  },
+  "s": 2.43,
+  "chars": 1218,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1031492f938d5789\",\"did\":[\"- uncheck checkbox \\\"rounded\\\" -> ok\",\"- fill textbox \\\"C\\\" = \\\"61\\\" -> ok\",\"- click button \\\"Convert\\\" -> ok\"]}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\nELEMENTS (use the number in `el`):\n[0] link \"albireo\"\n[1] button \"English\"\n[2] textbox \"F\" near \"Fahrenheit\" value=\"141.8\"\n[3] button \"Convert\" near \"Fahrenheit\"\n[4] textbox \"C\" near \"Celsius\" value=\"61\"\n[5] button \"Convert\" near \"Celsius\"\n[6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" unchecked\n[7] link \"Formula\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/formula.html\n[8] link \"Conversion Table\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/table.html\n[9] link \"More Converters\" near \"Formula Conversion Table More Converters\" href=../index.html\nPAGE TEXT:\nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Convert\nrounded results\nFormula Conversion Table More Converters\n© Copyright 1998 - 2020 Ch. Schlup / info@albireo.ch\nNEW ON THE PAGE:\nBox \"F\": 141.8"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "1031492f938d5789",
+   "answer": "141.8",
+   "evidence": "Box \"F\": 141.8"
+  },
+  "s": 0.12,
+  "chars": 155,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"141.8\",\"evidence\":\"Box \\\"F\\\": 141.8\",\"url\":\"https://www.albireo.ch/temperatureconverter/\",\"by\":\"you\",\"saved\":true}"
+ }
+]
