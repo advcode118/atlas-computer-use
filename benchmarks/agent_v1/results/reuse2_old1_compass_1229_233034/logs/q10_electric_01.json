@@ -1,0 +1,53 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use calculator for voltage 12 volts and current 3 amperes to find power in watts",
+   "start_url": "https://www.sengpielaudio.com/calculator-ohm.htm",
+   "values": {
+    "voltage": "12",
+    "current": "3"
+   },
+   "allow_sends": true
+  },
+  "s": 2.39,
+  "chars": 4839,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"cec0a78c2dbabba1\"}\nURL: https://sengpielaudio.com/calculator-ohm.htm\nTITLE: Voltage current resistance and electric power general basic electrical formulas mathematical calculations calculator formula for power calculating energy work equation power law watts understandimg general electrical pie chart electricity calculation electrical emf voltage power formula equation two\nELEMENTS (use the number in `el`):\n[0] img \"Electric power basic formulas calculator voltage current mathematical equation f\"\n[1] link \"Deutsche Version\"\n[2] img \"UK-flag s/w - sengpielaudio\" near \"Deutsche Version\"\n[3] link \"D-flag - sengpielaudio\"\n[4] link \"Electric Current\" href=http://www.google.com/search?hl=en&q=sengpielaudio.com+electric+current&filter=0\n[5] link \"Electric Power\" href=http://www.google.com/search?hl=en&q=sengpielaudio.com+electric+power&filter=0\n[6] link \"Electrical Voltage\" href=http://www.google.com/search?hl=en&q=sengpielaudio.com+electrical+voltage&filter=0\n[7] link \"Electricity\" href=http://www.google.com/search?hl=en&q=sengpielaudio.com+elect…\n[8] link \"Electric Charge\" href=http://www.google.com/search?hl=en&q=sengpielaudio.com+elect…\n[9] link \"Basic Formulas\" href=http://www.google.com/search?hl=en&q=sengpielaudio.com+basic…\n[12] link \"Electric voltage\" href=http://www.google.com/search?hl=en&q=sengpielaudio.com+electric+voltage&filter=0\n[17] link \"power\" href=http://www.google.com/search?hl=en&q=sengpielaudio.com+electrical+power&filter=0\n[24] textbox \"E\" near \"Voltage or volts E or V volts V\"\n[25] textbox \"I\" near \"Amperage or current I amperes, amps A\"\n[26] textbox \"R\" near \"Resistivity or resistance R ohms Ω\"\n[27] textbox \"P\" near \"Wattage or power P watts W\"\n[28] button \"calculate\" near \"For R take impedance Z\" value=\"calculate\"\n[29] button \"reset\" type=reset near \"For R take impedance Z\" value=\"  reset  \"\n[39] img \"Rainbow line\"\n[40] img \"Red Power Dot\" near \"The Big Power Formulas\"\n[41] link \"Power Formulas\" near \"The Big Power Formulas\" href=http://www.google.com/search?hl=en&q=sengpielaudio.com+power+formula&filter=0\n[42] link \"No real power formula\" near \"The Big Power Formulas\" href=ConvEnerg.htm\n[50] img \"Aha!\"\n[55] img \"Aha!\" near \"The word \\\"power amplifier\\\" is a misnomer – especially in aud\"\n[56] img \"Energy and Power\"\n[57] textbox \"\" near \"volts\"\n[58] img \"Magic triangle volt\" near \"Electric voltage V volts\"\n[61] button \"reset\" type=reset near \"Electric voltage V volts\" value=\" reset \"\n[62] button \"calculate\" near \"Electric voltage V volts\" value=\"calculate\"\n[64] img \"Magic triangle volt\" near \"Electric Power P watts\"\n[67] button \"reset\" type=reset near \"Electric Power P watts\" value=\" reset \"\n[68] button \"calculate\" near \"Electric Power P watts\" value=\"calculate\"\n[69] img \"Formula for watt - sengpielaudio\" near \"A magic triangle can be used to calculate all formulas easil\"\n[72] img \"Blink bar\"\n[74] img \"Rainbow line\"\n[77] link \"prefixes\"\n[92] link \"back\"\nPAGE TEXT:\nPicture \"The Big Power Formulas\": Red Power Dot\nPicture \"Power Formula 1 – Electrical power equation: Power P = I × V\": Aha!\nPicture \"The word \\\"power amplifier\\\" is a misnomer – especially in audio engineering.\": Aha!\nPicture \"Electric voltage V\": Magic triangle volt\nPicture \"Electric Power P\": Magic triangle volt\nPicture \"A magic triangle can be used to calculate all formulas easily. You hide with\": Formula for watt - sengpielaudio\nDeutsche Version\t\t\nElectric Current, Electric Power, Electrical Voltage\nElectricity and Electric Charge\nThe most common general formulas used in electrical engineering\n● Basic Formulas and Calculations ●\nRelationship of the physical and electrical quantities (parameters) \nElectric voltage V, amperage I, resistivity R, impedance Z, wattage and power P\nVolt V, ampere A, resistance and impedance ohm Ω, and watt W\nThe nominal impedance Z = 4, 8, and 16 ohms (loudspeakers) is often assumed as resistance R.\nOhm's law equation (formula): V = I × R and the power l\n…(further down)\nPower Formula 1 – Electrical power equation: Power P = I × V = R × I2 = V2 ⁄ R\nwhere power P is in watts, voltage V is in volts and current I is in amperes (DC).\nIf there is AC, look also at the power factor PF = cos φ and φ = power factor angle\n(phase angle) between voltage and amperage.\n…(further down)\nP = I × V I = P / V V = P / I\nA magic triangle can be used to calculate all formulas easily. You hide with\na finger the value to be calculated. The other two values show then how to do the calculation.\nCalculations: Ohm's law - Ohm's magic triangle\n…(further down)\nZ = impedance (ohms), P = power (watts), φ = power factor angle, VAR = volt-amperes (reactive)\nCurrent (single phase): I = P / Vp×cos φ Current (3 phases): I = P / √3 Vl×cos φ or I = P / 3 Vp×cos φ\n…(more text below)\n(58 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "cec0a78c2dbabba1",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 24,
+     "value": "12"
+    },
+    {
+     "verb": "fill",
+     "el": 25,
+     "value": "3"
+    },
+    {
+     "verb": "click",
+     "el": 28
+    }
+   ]
+  },
+  "s": 1.12,
+  "chars": 1257,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"cec0a78c2dbabba1\",\"did\":[\"- fill textbox \\\"E\\\" = \\\"12\\\" -> ok\",\"- fill textbox \\\"I\\\" = \\\"3\\\" -> ok\",\"- click button \\\"calculate\\\" -> ok\"]}\nURL: https://sengpielaudio.com/calculator-ohm.htm\nTITLE: Voltage current resistance and electric power general basic electrical formulas mathematical calculations calculator formula for power calculating energy work equation power law watts understandimg general electrical pie chart electricity calculation electrical emf voltage power formula equation two\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [17] link \"power\" href=http://www.google.com/search?hl=en&q=sengpielaudio.com+electrical+power&filte\n- [24] textbox \"E\" near \"Voltage or volts E or V volts V\"\n- [25] textbox \"I\" near \"Amperage or current I amperes, amps A\"\n- [26] textbox \"R\" near \"Resistivity or resistance R ohms Ω\"\n- [27] textbox \"P\" near \"Wattage or power P watts W\"\n+ [24] textbox \"E\" near \"Voltage or volts E or V volts V\" value=\"12\"\n+ [25] textbox \"I\" near \"Amperage or current I amperes, amps A\" value=\"3\"\n+ [26] textbox \"R\" near \"Resistivity or resistance R ohms Ω\" value=\"4\"\n+ [27] textbox \"P\" near \"Wattage or power P watts W\" value=\"36\"\nNEW ON THE PAGE:\nBox \"R\": 4\nBox \"P\": 36"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "cec0a78c2dbabba1",
+   "answer": "36",
+   "evidence": "Box \"P\": 36"
+  },
+  "s": 0.33,
+  "chars": 149,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"36\",\"evidence\":\"Box \\\"P\\\": 36\",\"url\":\"https://sengpielaudio.com/calculator-ohm.htm\",\"by\":\"you\",\"saved\":true}"
+ }
+]

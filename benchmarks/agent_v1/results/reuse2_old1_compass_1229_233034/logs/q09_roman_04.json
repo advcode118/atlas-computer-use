@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "2026 as roman numeral",
+   "start_url": "https://novaroma.org/via_romana/numbers.html",
+   "values": {
+    "number": "2026"
+   },
+   "look": "MMXXVI"
+  },
+  "s": 1.69,
+  "chars": 406,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"MMXXVI\",\"answers\":\"Use the converter: what is 2026 in Roman numerals?\",\"evidence\":\"Box \\\"Handy Roman numeral converter\\\": MMXXVI\",\"url\":\"https://novaroma.org/via_romana/numbers.html\",\"by\":\"saved route\",\"skill_id\":\"act_7f0c4a53509be6d2\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

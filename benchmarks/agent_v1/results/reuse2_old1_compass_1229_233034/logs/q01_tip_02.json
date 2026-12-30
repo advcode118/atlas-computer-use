@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the tip calculator: what is the tip on a bill of $118.40 at 15%, for 4 people?",
+   "start_url": "https://www.calculatorpro.com/calculator/tip-calculator/",
+   "values": {
+    "bill": "118.40",
+    "tip": "15",
+    "people": "4"
+   }
+  },
+  "s": 4.84,
+  "chars": 196,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$17.76\",\"evidence\":\"Tip $17.76 15 %\",\"url\":\"https://www.calculatorpro.com/calculator/tip-calculator/\",\"by\":\"saved route\",\"skill_id\":\"act_bd4151b9970fcf3a\"}"
+ }
+]

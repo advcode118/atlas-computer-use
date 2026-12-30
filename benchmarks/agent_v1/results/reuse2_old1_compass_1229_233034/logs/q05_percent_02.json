@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator: what is 35% of 460?",
+   "start_url": "https://www.percentage-off-calculator.com/",
+   "values": {
+    "percentage": "35",
+    "number": "460"
+   }
+  },
+  "s": 2.22,
+  "chars": 180,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"161\",\"evidence\":\"Box \\\"pt3\\\": 161\",\"url\":\"https://www.percentage-off-calculator.com/\",\"by\":\"saved route\",\"skill_id\":\"act_08375a934fc8e495\"}"
+ }
+]

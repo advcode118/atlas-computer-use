@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the voltage divider calculator with source voltage 15 volts, resistance 1 of 200 ohms and output voltage 5 volts to find resistance 2 in ohms.",
+   "start_url": "https://ohmslawcalculator.com/voltage-divider-calculator",
+   "values": {
+    "source voltage": "15",
+    "resistance 1": "200",
+    "output voltage": "5"
+   },
+   "allow_sends": true
+  },
+  "s": 4.92,
+  "chars": 209,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"0.366\",\"evidence\":\"Box \\\"output voltage\\\": 0.366\",\"url\":\"https://ohmslawcalculator.com/voltage-divider-calculator\",\"by\":\"saved route\",\"skill_id\":\"act_827d35243c467f83\"}"
+ }
+]

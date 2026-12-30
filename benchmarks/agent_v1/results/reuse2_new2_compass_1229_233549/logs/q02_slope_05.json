@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use slope calculator to find y intercept for (1, 9) and (3, 15)",
+   "start_url": "https://www.basic-mathematics.com/slope-calculator",
+   "values": {
+    "x1": "1",
+    "y1": "9",
+    "x2": "3",
+    "y2": "15"
+   }
+  },
+  "s": 4.49,
+  "chars": 386,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"3\",\"answers\":\"Use the slope calculator for (1, 9) and (3, 15)\",\"evidence\":\"The slope of the line is 3.\",\"url\":\"https://www.basic-mathematics.com/slope-calculator\",\"by\":\"saved route\",\"skill_id\":\"act_6b256bb9398e60f5\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

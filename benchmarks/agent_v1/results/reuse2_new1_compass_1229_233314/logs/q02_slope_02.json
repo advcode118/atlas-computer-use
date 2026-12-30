@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the slope calculator for (1, 4) and (5, 24)",
+   "start_url": "https://www.basic-mathematics.com/slope-calculator",
+   "values": {
+    "x1": "1",
+    "y1": "4",
+    "x2": "5",
+    "y2": "24"
+   },
+   "allow_sends": true
+  },
+  "s": 4.88,
+  "chars": 389,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"5\",\"answers\":\"Use slope calculator for points (1, 4) and (5, 24)\",\"evidence\":\"The slope of the line is 5.\",\"url\":\"https://www.basic-mathematics.com/slope-calculator\",\"by\":\"saved route\",\"skill_id\":\"act_bc39b7ce77bea463\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

@@ -1,0 +1,36 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find slope between (2,1) and (8,19)",
+   "start_url": "https://www.basic-mathematics.com/slope-calculator",
+   "values": {
+    "x1": "2",
+    "y1": "1",
+    "x2": "8",
+    "y2": "19"
+   },
+   "allow_sends": true
+  },
+  "s": 1.4,
+  "chars": 3655,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e04c6c2c8a4defc7\",\"saved_routes\":[{\"skill_id\":\"act_395b209b034dcd1e\",\"task\":\"Use the slope calculator for points ({x1}, {y1}) and ({x2}, {y2})\",\"params\":[\"x1\",\"x2\",\"y1\",\"y2\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.basic-mathematics.com/slope-calculator\nTITLE: Slope Calculator\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"Basic-mathematics.com\" rect=(24,7,193x58); canvas \"graphCanvas\" rect=(402,697,720x720)\nELEMENTS (use the number in `el`):\n[0] button \"Manage Settings\" in dialog\n[1] button \"Accept All\" in dialog\n[2] button \"EN\" in dialog\n[4] textbox \"Search all lessons\" type=search near \"BASICMATHEMATICSCM\"\n[8] link \"Home\" href=/\n[9] link \"Basic Mathematics Blog\"\n[10] link \"Math Glossary\"\n[11] button \"Test Prep\"\n[12] link \"SAT Math Prep\"\n[13] button \"Worksheets\"\n[14] link \"Basic math worksheets\"\n[15] link \"Algebra Worksheets\"\n[16] link \"Geometry Worksheets\"\n[17] button \"Basic Math\"\n[18] link \"Basic Math Word Problems\"\n[19] link \"Basic Math Calculators\"\n[20] button \"Algebra\"\n[21] link \"Algebra Lessons\"\n[26] button \"Geometry\"\n[31] button \"Special Math Topics\"\n[34] button \"Applied math\"\n[39] button \"Math Tests\"\n[44] button \"Math Games\"\n[50] textbox \"x₁\" type=number near \"Point 1:\"\n[51] textbox \"y₁\" type=number near \"Point 1:\"\n[52] textbox \"x₂\" type=number near \"Point 2:\"\n[53] textbox \"y₂\" type=number near \"Point 2:\"\n[54] button \"Calculate\"\n[55] button \"Reset\"\n[56] button \"Zoom In\" near \"Zoom Out\"\n[57] button \"Pan Left\"\n[58] button \"Pan Up\"\n[59] button \"Pan Down\"\n[60] button \"Pan Right\"\n[61] button \"Zoom Out\"\n[63] img \"Slope formula\"\n[64] link \"What is slope?\"\nPAGE TEXT:\nBASICMATHEMATICSCM\nSearch all lessons\nHome › Geometry Lessons › Slope calculator\nSlope calculator\nGiven two points, this slope calculator will compute the slope and show step-by-step how to find the slope-intercept form and point-slope form of the line.\nPoint 1:\n(\n,\n)\nPoint 2:\n(\n,\n)\nCalculate Reset\nZoom In\n←\n↑\n↓\n→\nZoom Out\nHow to Find the Slope and Forms of an Equation\nGuidelines to follow when using the slope calculator\nUse this calculator only to check your answers. You are responsible to know how to compute the slope and get the slope-intercept form of the line.\nGiven two points  (5, 2) and (1, 1), you can enter (5, 2) in the boxes labeled \"(x1, y1)\" or the boxes labeled \"(x2, y2)\". You will still get the same answer.\nIf you type (5,2) in the boxes labeled \"(x2, y2)\" and (1,1) in the boxes labeled \"(x1, y1)\", the calculator will show 0.25 in the box labeled \"Slope = m =\"\nTypes of slope \nThe slope of a line can be positive, negative, zero, or undefined.\nIf x1 = x2, the calculator wil\n…(further down)\nIf y1 = y2, the calculator will display \"0\"\nWith a negative slope, you will need see a negative sign \"-\" while a positive slope will display no sign.\nIf you do not know how to find the slope or you need to remind yourself how to find the slope, check this lesson to get a thorough review.\nBrief review on how to find the slope and the slope-intercept form without a slope calculator.\nIf you want to find the slope using the two points (2,9) and (12,3), you can use the following formula:\nSlope = m =\ny1 - y2\nx1 - x2\nLet (x1, y1) = (12,3) and (x2, y2) = (2,9)\nSlope = m =\n3 - 9\n12 - 2\nSlope = m =\n-6\n10\n…(further down)\nThe slope calculator will also show that the slope-intercept form is y = -0.6x + 10.2\nHere is how to find the slope-intercept form.\n…(more text below)\n(35 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the slope calculator for points (2, 1) and (8, 19)",
+   "skill_id": "act_395b209b034dcd1e",
+   "values": {
+    "x1": "2",
+    "y1": "1",
+    "x2": "8",
+    "y2": "19"
+   },
+   "allow_sends": true
+  },
+  "s": 6.48,
+  "chars": 197,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"3\",\"evidence\":\"The slope of the line is 3.\",\"url\":\"https://www.basic-mathematics.com/slope-calculator\",\"by\":\"saved route\",\"skill_id\":\"act_395b209b034dcd1e\"}"
+ }
+]

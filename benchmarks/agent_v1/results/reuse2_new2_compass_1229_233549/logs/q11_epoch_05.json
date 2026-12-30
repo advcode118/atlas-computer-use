@@ -1,0 +1,45 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter: in which year does the Unix timestamp 987654321 fall, in GMT?",
+   "start_url": "https://www.epochconverter.com/",
+   "values": {
+    "timestamp": "987654321",
+    "timezone": "GMT"
+   },
+   "look": "GMT",
+   "allow_sends": true
+  },
+  "s": 4.63,
+  "chars": 3362,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2a21f4848a3e0d1d\",\"saved_steps\":{\"for\":\"Use the converter: on which day of the week does the Unix timestamp {timestamp} fall, in GMT?\",\"done_with\":{\"timestamp\":\"987654321\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.epochconverter.com/\nTITLE: Epoch Converter - Unix Timestamp Converter\nELEMENTS (use the number in `el`):\n[1] button \"Theme\" near \"Epoch Converter\"\n[2] button \"Preferences\" near \"Epoch Converter\"\n[3] link \"Unix epoch time\" near \"The current Unix epoch time is 1798587483\" href=/clock\n[4] timer \"1798587483\" near \"The current Unix epoch time is 1798587483\"\n[5] button \"Show in milli-, micro-, and nanoseconds\" near \"1798587483\"\n[6] textbox \"Timestamp\" near \"Timestamp to readable date\" value=\"987654321\"\n[7] button \"Timestamp to readable date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\")\n[9] button \"Change timestamp unit\"\n[10] button \"Copy: UTC\" near \"Assuming that this timestamp is in seconds\"\n[11] button \"Copy: Local time\" near \"Assuming that this timestamp is in seconds\"\n[13] button \"More date formats\" near \"Assuming that this timestamp is in seconds\"\n[14] button \"Copy: HTTP date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\")\n[15] textbox \"Year\" near \"Yr\" value=\"2026\"\n[16] textbox \"Month\" value=\"12\"\n[17] textbox \"Day\" near \"Hr\" value=\"29\"\n[23] button \"Date to timestamp\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"UTC\"\n[25] button \"Date to timestamp\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"Input: ISO 8601/RFC 3339, D-M-Y, M/D/Y, Y-M-D, relative date\"\n[26] button \"Year\" near \"Month\"\n[27] button \"Month\" near \"Year\"\n[28] button \"Day\" near \"Year\"\n[29] textbox \"Year\" near \"Yr\" value=\"2026\"\n[34] button \"Convert\" near \"Timestamps by month\"\n[35] link \"Timestamps by month\" href=/timestamp-list#month\n[36] button \"Convert seconds\" near \"Compare timestamps\"\n[37] button \"Compare timestamps\"\n[40] link \"Year 2038 problem\" near \"The Unix epoch (also called Unix time, POSIX time, or a Unix\"\n[45] button \"Unix time / epoch\" expanded\n[47] link \"Batch converter\" href=/batch\n[48] link \"Time zone converter\" href=/timezones\n[49] link \"Timestamp list\"\n[50] link \"Calendar with timestamps\" href=/calendar/2027\n[51] link \"Unix hex timestamp\" href=/hex\n[55] button \"Other converters\" near \"LDAP timestamp\" expanded\n[56] link \"LDAP timestamp\" href=/ldap\n[60] link \"UUID/ULID timestamp\" near \"LDAP timestamp\" href=/uuid\n[61] link \"MongoDB ObjectId timestamp\" near \"LDAP timestamp\" href=/mongodb-objectid\n[62] link \"Firebase push ID timestamp\" near \"LDAP timestamp\" href=/firebase-push-id\n[67] link \"NTP timestamp\" near \"LDAP timestamp\" href=/ntp\nPAGE TEXT:\nBox \"Hours\": 23\nBox \"Minutes\": 38\nBox \"Seconds\": 00\nBox \"Date string\": 2026-12-29T23:38:00Z\nBox \"Seconds\": 1209600\nSkip \n…\nLINES THAT SAY \"GMT\":\ntime.Unix(1800000000, 0)\nR\tas.numeric(Sys.time())\nas.POSIXct(1800000000, origin=\"1970-01-01\", tz=\"GMT\")\nKotlin (2.3+)\tkotlin.time.Clock.System.now().epochSeconds\nkotlin.time.Instant.fromEpochSeconds(1800000000).toString()\n(117 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "2a21f4848a3e0d1d",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "2001"
+    }
+   ]
+  },
+  "s": 0.04,
+  "chars": 313,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2a21f4848a3e0d1d\"}\nSupports Unix timestamps in seconds, milliseconds, microseconds and nanoseconds.\nAssuming that this timestamp is in seconds\nUTC: Thursday, 19 April 2001 at 04:25:21\nLocal time: Thursday, 19 April 2001 at 05:25:21\n UTC+01:00 DST\nRelative: 26 years ago"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "2a21f4848a3e0d1d",
+   "answer": "2001",
+   "evidence": "UTC: Thursday, 19 April 2001 at 04:25:21"
+  },
+  "s": 0.18,
+  "chars": 165,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"2001\",\"evidence\":\"UTC: Thursday, 19 April 2001 at 04:25:21\",\"url\":\"https://www.epochconverter.com/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

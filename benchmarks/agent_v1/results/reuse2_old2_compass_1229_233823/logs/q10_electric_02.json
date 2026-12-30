@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator: a voltage of 24 volts drives a current of 4 amperes. What is the power in watts?",
+   "start_url": "https://www.sengpielaudio.com/calculator-ohm.htm",
+   "values": {
+    "voltage": "24",
+    "current": "4"
+   },
+   "allow_sends": true
+  },
+  "s": 2.29,
+  "chars": 178,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"96\",\"evidence\":\"Box \\\"P\\\": 96\",\"url\":\"https://sengpielaudio.com/calculator-ohm.htm\",\"by\":\"saved route\",\"skill_id\":\"act_7d5566e126a8d9f4\"}"
+ }
+]

@@ -1,0 +1,47 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter: what is 1984 in Roman numerals?",
+   "start_url": "https://novaroma.org/via_romana/numbers.html",
+   "values": {
+    "number": "1984"
+   },
+   "allow_sends": true
+  },
+  "s": 4.27,
+  "chars": 2498,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e8bf91f34df38d17\"}\nURL: https://novaroma.org/via_romana/numbers.html\nTITLE: Roman Numerals\nELEMENTS (use the number in `el`):\n[0] link \"\" near \"On Roman Numerals\" href=../main.html\n[1] textbox \"\" near \"Handy Roman numeral converter\"\n[2] button \"Convert\" near \"Handy Roman numeral converter\" value=\"Convert\"\n[3] link \"Arik Segal\" href=mailto:rifraf@netvision.net.il\n[4] link \"Via Romana\" near \"Via Romana | Master Index\" href=index.html\n[5] link \"Master Index\" near \"Via Romana | Master Index\"\nPAGE TEXT:\nOn Roman Numerals\nHandy Roman numeral converter\nType a number (like 14) or a Roman number (like XIV), and click 'Convert':\nScript courtesy\nArik Segal\nThe Romans were active in trade and commerce, and from the time of learning to write they needed a way to indicate numbers. The system they developed lasted many centuries, and still sees some specialized use today.\nRoman numerals traditionally indicate the order of rulers or ships who share the same name (i.e. Queen Elizabeth II). They are also sometimes still used in the publishing industry for copyright dates, and on cornerstones and gravestones when the owner of a building or the family of the deceased wishes to create an impression of classical dignity. The Roman numbering system also lives on in our languages, which still use Latin word roots to express numerical ideas. A few examples: unilateral, duo, quadricep, septuagenarian, decade, milliliter.\nThe big differences between Roman and Arabic numerals (the ones we use today) are tha\n…(further down)\nV So the Romans moved on to the symbol for 5 - V. Placing I in front of the V — or placing any smaller number in front of any larger number — indicates subtraction. So IV means 4. After V comes a series of additions - VI means 6, VII means 7, VIII means 8.\n…(further down)\nD D stands for 500. As you can probably guess by this time, CD means 400. So CDXLVIII is 448. (See why we switched systems?)\nM M is 1,000. You see a lot of Ms because Roman numerals are used a lot to indicate dates. For instance, this page was written in the year of Nova Roma's founding, 1998 CE (Common Era; Christians use AD for Anno Domini, \"year of our Lord\"). That year is written as MCMXCVIII. But wait! Nova Roma counts years from the founding of Rome, ab urbe condita. By that reckoning Nova Roma was founded in 2751 a.u.c. or MMDCCLI.\nV\n…(further down)\nVia Romana | Master Index\n…(more text below)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e8bf91f34df38d17",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 1,
+     "value": "1984"
+    },
+    {
+     "verb": "click",
+     "el": 2
+    }
+   ]
+  },
+  "s": 0.76,
+  "chars": 763,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e8bf91f34df38d17\",\"did\":[\"- fill textbox \\\"\\\" = \\\"1984\\\" -> ok\",\"- click button \\\"Convert\\\" -> ok\"]}\nURL: https://novaroma.org/via_romana/numbers.html\nTITLE: Roman Numerals\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [0] link \"\" near \"On Roman Numerals\" href=../main.html\n- [1] textbox \"\" near \"Handy Roman numeral converter\"\n+ [1] textbox \"\" near \"Handy Roman numeral converter\" value=\"MCMLXXXIV\"\nafter: PAGE TEXT:\n+ Box \"Handy Roman numeral converter\": MCMLXXXIV\nafter: Roman numerals traditionally indicate the order of rulers or ships who share the same name (i.e. Que\n- The big differences between Roman and Arabic numerals (the ones we use today) are tha\n+ The big differences between Roman and "
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e8bf91f34df38d17",
+   "answer": "MCMLXXXIV",
+   "evidence": "Box \"Handy Roman numeral converter\": MCMLXXXIV"
+  },
+  "s": 0.21,
+  "chars": 191,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"MCMLXXXIV\",\"evidence\":\"Box \\\"Handy Roman numeral converter\\\": MCMLXXXIV\",\"url\":\"https://novaroma.org/via_romana/numbers.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use calculator for wind chill at 25 degrees Fahrenheit and 10 mph, round to whole degree",
+   "start_url": "https://www.weather.gov/epz/wxcalc_windchill",
+   "values": {
+    "temperature": "25",
+    "speed": "10"
+   }
+  },
+  "s": 2.36,
+  "chars": 409,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"15.1\",\"answers\":\"Calculate wind chill at 25 degrees Fahrenheit and 10 mph, round to a whole degree.\",\"evidence\":\"Box \\\"Fahr\\\": 15.1\",\"url\":\"https://www.weather.gov/epz/wxcalc_windchill\",\"by\":\"saved route\",\"skill_id\":\"act_1bd740452a537bdc\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

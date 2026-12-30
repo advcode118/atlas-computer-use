@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use calculator to find power in watts for 24 volts and 4 amperes",
+   "start_url": "https://www.sengpielaudio.com/calculator-ohm.htm",
+   "values": {
+    "voltage": "24",
+    "current": "4"
+   }
+  },
+  "s": 2.24,
+  "chars": 372,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"96\",\"answers\":\"Use calculator for power with 24 volts and 4 amperes\",\"evidence\":\"Box \\\"P\\\": 96\",\"url\":\"https://sengpielaudio.com/calculator-ohm.htm\",\"by\":\"saved route\",\"skill_id\":\"act_a52b874801133618\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

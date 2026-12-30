@@ -1,0 +1,55 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "38 m in ft (2 decimals)",
+   "start_url": "https://www.digitaldutch.com/unitconverter/length.htm",
+   "values": {
+    "amount": "38",
+    "from": "m",
+    "to": "ft",
+    "decimals": "2"
+   }
+  },
+  "s": 1.72,
+  "chars": 1087,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"345617454a5cd3c2\"}\nURL: https://www.digitaldutch.com/unitconverter/length.htm\nTITLE: Convert Length - Unit Converter\nELEMENTS (use the number in `el`):\n[0] link \"digital dutch - est. 1999 amsterdam\"\n[1] button \"Settings Max number of digits\"\n[2] link \"Angle\"\n[3] link \"Area\"\n[4] link \"Bits & Bytes\"\n[5] link \"Currency\"\n[6] link \"Density\"\n[7] link \"Electric Current\"\n[8] link \"Energy\"\n[9] link \"Force\"\n[10] link \"Fuel Consumption\"\n[11] link \"Length\"\n[12] link \"Mass\"\n[13] link \"Power\"\n[19] textbox \"\" type=number near \"ångströms [Å]\" value=\"1\"\n[20] combobox \"\" near \"ångströms [Å]\" value=\"meters [m]\" options=[\"ångströms [Å]\", \"astronomical units [au]\", \"barleycorns\", \"cables\", \"centimeters [cm]\", \"chains (surveyors')\"] (31 in all)\n[21] button \"Share this conversion\"\nPAGE TEXT:\nBox \"ångströms [Å]\": 1\nBox \"ångströms [Å]\": 1.000000\nUnit Converter\nConvert Length\nFrom\nTo\ninfo@digitaldutch.com · Tips · Disclaimer\nAlso from Digital Dutch: MiniDisc Label Maker · In de drup, Dutch rain radar\n(12 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "345617454a5cd3c2",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 19,
+     "value": "38"
+    },
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "combobox | feet | textbox"
+    }
+   ]
+  },
+  "s": 1.15,
+  "chars": 966,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"345617454a5cd3c2\",\"did\":[\"- fill textbox \\\"\\\" = \\\"38\\\" -> ok\"]}\nURL: https://www.digitaldutch.com/unitconverter/length.htm?from=meters&to=meters&value=38\nTITLE: Convert Length - Unit Converter\nELEMENTS (use the number in `el`):\n[1] button \"Settings Max number of digits\"\n[19] textbox \"\" type=number near \"ångströms [Å]\" value=\"38\"\n[20] combobox \"\" near \"ångströms [Å]\" value=\"meters [m]\" options=[\"ångströms [Å]\", \"astronomical units [au]\", \"barleycorns\", \"cables\", \"centimeters [cm]\", \"chains (surveyors')\"] (31 in all)\n[21] button \"Share this conversion\"\nPAGE TEXT:\nBox \"ångströms [Å]\": 38.000000\nUnit Converter\nConvert Length\nFrom\nTo\ninfo@digitaldutch.com · Tips · Disclaimer\nAlso from\n…\nLINES THAT SAY \"combobox | feet | textbox\":\nems (pica)\nfathoms\nfeet (UK & US)\nfeet (US survey)\nfurlongs\nhands\n…\nems (pica)\nfathoms\nfeet (UK & US)\nfeet (US survey)\nfurlongs\nhands\n(25 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "345617454a5cd3c2",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.digitaldutch.com/unitconverter/length.htm?from=meters&to=feet&value=38"
+    }
+   ]
+  },
+  "s": 0.81,
+  "chars": 376,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"345617454a5cd3c2\",\"did\":[\"- goto = \\\"https://www.digitaldutch.com/unitconverter/length.htm?from=meters&to=feet&value=38\\\" -> ok\"]}\nURL: https://www.digitaldutch.com/unitconverter/length.htm?from=meters&to=meters&value=38\nTITLE: Convert Length - Unit Converter\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ }
+]

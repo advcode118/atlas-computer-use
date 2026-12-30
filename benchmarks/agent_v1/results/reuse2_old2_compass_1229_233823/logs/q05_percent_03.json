@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "A town has 850 voters and 24 percent of them stayed at home. How many people is that?",
+   "start_url": "https://www.percentage-off-calculator.com/",
+   "values": {
+    "voters": "850",
+    "percent": "24"
+   },
+   "look": "204"
+  },
+  "s": 1.0,
+  "chars": 3365,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"6930f8439b2a5919\",\"saved_routes\":[{\"skill_id\":\"act_08375a934fc8e495\",\"task\":\"Use the calculator: what is {percent}% of {number}?\",\"params\":[\"number\",\"percent\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.percentage-off-calculator.com/\nTITLE: Percent Off Calculator | Percentage Calculator off\nELEMENTS (use the number in `el`):\n[0] link \"Got it!\"\n[1] link \"More info\" href=http://www.percentage-off-calculator.com/privacy.php\n[2] link \"PERCENTAGE CALCULATOR\" near \"PERCENTAGE OFF CALCULATOR\" href=/percentage-calculator.php\n[4] link \"DIFFERENCE\" near \"PERCENTAGE CALCULATOR\" href=/percent-difference.php\n[5] link \"PERCENTAGE INCREASE\" near \"PERCENTAGE CALCULATOR\" href=/percent/\n[8] link \"PERCENTAGE CHANGE\" near \"PERCENTAGE CALCULATOR\" href=/percentage/\n[9] textbox \"pt1\" near \"What is % of ? % Answer\" value=\"10\"\n[10] textbox \"pt2\" near \"of ?\" value=\"50\"\n[11] button \"Calculate\" value=\"Calculate\"\n[12] textbox \"pt3\" near \"What is % of ? % Answer\" value=\"0\"\n[14] link \"Percentage off calculator\" near \"Percentage off calculator |Percentage difference calculator \" href=https://www.percentage-off-calculator.com\n[15] link \"Percentage difference calculator\" near \"Percentage off calculator |Percentage difference calculator \" href=/percent-difference.php\n[16] link \"Tip calculator\" near \"Percentage off calculator |Percentage difference calculator \" href=/tip.php\nPAGE TEXT:\nGot it!\nThis website uses cookies and other tracking technology to show personalise content and targeted ads, to analyse our website traffic, and to understand where our visitors are coming from. By continuing to use this website you are giving consent to cookies being used. More info\nSkip to content\nDecember 29, 2026\nPERCENTAGE CALCULATOR\nPERCENTAGE OFF CALCULATOR\nPERCENTAGE INCREASE\nPERCENTAGE CHANGE\nPercent Off Calculator\nPercent off Calculator is a calculator for percentage off. It is a free online percentage of a number calculator tool that calculate percentage off with percentage discount formula.\nIt is a great calculator for percentage off which uses percentage discount formula to get percentage off values and to get percentage discount over time. our tool is very easy to use, and it is free\nWhat is          % of     ?        % Answer\nPercentage off calculator tool calculates percent off , increase and decrease with percentage discount formula. it is a javascript percent off app\n…(further down)\nThis can also be used as discount application for calculating shopping discounts, coupon off, body fat, gross profit, weight loss, love, tax, population increase & decrease, sales profit. Once you know the values, to determine the % is easy .\nHoliday sale and property taxes, presidential ballot and lottery winning probability, chemical substance concentration, and engine effectiveness. What do those points have in common? Percentages!People love using all of them in almost every aspect of existence.\nShops advertise discounts upon products with up in order to 50% off orders. The particular new president had already been supported by 60% of residents in the last election. The optimum concentration of citric acidity in the solution gets to 37%.\n…(more text below)\n(No line says \"204\".)\n(4 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator: what is 24% of 850?",
+   "start_url": "https://www.percentage-off-calculator.com/",
+   "skill_id": "act_08375a934fc8e495",
+   "values": {
+    "percent": "24",
+    "number": "850"
+   }
+  },
+  "s": 3.31,
+  "chars": 180,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"204\",\"evidence\":\"Box \\\"pt3\\\": 204\",\"url\":\"https://www.percentage-off-calculator.com/\",\"by\":\"saved route\",\"skill_id\":\"act_08375a934fc8e495\"}"
+ }
+]

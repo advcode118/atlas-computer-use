@@ -1,0 +1,31 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is 35% of 460?",
+   "start_url": "https://www.percentage-off-calculator.com/",
+   "values": {
+    "percentage": "35",
+    "number": "460"
+   }
+  },
+  "s": 1.01,
+  "chars": 2001,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"302d4c4de400d37e\",\"saved_routes\":[{\"skill_id\":\"act_08375a934fc8e495\",\"task\":\"Use the calculator: what is {percent}% of {number}?\",\"params\":[\"number\",\"percent\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.percentage-off-calculator.com/\nTITLE: Percent Off Calculator | Percentage Calculator off\nELEMENTS (use the number in `el`):\n[0] link \"Got it!\"\n[1] link \"More info\" href=http://www.percentage-off-calculator.com/privacy.php\n[9] textbox \"pt1\" near \"What is % of ? % Answer\" value=\"10\"\n[10] textbox \"pt2\" near \"of ?\" value=\"50\"\n[11] button \"Calculate\" value=\"Calculate\"\n[12] textbox \"pt3\" near \"What is % of ? % Answer\" value=\"0\"\n[14] link \"Percentage off calculator\" href=https://www.percentage-off-calculator.com\n[15] link \"Percentage difference calculator\" href=/percent-difference.php\nPAGE TEXT:\nGot it!\nThis website uses cookies and other tracking technology to show personalise content and targeted ads, to analyse our website traffic, and to understand where our visitors are coming from. By continuing to use this website you are giving consent to cookies being used. More info\nSkip to content\nDecember 29, 2026\nPercent Off Calculator\nPercent off Calculator is a calculator for percentage off. It is a free online percentage of a number calculator tool that calculate percentage off with percentage discount formula.\nIt is a great calculator for percentage off which uses percentage discount formula to get percentage off values and to get percentage discount over time. our tool is very easy to use, and it is free\nWhat is          % of     ?        % Answer\nPercentage off calculator tool calculates percent off , increase and decrease with percentage discount formula. it is a javascript percent off application.\npercent off formula\nThe % formula is very simple and easy , if you know the \n…(more text below)\n(9 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator: what is 35% of 460?",
+   "skill_id": "act_08375a934fc8e495",
+   "start_url": "https://www.percentage-off-calculator.com/",
+   "values": {
+    "percent": "35",
+    "number": "460"
+   }
+  },
+  "s": 3.31,
+  "chars": 180,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"161\",\"evidence\":\"Box \\\"pt3\\\": 161\",\"url\":\"https://www.percentage-off-calculator.com/\",\"by\":\"saved route\",\"skill_id\":\"act_08375a934fc8e495\"}"
+ }
+]

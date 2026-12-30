@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter: which day of the week was 4 October 1957 in the Gregorian calendar?",
+   "start_url": "https://www.rosettacalendar.com/",
+   "values": {
+    "day": "4",
+    "month": "October",
+    "year": "1957",
+    "calendar": "Gregorian"
+   }
+  },
+  "s": 1.45,
+  "chars": 176,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Friday\",\"evidence\":\"Day of week: Friday\",\"url\":\"https://www.rosettacalendar.com/\",\"by\":\"saved route\",\"skill_id\":\"act_36507685faf60a56\"}"
+ }
+]

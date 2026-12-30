@@ -1,0 +1,59 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find weekday of 9 nov 1989, gregorian",
+   "start_url": "https://www.rosettacalendar.com/",
+   "values": {
+    "day": "9",
+    "month": "nov",
+    "year": "1989",
+    "calendar": "gregorian"
+   }
+  },
+  "s": 0.54,
+  "chars": 3771,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0c032e3547a3cf01\"}\nURL: https://www.rosettacalendar.com/\nTITLE: Rosetta Calendar\nELEMENTS (use the number in `el`):\n[0] link \"Rosetta Stone\" href=https://www.google.com/search?hl=en&ie=UTF-8&oe=UTF-8&q=%22R…\n[1] checkbox \"Show Gregorian\" type=checkbox near \"Options:\" value=\"on\" checked\n[2] checkbox \"Show Julian\" type=checkbox near \"Options:\" value=\"on\" checked\n[3] checkbox \"Show Hebrew\" type=checkbox near \"Options:\" value=\"on\" checked\n[4] button \"Apply\" value=\"Apply\"\n[5] link \"Links\"\n[6] link \"Source code in C\" href=/SDNCAL20.ZIP\n[7] textbox \"grday\" near \"This is the calendar accepted world wide for commercial use.\" value=\"29\"\n[8] combobox \"grmonth\" near \"This is the calendar accepted world wide for commercial use.\" value=\"December\" options=[\"November\"] (12 in all)\n[9] textbox \"gryear\" near \"This is the calendar accepted world wide for commercial use.\" value=\"2026\"\n[10] radio \"BC\" type=radio near \"This is the calendar accepted world wide for commercial use.\" value=\"-1\" unchecked\n[11] radio \"AD\" type=radio near \"This is the calendar accepted world wide for commercial use.\" value=\"1\" checked\n[12] button \"Convert\" near \"This is the calendar accepted world wide for commercial use.\" value=\"Convert\"\n[13] link \"[more information]\" near \"This is the calendar accepted world wide for commercial use.\" href=calendars.html#Gregorian\n[14] textbox \"juday\" near \"This calendar is the predecessor of the Gregorian calendar. \" value=\"16\"\n[15] combobox \"jumonth\" near \"This calendar is the predecessor of the Gregorian calendar. \" value=\"December\" options=[\"November\"] (12 in all)\n[16] textbox \"juyear\" near \"This calendar is the predecessor of the Gregorian calendar. \" value=\"2026\"\n[17] radio \"BC\" type=radio near \"This calendar is the predecessor of the Gregorian calendar. \" value=\"-1\" unchecked\n[18] radio \"AD\" type=radio near \"This calendar is the predecessor of the Gregorian calendar. \" value=\"1\" checked\n[19] button \"Convert\" near \"This calendar is the predecessor of the Gregorian calendar. \" value=\"Convert\"\n[21] textbox \"heday\" near \"Tishri\" value=\"19\"\n[22] combobox \"hemonth\" near \"Tishri\" value=\"Tevet\" options=[\"Tishri\", \"Heshvan\", \"Kislev\", \"Tevet\", \"Shevat\", \"Adar I\"] (13 in all)\n[23] textbox \"heyear\" near \"Tishri\" value=\"5787\"\n[24] button \"Convert\" near \"Tishri\" value=\"Convert\"\n[25] link \"[more information]\" near \"Tishri\" href=calendars.html#Hebrew\nPAGE TEXT:\nRosetta Calendar SM\nA Calendar Conversion Service\nWhat is Rosetta?\nRosetta Calendar is named after the Rosetta Stone, an ancient tablet found in Egypt. It allowed scholars to finally decipher hieroglyphics because it contains the same message written in hieroglyphics, demotic and Greek, just as Rosetta Calendar displays the same date in multiple calendar systems.\nOptions:\nShow Gregorian\nShow Julian\nShow Hebrew\nMore information:\nLinks\nSource code in C\nDecember 29, 2026 AD\nDay of week:\tTuesday\n(Astronomical) Julian Date:\t2461404\n(Business) Julian Date:\t2026.363\nGregorian calendar\nBCAD \nThis is the calendar accepted world wide for commercial use. It was introduced in 1582 by Pope Gregory XIII to correct inaccuracies in the Julian calendar's placement of leap years, but many countries did not accept it until years later. For example, Britain in 1752, Russia in 1918 and Greece in 1923. [more information]\t \t\n  December 2026 AD\n       1  2  3  4  5 \n 6  7  8  9 10 11 12 \n13 14 15 16 17 18 19 \n…(further down)\nBCAD\nThis calendar is the predecessor of the Gregorian calendar. It was created in 46 BC by Julias Caesar, but has a less accurate leap year rule and by 1582 it had drifted 10 days relative to the seasons. [more information]\nDecember 2026 AD\n1 2 3 4 5 6\n…(more text below)\n(2 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "0c032e3547a3cf01",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "9"
+    },
+    {
+     "verb": "choose",
+     "el": 8,
+     "value": "November"
+    },
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "1989"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 0.81,
+  "chars": 4440,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0c032e3547a3cf01\",\"did\":[\"- fill textbox \\\"grday\\\" = \\\"9\\\" -> ok\",\"- choose combobox \\\"grmonth\\\" = \\\"November\\\" -> ok\",\"- fill textbox \\\"gryear\\\" = \\\"1989\\\" -> ok\",\"- click button \\\"Convert\\\" -> ok\"]}\nURL: https://www.rosettacalendar.com/\nTITLE: Rosetta Calendar\nELEMENTS (use the number in `el`):\n[0] link \"Rosetta Stone\" href=https://www.google.com/search?hl=en&ie=UTF-8&oe=UTF-8&q=%22R…\n[1] checkbox \"Show Gregorian\" type=checkbox near \"Options:\" value=\"on\" checked\n[2] checkbox \"Show Julian\" type=checkbox near \"Options:\" value=\"on\" checked\n[3] checkbox \"Show Hebrew\" type=checkbox near \"Options:\" value=\"on\" checked\n[4] button \"Apply\" value=\"Apply\"\n[5] link \"Links\"\n[6] link \"Source code in C\" href=/SDNCAL20.ZIP\n[7] textbox \"grday\" near \"This is the calendar accepted world wide for commercial use.\" value=\"9\"\n[8] combobox \"grmonth\" near \"This is the calendar accepted world wide for commercial use.\" value=\"November\" options=[\"November\"] (12 in all)\n[9] textbox \"gryear\" near \"This is the calendar accepted world wide for commercial use.\" value=\"1989\"\n[10] radio \"BC\" type=radio near \"This is the calendar accepted world wide for commercial use.\" value=\"-1\" unchecked\n[11] radio \"AD\" type=radio near \"This is the calendar accepted world wide for commercial use.\" value=\"1\" checked\n[12] button \"Convert\" near \"This is the calendar accepted world wide for commercial use.\" value=\"Convert\"\n[13] link \"[more information]\" near \"This is the calendar accepted world wide for commercial use.\" href=calendars.html#Gregorian\n[14] textbox \"juday\" near \"This calendar is the predecessor of the Gregorian calendar. \" value=\"27\"\n[15] combobox \"jumonth\" near \"This calendar is the predecessor of the Gregorian calendar. \" value=\"October\" options=[\"November\"] (12 in all)\n[16] textbox \"juyear\" near \"This calendar is the predecessor of the Gregorian calendar. \" value=\"1989\"\n[17] radio \"BC\" type=radio near \"This calendar is the predecessor of the Gregorian calendar. \" value=\"-1\" unchecked\n[18] radio \"AD\" type=radio near \"This calendar is the predecessor of the Gregorian calendar. \" value=\"1\" checked\n[19] button \"Convert\" near \"This calendar is the predecessor of the Gregorian calendar. \" value=\"Convert\"\n[21] textbox \"heday\" near \"Tishri\" value=\"11\"\n[22] combobox \"hemonth\" near \"Tishri\" value=\"Heshvan\" options=[\"Tishri\", \"Heshvan\", \"Kislev\", \"Tevet\", \"Shevat\", \"Adar I\"] (13 in all)\n[23] textbox \"heyear\" near \"Tishri\" value=\"5750\"\n[24] button \"Convert\" near \"Tishri\" value=\"Convert\"\n[25] link \"[more information]\" near \"Tishri\" href=calendars.html#Hebrew\nPAGE TEXT:\nRosetta Calendar SM\nA Calendar Conversion Service\nWhat is Rosetta?\nRosetta Calendar is named after the Rosetta Stone, an ancient tablet found in Egypt. It allowed scholars to finally decipher hieroglyphics because it contains the same message written in hieroglyphics, demotic and Greek, just as Rosetta Calendar displays the same date in multiple calendar systems.\nOptions:\nShow Gregorian\nShow Julian\nShow Hebrew\nMore information:\nLinks\nSource code in C\nNovember 9, 1989 AD\nDay of week:\tThursday\n(Astronomical) Julian Date:\t2447840\n(Business) Julian Date:\t1989.313\nGregorian calendar\nBCAD \nThis is the calendar accepted world wide for commercial use. It was introduced in 1582 by Pope Gregory XIII to correct inaccuracies in the Julian calendar's placement of leap years, but many countries did not accept it until years later. For example, Britain in 1752, Russia in 1918 and Greece in 1923. [more information]\t \t\n  November 1989 AD\n          1  2  3  4 \n 5  6  7  8  9 10 11 \n12 13 14 15 16 17 18 \n…(further down)\nBCAD\nThis calendar is the predecessor of the Gregorian calendar. It was created in 46 BC by Julias Caesar, but has a less accurate leap year rule and by 1582 it had drifted 10 days relative to the seasons. [more information]\nOctober 1989 AD\n1\n2 3 4 5 6 7 8\n…(more text below)\n(2 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"juday\": 27\nBox \"heday\": 11\nBox \"heyear\": 5750\n12 13 14 15 16 17 18 \n19 20 21 22 23 24 25 \n26 27 28 29 30       \n 9 10 11 12 13 14 15 \n16 17 18 19 20 21 22 \n23 24 25 26 27 28 29 \n30 31                \nThis is the calendar used by the Jewish religion. It is a lunar calendar which means its months begin and end at the new moon. As a result, leap days cannot simply be added to a month because it would\n    Heshvan 5750\n21 22 23 24 25 26 27 \n28 29 30             "
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "0c032e3547a3cf01",
+   "answer": "Thursday",
+   "evidence": "Day of week:\tThursday"
+  },
+  "s": 0.24,
+  "chars": 151,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Thursday\",\"evidence\":\"Day of week: Thursday\",\"url\":\"https://www.rosettacalendar.com/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

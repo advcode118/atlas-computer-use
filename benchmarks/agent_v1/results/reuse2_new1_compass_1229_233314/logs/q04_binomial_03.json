@@ -1,0 +1,34 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate binomial probability exactly 7 successes in 9 trials with success probability 0.8",
+   "start_url": "https://stattrek.com/online-calculator/binomial",
+   "values": {
+    "probability": "0.8",
+    "trials": "9",
+    "successes": "7"
+   },
+   "allow_sends": true
+  },
+  "s": 2.62,
+  "chars": 3961,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e67f631aa8015274\",\"saved_routes\":[{\"skill_id\":\"act_12162d76dbcafb7b\",\"task\":\"Use the binomial calculator with probability {probability}, {trials} trials, and exactly {successes} successes.\",\"params\":[\"probability\",\"successes\",\"trials\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://stattrek.com/online-calculator/binomial\nTITLE: Binomial Distribution Probability Calculator\nELEMENTS (use the number in `el`):\n[8] link \"Home\" href=/\n[9] link \"This page\"\n[10] link \"Frequently-Asked Questions\" near \"Use the Binomial Calculator to compute individual and cumula\"\n[11] link \"Sample Problems\" near \"Use the Binomial Calculator to compute individual and cumula\"\n[12] link \"lesson on the binomial distribution\" near \"To learn more about the binomial distribution, go to Stat Tr\" href=/probability-distributions/Binomial\n[13] combobox \"\" near \"P(X = x)\" value=\"P(X = x)\" options=[\"P(X = x)\", \"P(x₁ ≤ X ≤ x₂)\"]\n[14] textbox \"\" near \"Probability of success on a trial\"\n[24] button \"Calculate\" near \"Select a probability from the dropdown box.\" value=\"Calculate\"\n[26] link \"Sample Problem\"\n[29] link \"Binomial Calculator\" near \"We select P(X = x) from the Probability dropdown box. Then, \"\n[30] img \"Screenshot of Binomial Calculator\"\n[31] link \"Binomial Calculator\" near \"We select P(X = x) from the Probability dropdown box. With t\"\n[32] img \"Screenshot of Binomial Calculator\"\n[33] link \"Binomial Calculator\" near \"Since we want to compute a cumulative probability, we select\"\n[34] img \"Screenshot of Binomial Calculator\"\n[35] link \"https://stattrek.com/online-calculator/binomial\" near \"Berman H.G., \\\"Binomial Probability Calculator\\\", [online] Ava\" href=/online-calculator/binomial\n[36] button \"Support Stat Trek Follow the link below to purchase any item from Amazon. We rec\"\n[43] button \"Manage Settings\" in dialog\n[44] button \"Continue with Recommended Cookies\" in dialog\n[45] link \"Vendor List\" in dialog\n[46] link \"Privacy Policy\" href=/site/privacy in dialog\nPAGE TEXT:\nPicture \"Binomial Calculator\": Screenshot of Binomial Calculator\nStat Trek\nTeach yourself statistics\n>\nThis page\nBinomial Probability Calculator\nUse the Binomial Calculator to compute individual and cumulative binomial probabilities. For help in using the calculator, read the Frequently-Asked Questions or review the Sample Problems.\nTo learn more about the binomial distribution, go to Stat Trek's lesson on the binomial distribution.\nSelect a probability from the dropdown box.\nEnter a value in each unshaded textbox.\nClick Calculate to compute probabilities.\nProbability\t\nP(X = x)\nP(x₁ ≤ X ≤ x₂)\nProbability of success on a trial\t\nNumber of trials\t\nNumber of successes (x)\t\nP(X=x)\t\nP(X<x)\t\nP(X≤x)\t\nP(X>x)\t\nP(X≥x)\t\nMean (μ)\t\nStandard deviation (σ)\t\nFrequently-Asked Questions\nCalculator | Sample Problem\nInstructions: To find the answer to a frequently-asked question, simply click on the question.\nWhat is a binomial experiment?\nWhat is a binomial distribution?\nHow do you compute binomial probab\n…(further down)\nWhat is the number of successes?\nWhat is the probability of success on a single trial?\nWhat is the binomial probability?\nWhat is the cumulative binomial probability?\n…(further down)\nThe probability of success (i.e., getting a Head) on any single trial is 0.5.\n…(further down)\nThe number of successes is 7 (since we define getting a Head as success).\nWe select P(X = x) from the Probability dropdown box. Then, we plug the probability of success, the number of trials, and the number of successes into the Binomial Calculator; and we hit the Calculate button.\n…(further down)\nSuppose the probability that a college freshman will graduate is 0.6. Three college freshmen are randomly selected. What is the probability that at most two of these students will graduate?\n…(more text below)\n(26 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the binomial calculator with probability 0.8, 9 trials, and exactly 7 successes.",
+   "skill_id": "act_12162d76dbcafb7b",
+   "values": {
+    "probability": "0.8",
+    "trials": "9",
+    "successes": "7"
+   },
+   "start_url": "https://stattrek.com/online-calculator/binomial"
+  },
+  "s": 7.51,
+  "chars": 218,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"0.30199\",\"evidence\":\"Box \\\"Binomial probability: P(X=7)\\\": 0.30199\",\"url\":\"https://stattrek.com/online-calculator/binomial\",\"by\":\"saved route\",\"skill_id\":\"act_12162d76dbcafb7b\"}"
+ }
+]

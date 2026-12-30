@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is 35% of 460?",
+   "start_url": "https://www.percentage-off-calculator.com/",
+   "values": {
+    "percent": "35",
+    "number": "460"
+   },
+   "look": "161"
+  },
+  "s": 2.2,
+  "chars": 1182,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"52a59f9024fb7e05\",\"saved_steps\":{\"for\":\"Use the calculator: what is {percentage}% of {number}?\",\"done_with\":{\"number\":\"460\",\"percentage\":\"35\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.percentage-off-calculator.com/\nTITLE: Percent Off Calculator | Percentage Calculator off\nELEMENTS (use the number in `el`):\n[9] textbox \"pt1\" near \"What is % of ? % Answer\" value=\"35\"\n[10] textbox \"pt2\" near \"of ?\" value=\"460\"\n[11] button \"Calculate\" value=\"Calculate\"\n[12] textbox \"pt3\" near \"What is % of ? % Answer\" value=\"161\"\nPAGE TEXT:\nGot it!\nThis website uses cookies and other tracking technology to show personalise content and targeted ads, to analyse\n…\nLINES THAT SAY \"161\":\nBox \"pt3\": 161\nGot it!\nThis website uses cookies and other tracking technology to show personalise content and targeted ads, to analyse our website traffic, and to understand where our visitors are coming from. By continuing to use this website you are giving consent to cookies being used. More info\n(13 more elements/text omitted; use look or steps=[])"
+ }
+]

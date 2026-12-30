@@ -1,0 +1,96 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator with probability of success 0.3 and 12 trials to find probability of exactly 5 successes. Three decimals.",
+   "start_url": "https://stattrek.com/online-calculator/binomial",
+   "values": {
+    "probability": "0.3",
+    "trials": "12",
+    "successes": "5",
+    "decimals": "3"
+   },
+   "allow_sends": true
+  },
+  "s": 2.72,
+  "chars": 3581,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"eb09137369ecab16\"}\nURL: https://stattrek.com/online-calculator/binomial\nTITLE: Binomial Distribution Probability Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Stat Trek\"\n[8] link \"Home\" href=/\n[9] link \"This page\"\n[10] link \"Frequently-Asked Questions\" near \"Use the Binomial Calculator to compute individual and cumula\"\n[11] link \"Sample Problems\" near \"Use the Binomial Calculator to compute individual and cumula\"\n[13] combobox \"\" near \"P(X = x)\" value=\"P(X = x)\" options=[\"P(X = x)\", \"P(x₁ ≤ X ≤ x₂)\"]\n[14] textbox \"\" near \"Probability of success on a trial\"\n[24] button \"Calculate\" near \"Select a probability from the dropdown box.\" value=\"Calculate\"\n[25] link \"Calculator\" near \"Calculator | Sample Problem\"\n[27] link \"Calculator\" near \"Calculator | Frequently-Asked Questions\"\n[29] link \"Binomial Calculator\" near \"We select P(X = x) from the Probability dropdown box. Then, \"\n[30] img \"Screenshot of Binomial Calculator\"\n[31] link \"Binomial Calculator\" near \"We select P(X = x) from the Probability dropdown box. With t\"\n[32] img \"Screenshot of Binomial Calculator\"\n[33] link \"Binomial Calculator\" near \"Since we want to compute a cumulative probability, we select\"\n[34] img \"Screenshot of Binomial Calculator\"\n[35] link \"https://stattrek.com/online-calculator/binomial\" near \"Berman H.G., \\\"Binomial Probability Calculator\\\", [online] Ava\" href=/online-calculator/binomial\n[36] button \"Support Stat Trek Follow the link below to purchase any item from Amazon. We rec\"\n[43] button \"Manage Settings\" in dialog\n[44] button \"Continue with Recommended Cookies\" in dialog\n[45] link \"Vendor List\" in dialog\n[46] link \"Privacy Policy\" href=/site/privacy in dialog\nPAGE TEXT:\nPicture \"Binomial Calculator\": Screenshot of Binomial Calculator\nStat Trek\nTeach yourself statistics\n>\nThis page\nBinomial Probability Calculator\nUse the Binomial Calculator to compute individual and cumulative binomial probabilities. For help in using the calculator, read the Frequently-Asked Questions or review the Sample Problems.\nTo learn more about the binomial distribution, go to Stat Trek's lesson on the binomial distribution.\nSelect a probability from the dropdown box.\nEnter a value in each unshaded textbox.\nClick Calculate to compute probabilities.\nProbability\t\nP(X = x)\nP(x₁ ≤ X ≤ x₂)\nProbability of success on a trial\t\nNumber of trials\t\nNumber of successes (x)\t\nP(X=x)\t\nP(X<x)\t\nP(X≤x)\t\nP(X>x)\t\nP(X≥x)\t\nMean (μ)\t\nStandard deviation (σ)\t\nFrequently-Asked Questions\nCalculator | Sample Problem\nInstructions: To find the answer to a frequently-asked question, simply click on the question.\nWhat is a binomial experiment?\nWhat is a binomial distribution?\nHow do you compute binomial probab\n…(further down)\nWhat is the number of successes?\nWhat is the probability of success on a single trial?\nWhat is the binomial probability?\nWhat is the cumulative binomial probability?\n…(further down)\nSuppose the probability that a college freshman will graduate is 0.6. Three college freshmen are randomly selected. What is the probability that at most two of these students will graduate?\nSolution:\nWe know the following:\n…(further down)\nThe calculator reports that the probability that two or fewer of these three students will graduate is 0.784.\nOver his career as a professional golfer, Jack Nichlaus shot a birdie on 22% of the holes that he played. In a 72-hole match, what is the probability that Jack would shoot at least 14 birdies but no more than 17 birdies?\nSolution:\n…(more text below)\n(25 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "eb09137369ecab16",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 44
+    },
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Number of trials | Number of successes"
+    }
+   ]
+  },
+  "s": 1.86,
+  "chars": 2778,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"eb09137369ecab16\",\"did\":[\"- click button \\\"Continue with Recommended Cookies\\\" -> ok\"]}\nURL: https://stattrek.com/online-calculator/binomial\nTITLE: Binomial Distribution Probability Calculator\nELEMENTS (use the number in `el`):\n[13] combobox \"\" near \"P(X = x)\" value=\"P(X = x)\" options=[\"P(X = x)\", \"P(x₁ ≤ X ≤ x₂)\"]\n[14] textbox \"\" near \"Probability of success on a trial\"\n[24] button \"Calculate\" near \"Select a probability from the dropdown box.\" value=\"Calculate\"\n[25] link \"Calculator\" near \"Calculator | Sample Problem\"\n[27] link \"Calculator\" near \"Calculator | Frequently-Asked Questions\"\n[29] link \"Binomial Calculator\" near \"We select P(X = x) from the Probability dropdown box. Then, \"\n[31] link \"Binomial Calculator\" near \"We select P(X = x) from the Probability dropdown box. With t\"\n[33] link \"Binomial Calculator\" near \"Since we want to compute a cumulative probability, we select\"\n[35] link \"https://stattrek.com/online-calculator/binomial\" near \"Berman H.G., \\\"Binomial Probability Calculator\\\", [online] Ava\" href=/online-calculator/binomial\n[36] button \"Support Stat Trek Follow the link below to purchase any item from Amazon. We rec\"\n[43] button \"Privacy settings\"\nPAGE TEXT:\nPicture \"Binomial Calculator\": Screenshot of Binomial Calculator\n>\nThis page\nBinomial Probability Calculator\nUse the Bin\n…\nLINES THAT SAY \"Number of trials | Number of successes\":\nP(x₁ ≤ X ≤ x₂)\nProbability of success on a trial\t\nNumber of trials\t\nNumber of successes (x)\t\nP(X=x)\t\nP(X<x)\t\n…\nWhat is a binomial distribution?\nHow do you compute binomial probability?\nWhat is the number of trials?\nWhat is the number of successes?\nWhat is the probability of success on a single trial?\nWhat is the binomial probability?\n…\nWe know the following:\nThe probability of success (i.e., getting a Head) on any single trial is 0.5.\nThe number of trials is 12.\nThe number of successes is 7 (since we define getting a Head as success).\nWe select P(X = x) from the Probability dropdown box. Then, we plug the probability of success, the number of trials, and the number of successes into the Binomial Calculator; and we hit the Calculate button.\nThe calculator reports that the binomial probability is 0.193. That is the probability of getting EXACTLY 7 Heads in 12 coin tosses. (The calculator also reports the cumulative probabilities. For example, the probability of getting AT MOST 7 heads in 12 coin tosses is a cumulative probability equal to 0.806.)\nSuppose the probability that a college freshman will graduate is 0.6. Three college freshmen are randomly selected. What is the probability that at most two of these students will graduate?\n(33 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nStandard deviation (σ)\t\nAdvertisement"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "eb09137369ecab16",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 14,
+     "value": "0.3"
+    },
+    {
+     "verb": "press",
+     "el": 14,
+     "value": "Tab"
+    }
+   ]
+  },
+  "s": 0.73,
+  "chars": 533,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"eb09137369ecab16\",\"did\":[\"- fill textbox \\\"\\\" = \\\"0.3\\\" -> ok\",\"- press textbox \\\"\\\" = \\\"Tab\\\" -> ok\"]}\nURL: https://stattrek.com/online-calculator/binomial\nTITLE: Binomial Distribution Probability Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [13] combobox \"\" near \"P(X = x)\" value=\"P(X = x)\" options=[\"P(X = x)\", \"P(x₁ ≤ X ≤ x₂)\"]\n- [14] textbox \"\" near \"Probability of success on a trial\"\n+ [14] textbox \"\" near \"Probability of success on a trial\" value=\"0.3\""
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "eb09137369ecab16",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 15,
+     "value": "12"
+    },
+    {
+     "verb": "fill",
+     "el": 16,
+     "value": "5"
+    },
+    {
+     "verb": "click",
+     "el": 24
+    }
+   ]
+  },
+  "s": 2.78,
+  "chars": 1449,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"eb09137369ecab16\",\"did\":[\"- fill textbox \\\"\\\" = \\\"12\\\" -> ok\",\"- fill textbox \\\"\\\" = \\\"5\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://stattrek.com/online-calculator/binomial\nTITLE: Binomial Distribution Probability Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: PAGE TEXT:\n- Picture \"Binomial Calculator\": Screenshot of Binomial Calculator\n- >\n- This page\n- Binomial Probability Calculator\n- Use the Bin\n+ Box \"Binomial probability: P(X=5)\": 0.1585\n+ Box \"Cumulative probability: P(X<5)\": 0.72365\n+ Box \"Cumulative probability: P(\nafter: Number of successes (x)\t\n- P(X=x)\t\n- P(X<x)\t\n+ Binomial probability: P(X=5)\t\n+ Cumulative probability: P(X<5)\t\n+ …\n+ Standard deviation (σ)\t\n+ Probability distribution\n+ Number of successes,\n+ x\tP(X = x)\tP(X ≤ x)\n+ 0\t0.01384\t0.01384\nNEW ON THE PAGE:\nBox \"Cumulative probability: P(X<5)\": 0.72365\nBox \"Cumulative probability: P(X≤5)\": 0.88215\nBox \"Cumulative probability: P(X>5)\": 0.11785\nBox \"Cumulative probability: P(X≥5)\": 0.27635\nBox \"Mean (μ)\": 3.6\nBox \"Standard deviation (σ)\": 1.58745\nCumulative probability: P(X<5)\t\nCumulative probability: P(X≤5)\t\nCumulative probability: P(X>5)\t\nCumulative probability: P(X≥5)\t\n0\t0.01384\t0.01384\n1\t0.07118\t0.08503\n2\t0.16779\t0.25282\n3\t0.2397\t0.49252\n4\t0.23114\t0.72366\n5\t0.1585\t0.88215\n6\t0.07925\t0.9614\n7\t0.02911\t0.99051\n8\t0.0078\t0.99831\n9\t0.00149\t0.99979\n10\t0.00019\t0.99998\n11\t1E-05\t1"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "eb09137369ecab16",
+   "answer": "0.1585",
+   "evidence": "Box \"Binomial probability: P(X=5)\": 0.1585"
+  },
+  "s": 1.15,
+  "chars": 187,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"0.1585\",\"evidence\":\"Box \\\"Binomial probability: P(X=5)\\\": 0.1585\",\"url\":\"https://stattrek.com/online-calculator/binomial\",\"by\":\"you\",\"saved\":true}"
+ }
+]

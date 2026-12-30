@@ -1,0 +1,59 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the tip on a bill of $64.50 at 20%, for 2 people?",
+   "start_url": "https://www.calculatorpro.com/calculator/tip-calculator/",
+   "values": {
+    "bill": "64.50",
+    "tip": "20",
+    "people": "2"
+   },
+   "allow_sends": true
+  },
+  "s": 4.74,
+  "chars": 4493,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"17b52d28202f1841\"}\nURL: https://www.calculatorpro.com/calculator/tip-calculator/\nTITLE: Tip Calculator | CalculatorPro\nELEMENTS (use the number in `el`):\n[1] link \"Search\"\n[2] button \"Calculators\"\n[4] button \"Tasks for Money & business\" expanded\n[6] button \"Tasks for Math & statistics\"\n[8] button \"Tasks for Conversions & units\"\n[10] button \"Tasks for Home & projects\"\n[12] button \"Tasks for Time & date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\")\n[14] button \"Tasks for Auto & travel\"\n[16] button \"Tasks for Health & fitness\"\n[18] button \"Tasks for Sports & games\"\n[30] link \"Edit values\"\n[31] textbox \"Bill to tip on (USD)\" near \"USD; up to 2 decimal places.\" value=\"84.35\"\n[32] textbox \"Tip (%)\" near \"0–100%; up to 6 decimals.\" value=\"18\"\n[33] textbox \"People\" near \"Whole number from 1 to 100.\" value=\"3\"\n[34] button \"Calculate\"\n[35] button \"Reset example\"\n[36] button \"Clear\" near \"Calculate\"\n[37] button \"Pizza or food delivery tip\" near \"Exact bill allocation\"\n[38] textbox \"Minimum rate (USD per mile)\" near \"Pizza or food delivery tip\"\n[39] button \"Copy result\"\n[40] button \"Download CSV\"\n[41] button \"Print result\"\n[42] button \"↔ Compare two results (optional)\"\n[43] button \"Clear comparison\" disabled\n[44] button \"Comparison CSV\" disabled\n[45] button \"Exact values, model and sources\"\n[46] button \"Copy formula\" near \"T = round_to_cent(B × p / 100)\"\n[47] button \"Try the three-person example\"\n[48] button \"Try the half-cent example\"\n[49] button \"Expand all\"\n[50] button \"Does this tip on tax or a service charge?\" near \"Why do two people sometimes pay different amounts?\"\n[51] button \"Why do two people sometimes pay different amounts?\" near \"Does this tip on tax or a service charge?\"\n[52] button \"Is the headline an each-person amount?\" near \"Does this tip on tax or a service charge?\"\n[53] button \"Can I split unequally?\" near \"Does this tip on tax or a service charge?\"\n[54] button \"Can I compare different party sizes?\" near \"Does this tip on tax or a service charge?\"\n[55] button \"Sources & references (2)\"\n[56] link \"Cornell quotient and remainder reference↗ (opens in a new tab)\" href=https://www.cs.cornell.edu/courses/cs2800/2016sp/lectures/le…\n[57] link \"Percentage Change Calculator Compare two values in the same unit. Values are not\"\n[58] link \"Reverse Sales Tax Calculator Examine a supplied sales-tax rate separately. Value\"\nPAGE TEXT:\nSkip to content\nTip Calculator\nApply a chosen tip to the entered bill, including any tax or charges already in it.\nTotal to split\nExample\nExample inputs and result. Edit any field to use your own values.\n$99.53\nBill plus tip, split among 3 people.\nEdit values\nTip\n$15.18\nTip rounded once to the nearest cent, ties away from zero.\nBill and guests\nThe tip applies to the entered bill, including any tax or service charge already in it.\nBill to tip on (USD)\n$\nUSD; up to 2 decimal places.\nTip (%)\n0–100%; up to 6 decimals.\nPeople\nWhole number from 1 to 100.\nCalculate\nReset\nClear\nUpdates as you type\nPizza or food delivery tip\nExact bill allocation\nThe split uses the bill and percentage tip. Extra cents go to the first shares.\nBill (left) · $84.35\nTip (right) · $15.18\nTotal $99.53.\nPayment before splitting\nPart\tAmount\tBasis\nBill\t$84.35\tBefore tip\nTip\t$15.18\t18 %\nFirst shares receive extra cents; every cent and person is included.\nPeople\tCount\tEach pays\n1–2\t2\t$33.18\n3\t1\t$33.17\nCopy result\nDownload\n…(further down)\nChoose the amount you intend to tip on\nEnter the bill amount, your chosen tip percentage and a whole number of people. The headline is the total to split, not a rounded average each person should pay. The allocation table gives exact cent payments covering that total.\nThe percentage applies to everything included in the entered bill. If tax or a service charge is already there, it is included in the tip basis. Check the receipt and choose the intended basis yourself; the page does not identify or remove those charges, suggest a customary percentage or recommend tipping twice.\nFormula and cent allocation\nT = round_to_cent(B × p / 100)\n…(further down)\nBill supports 0–$999,999,999.99 USD, at most two decimal places. Tip supports 0–100%, at most six decimals. People must be a whole number from 1 to 100; fractions, zero and grouped or exponent text are not accepted as a party count. A zero bill still produces a valid zero allocation.\n…(more text below)\n(25 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "17b52d28202f1841",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 31,
+     "value": "64.50"
+    },
+    {
+     "verb": "fill",
+     "el": 32,
+     "value": "20"
+    },
+    {
+     "verb": "fill",
+     "el": 33,
+     "value": "2"
+    },
+    {
+     "verb": "click",
+     "el": 34
+    }
+   ]
+  },
+  "s": 1.54,
+  "chars": 4607,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"17b52d28202f1841\",\"did\":[\"- fill textbox \\\"Bill to tip on (USD)\\\" = \\\"64.50\\\" -> ok\",\"- fill textbox \\\"Tip (%)\\\" = \\\"20\\\" -> ok\",\"- fill textbox \\\"People\\\" = \\\"2\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.calculatorpro.com/calculator/tip-calculator/\nTITLE: Tip Calculator | CalculatorPro\nELEMENTS (use the number in `el`):\n[0] link \"CalculatorPro home\"\n[1] link \"Search\"\n[2] button \"Calculators\"\n[4] button \"Tasks for Money & business\" expanded\n[6] button \"Tasks for Math & statistics\"\n[8] button \"Tasks for Conversions & units\"\n[10] button \"Tasks for Home & projects\"\n[11] link \"Time & date 30\"\n[12] button \"Tasks for Time & date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\")\n[30] link \"Edit values\"\n[31] textbox \"Bill to tip on (USD)\" near \"USD; up to 2 decimal places.\" value=\"64.50\"\n[32] textbox \"Tip (%)\" near \"0–100%; up to 6 decimals.\" value=\"20\"\n[33] textbox \"People\" near \"Whole number from 1 to 100.\" value=\"2\"\n[34] button \"Calculate\"\n[35] button \"Reset example\"\n[36] button \"Clear\" near \"Calculate\"\n[37] button \"Pizza or food delivery tip\" near \"Exact bill allocation\"\n[38] textbox \"Delivery distance (miles)\" near \"Pizza or food delivery tip\"\n[39] textbox \"Minimum rate (USD per mile)\" near \"Pizza or food delivery tip\"\n[40] button \"Copy result\"\n[41] button \"Download CSV\"\n[42] button \"Print result\"\n[43] button \"↔ Compare two results (optional)\"\n[44] button \"Capture current result as A\"\n[45] button \"Clear comparison\" disabled\n[46] button \"Comparison CSV\" disabled\n[47] button \"Exact values, model and sources\"\n[48] button \"Copy formula\" near \"T = round_to_cent(B × p / 100)\"\n[49] button \"Try the three-person example\"\n[50] button \"Try the half-cent example\"\n[51] button \"Expand all\"\n[52] button \"Does this tip on tax or a service charge?\" near \"Why do two people sometimes pay different amounts?\"\n[53] button \"Why do two people sometimes pay different amounts?\" near \"Does this tip on tax or a service charge?\"\n[54] button \"Is the headline an each-person amount?\" near \"Does this tip on tax or a service charge?\"\n[55] button \"Can I split unequally?\" near \"Does this tip on tax or a service charge?\"\n[56] button \"Can I compare different party sizes?\" near \"Does this tip on tax or a service charge?\"\n[57] button \"Sources & references (2)\"\n[58] link \"OpenStax method reference↗ (opens in a new tab)\" href=https://openstax.org/books/elementary-algebra-2e/pages/3-2-s…\n[59] link \"Cornell quotient and remainder reference↗ (opens in a new tab)\" href=https://www.cs.cornell.edu/courses/cs2800/2016sp/lectures/le…\nPAGE TEXT:\nSkip to content\nTip Calculator\nApply a chosen tip to the entered bill, including any tax or charges already in it.\nTotal to split\nYour values\nInputs and result use your values.\n$77.40\nBill plus tip, split among 2 people.\nEdit values\nTip\n$12.90\nBill and guests\nThe tip applies to the entered bill, including any tax or service charge already in it.\nBill to tip on (USD)\n$\nUSD; up to 2 decimal places.\nTip (%)\n0–100%; up to 6 decimals.\nPeople\nWhole number from 1 to 100.\nCalculate\nReset\nClear\nUpdates as you type\nPizza or food delivery tip\nExact bill allocation\nThe split uses the bill and percentage tip. Extra cents go to the first shares.\nBill (left) · $64.50\nTip (right) · $12.90\nTotal $77.40.\nPayment before splitting\nPart\tAmount\tBasis\nBill\t$64.50\tBefore tip\nTip\t$12.90\t20 %\nFirst shares receive extra cents; every cent and person is included.\nPeople\tCount\tEach pays\n1–2\t2\t$38.70\nCopy result\nDownload CSV\nPrint result\n↔\nCompare two results (optional)\nExact values, model and sources\nCalculation st\n…(further down)\nApply the chosen rate to the entered bill.\n$64.50 × 20 % → $12.90 tip.\nThe chosen rate gives a tip in exact cents.\nAdd the tip and split the total in cents.\n$64.50 + $12.90 = $77.40.\nSplit among 2 people. The table gives the exact payment for each share.\nChoose the amount you intend to tip on\nEnter the bill amount, your chosen tip percentage and a whole number of people. The headline is the total to split, not a rounded average each person should pay. The allocation table gives exact cent payments covering that total.\n…(further down)\nFormula and cent allocation\n…(further down)\nBill supports 0–$999,999,999.99 USD, at most two decimal places. Tip supports 0–100%, at most six decimals. People must be a whole number from 1 to 100; fractions, zero and grouped or exponent text are not accepted as a party count. A zero bill still produces a valid zero allocation.\n…(more text below)\n(28 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "17b52d28202f1841",
+   "answer": "$12.90",
+   "evidence": "$64.50 × 20 % → $12.90 tip."
+  },
+  "s": 0.3,
+  "chars": 179,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$12.90\",\"evidence\":\"$64.50 × 20 % → $12.90 tip.\",\"url\":\"https://www.calculatorpro.com/calculator/tip-calculator/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

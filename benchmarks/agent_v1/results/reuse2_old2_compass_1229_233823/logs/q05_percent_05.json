@@ -1,0 +1,54 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator: a coat of 180 euros is 20% off. What do you pay for it, in euros?",
+   "start_url": "https://www.percentage-off-calculator.com/",
+   "values": {
+    "item": "coat",
+    "price": "180",
+    "discount": "20",
+    "currency": "euros"
+   }
+  },
+  "s": 2.27,
+  "chars": 3654,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"36739a29e2defad9\",\"saved_routes\":[{\"skill_id\":\"act_08375a934fc8e495\",\"task\":\"Use the calculator: what is {percent}% of {number}?\",\"params\":[\"number\",\"percent\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.percentage-off-calculator.com/\nTITLE: Percent Off Calculator | Percentage Calculator off\nELEMENTS (use the number in `el`):\n[0] link \"Got it!\" near \"This website uses cookies and other tracking technology to s\"\n[1] link \"More info\" near \"This website uses cookies and other tracking technology to s\" href=http://www.percentage-off-calculator.com/privacy.php\n[2] link \"PERCENTAGE CALCULATOR\" near \"PERCENTAGE OFF CALCULATOR\" href=/percentage-calculator.php\n[4] link \"DIFFERENCE\" near \"PERCENTAGE CALCULATOR\" href=/percent-difference.php\n[9] textbox \"pt1\" near \"What is % of ? % Answer\" value=\"10\"\n[10] textbox \"pt2\" near \"of ?\" value=\"50\"\n[11] button \"Calculate\" value=\"Calculate\"\n[12] textbox \"pt3\" near \"What is % of ? % Answer\" value=\"0\"\n[13] link \"Percentageoffcalculator\" near \"Copyright © 2026 Percentageoffcalculator.\" href=https://www.percentage-off-calculator.com\n[14] link \"Percentage off calculator\" near \"Percentage off calculator |Percentage difference calculator \" href=https://www.percentage-off-calculator.com\n[15] link \"Percentage difference calculator\" near \"Percentage off calculator |Percentage difference calculator \" href=/percent-difference.php\n[16] link \"Tip calculator\" near \"Percentage off calculator |Percentage difference calculator \" href=/tip.php\nPAGE TEXT:\nGot it!\nThis website uses cookies and other tracking technology to show personalise content and targeted ads, to analyse our website traffic, and to understand where our visitors are coming from. By continuing to use this website you are giving consent to cookies being used. More info\nSkip to content\nDecember 29, 2026\nPERCENTAGE CALCULATOR\nPERCENTAGE OFF CALCULATOR\nTIP CALCULATOR\nPercent Off Calculator\nPercent off Calculator is a calculator for percentage off. It is a free online percentage of a number calculator tool that calculate percentage off with percentage discount formula.\nIt is a great calculator for percentage off which uses percentage discount formula to get percentage off values and to get percentage discount over time. our tool is very easy to use, and it is free\nWhat is          % of     ?        % Answer\nPercentage off calculator tool calculates percent off , increase and decrease with percentage discount formula. it is a javascript percent off application.\npercent off f\n…(further down)\nit can also be used to check the % difference between two values, for example two value 50 and 75, just use the last percent calculator increase & decrease tool and compute the answer. It uses the % difference formula to find the result.\nThe second tool calculates the % value of two given numbers that has one value as sum and the other as the variation value.\nCommon questions on calculator for percentage off\n…(further down)\nThis can also be used as discount application for calculating shopping discounts, coupon off, body fat, gross profit, weight loss, love, tax, population increase & decrease, sales profit. Once you know the values, to determine the % is easy .\nHoliday sale and property taxes, presidential ballot and lottery winning probability, chemical substance concentration, and engine effectiveness. What do those points have in common? Percentages!People love using all of them in almost every aspect of existence.\n…(more text below)\n(5 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "36739a29e2defad9",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "80"
+    },
+    {
+     "verb": "fill",
+     "el": 10,
+     "value": "180"
+    },
+    {
+     "verb": "click",
+     "el": 11
+    }
+   ]
+  },
+  "s": 1.0,
+  "chars": 856,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"36739a29e2defad9\",\"did\":[\"- fill textbox \\\"pt1\\\" = \\\"80\\\" -> ok\",\"- fill textbox \\\"pt2\\\" = \\\"180\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.percentage-off-calculator.com/\nTITLE: Percent Off Calculator | Percentage Calculator off\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [4] link \"DIFFERENCE\" near \"PERCENTAGE CALCULATOR\" href=/percent-difference.php\n- [9] textbox \"pt1\" near \"What is % of ? % Answer\" value=\"10\"\n- [10] textbox \"pt2\" near \"of ?\" value=\"50\"\n+ [9] textbox \"pt1\" near \"What is % of ? % Answer\" value=\"80\"\n+ [10] textbox \"pt2\" near \"of ?\" value=\"180\"\nafter: [11] button \"Calculate\" value=\"Calculate\"\n- [12] textbox \"pt3\" near \"What is % of ? % Answer\" value=\"0\"\n+ [12] textbox \"pt3\" near \"What is % of ? % Answer\" value=\"144\"\nNEW ON THE PAGE:\nBox \"pt3\": 144"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "36739a29e2defad9",
+   "answer": "144",
+   "evidence": "Box \"pt3\": 144"
+  },
+  "s": 0.18,
+  "chars": 151,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"144\",\"evidence\":\"Box \\\"pt3\\\": 144\",\"url\":\"https://www.percentage-off-calculator.com/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

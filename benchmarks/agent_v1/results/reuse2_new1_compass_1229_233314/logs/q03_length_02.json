@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter: how many feet are 60 metres? Two decimals.",
+   "start_url": "https://www.digitaldutch.com/unitconverter/length.htm",
+   "values": {
+    "amount": "60",
+    "from": "metres",
+    "to": "feet",
+    "decimals": "2"
+   }
+  },
+  "s": 3.72,
+  "chars": 1551,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7470f5cdc31acc9a\",\"hint\":\"A saved route for a task like this already did 4 step(s) on this page:\\n  1. fill textbox \\\"\\\" = \\\"60\\\"\\n  2. choose combobox \\\"\\\" = \\\"feet (UK & US)\\\"\\n  3. choose combobox \\\"\\\" = \\\"meters [m]\\\"\\n  4. goto = \\\"https://www.digitaldutch.com/unitconverter/length.htm?from=meters&to=feet-uk-us&value=60\\\"\\nAll its steps passed, but its result is not where it stood. If this page answers the task, tell the user; act_done is only needed to save it again.\\nDo not repeat what is already done.\"}\nURL: https://www.digitaldutch.com/unitconverter/length.htm?from=meters&to=feet-uk-us&value=60\nTITLE: Convert Length - Unit Converter\nELEMENTS (use the number in `el`):\n[0] link \"digital dutch - est. 1999 amsterdam\"\n[1] button \"Settings Max number of digits\" near \"Unit Converter\"\n[2] link \"Angle\"\n[3] link \"Area\"\n[4] link \"Bits & Bytes\"\n[5] link \"Currency\"\n[6] link \"Density\"\n[7] link \"Electric Current\"\n[8] link \"Energy\"\n[9] link \"Force\"\n[10] link \"Fuel Consumption\"\n[11] link \"Length\"\n[12] link \"Mass\"\n[13] link \"Power\"\n[19] textbox \"\" type=number near \"ångströms [Å]\" value=\"60\"\n[21] button \"Share this conversion\"\n[23] combobox \"\" near \"ångströms [Å]\" value=\"feet (UK & US)\" options=[\"feet (UK & US)\", \"feet (US survey)\"] (31 in all)\nPAGE TEXT:\nBox \"ångströms [Å]\": 196.850394\nUnit Converter\nConvert Length\nFrom\nTo\ninfo@digitaldutch.com · Tips · Disclaimer\nAlso from Digital Dutch: MiniDisc Label Maker · In de drup, Dutch rain radar\n(12 more elements/text omitted; use look or steps=[])"
+ }
+]

@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use voltage divider calculator with source voltage 20 volts, resistance 1 of 300 ohms and resistance 2 of 100 ohms; report output voltage in volts",
+   "start_url": "https://ohmslawcalculator.com/voltage-divider-calculator",
+   "values": {
+    "source": "20",
+    "resistance1": "300",
+    "resistance2": "100"
+   },
+   "allow_sends": true
+  },
+  "s": 3.7,
+  "chars": 201,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"5\",\"evidence\":\"Box \\\"output voltage\\\": 5\",\"url\":\"https://ohmslawcalculator.com/voltage-divider-calculator\",\"by\":\"saved route\",\"skill_id\":\"act_10d9bd7bbf1625fa\"}"
+ }
+]

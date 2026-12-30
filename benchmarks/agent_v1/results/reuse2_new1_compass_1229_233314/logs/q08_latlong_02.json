@@ -1,0 +1,19 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the first calculator for great-circle distance in km from latitude 52.52 longitude 13.4 to latitude 40.42 longitude 3.7",
+   "start_url": "https://www.movable-type.co.uk/scripts/latlong.html",
+   "values": {
+    "lat1": "52.52",
+    "lon1": "13.4",
+    "lat2": "40.42",
+    "lon2": "3.7"
+   },
+   "look": "Distance"
+  },
+  "s": 3.24,
+  "chars": 205,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1534 km\",\"evidence\":\"Distance: 1534 km (to 4 SF*)\",\"url\":\"https://www.movable-type.co.uk/scripts/latlong.html\",\"by\":\"saved route\",\"skill_id\":\"act_60c4664ab1501e04\"}"
+ }
+]

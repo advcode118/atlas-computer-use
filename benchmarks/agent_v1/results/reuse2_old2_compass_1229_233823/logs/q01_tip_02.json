@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use tip calculator: tip on $118.40 at 15% for 4 people",
+   "start_url": "https://www.calculatorpro.com/calculator/tip-calculator/",
+   "values": {
+    "bill": "118.40",
+    "percent": "15",
+    "people": "4"
+   },
+   "allow_sends": true
+  },
+  "s": 4.81,
+  "chars": 209,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$17.76\",\"evidence\":\"$118.40 × 15 % → $17.76 tip.\",\"url\":\"https://www.calculatorpro.com/calculator/tip-calculator/\",\"by\":\"saved route\",\"skill_id\":\"act_e0ea0e83752f5c8b\"}"
+ }
+]

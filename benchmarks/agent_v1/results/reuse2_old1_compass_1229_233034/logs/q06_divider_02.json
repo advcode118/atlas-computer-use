@@ -1,0 +1,59 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the voltage divider calculator with source voltage of 20 volts, resistance 1 of 300 ohms and resistance 2 of 100 ohms; find output voltage in volts.",
+   "start_url": "https://ohmslawcalculator.com/voltage-divider-calculator",
+   "values": {
+    "source": "20",
+    "resistance1": "300",
+    "resistance2": "100"
+   },
+   "allow_sends": true
+  },
+  "s": 3.55,
+  "chars": 3029,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8abbf0ca1c22f9ea\",\"saved_steps\":{\"for\":\"Use the voltage divider calculator with source voltage {source_voltage} volts, resistance 1 100 ohms and resistance 2 200 ohms to find the output voltage in volts\",\"done_with\":{\"source_voltage\":\"20\"},\"not_used\":{\"resistance1\":\"300\",\"resistance2\":\"100\"},\"its_answer\":\"13.333\",\"on_the_line\":\"Box \\\"output voltage\\\": 13.333\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording. Mind not_used: set it with act_step if it changes the answer.\"}\nURL: https://ohmslawcalculator.com/voltage-divider-calculator\nTITLE: Voltage Divider Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Ohm's Law Calculator\" href=/\n[1] link \"Resistance Calculators\" near \"Ohm's Law Calculator\"\n[2] link \"Ohm's Law Calculator\" near \"Voltage Divider Calculator\" href=/ohms-law-calculator\n[3] link \"Voltage Divider Calculator\" near \"Ohm's Law Calculator\"\n[4] link \"LED Calculators\" near \"Resistance Calculators\"\n[5] link \"Other Calculators\" near \"Resistance Calculators\"\n[6] link \"Reference\" near \"Resistance Calculators\"\n[7] link \"Home\" near \"Home Voltage Divider Calculator\"\n[8] img \"Votage Divider Formula: Vout = Vs*R2/(R1+R2)\" near \"A voltage divider circuit is a very common circuit that take\"\n[9] textbox \"source voltage\" near \"Voltage Source (VS)\" value=\"20\"\n[10] textbox \"resistance 1\" near \"Resistance 1 (R1)\" value=\"100\"\n[11] combobox \"\" near \"ohms (Ω)\" value=\"ohms (Ω)\" options=[\"ohms (Ω)\", \"kilohms (kΩ)\", \"megaohms (mΩ)\"]\n[12] textbox \"resistance 2\" near \"Resistance 2 (R2)\" value=\"200\"\n[14] textbox \"output voltage\" near \"Output Voltage (VOUT)\" value=\"13.333\"\n[15] button \"Calculate\"\n[16] link \"Web Application Developed by Zero Point Labs\" href=http://zeropointlabs.com/our-work/web-applications\nPAGE TEXT:\nPicture \"A voltage divider circuit is a very common circuit that takes a higher voltage a\": Votage Divider Formula: Vout = Vs*R2/(R1+R2)\n Resistance Calculators\n Ohm's Law Calculator\n Voltage Divider Calculator\n LED Calculators\n Other Calculators\nVoltage Divider Calculator\n Home Voltage Divider Calculator\nA voltage divider circuit is a very common circuit that takes a higher voltage and converts it to a lower one by using a pair of resistors. The formula for calculating the output voltage is based on Ohms Law and is shown below.\nwhere:\nVS is the source voltage, measured in volts (V),\nR1 is the resistance of the 1st resistor, measured in Ohms (Ω).\nR2 is the resistance of the 2nd resistor, measured in Ohms (Ω).\nVout is the output voltage, measured in volts (V),\nEnter any three known values and press \"Calculate\" to solve for the other.\nVoltage Source (VS)\nVolts (V)\nResistance 1 (R1)\nohms (Ω)\nkilohms (kΩ)\nmegaohms (mΩ)\nResistance 2 (R2)\nohms (Ω)\nkilohms (kΩ)\nmegaohms (mΩ)\nOutput Voltage (V\n…(further down)\nVolts (V)\nCalculate\nClick \"Calculate\" to update the field with orange border.\n…(more text below)\n(1 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "8abbf0ca1c22f9ea",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 10,
+     "value": "300"
+    },
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "100"
+    },
+    {
+     "verb": "fill",
+     "el": 14,
+     "value": ""
+    },
+    {
+     "verb": "click",
+     "el": 15
+    }
+   ]
+  },
+  "s": 1.39,
+  "chars": 1089,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8abbf0ca1c22f9ea\",\"did\":[\"- fill textbox \\\"source voltage\\\" = \\\"20\\\" -> ok\",\"- fill textbox \\\"resistance 1\\\" = \\\"300\\\" -> ok\",\"- fill textbox \\\"resistance 2\\\" = \\\"100\\\" -> ok\",\"- fill textbox \\\"output voltage\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://ohmslawcalculator.com/voltage-divider-calculator\nTITLE: Voltage Divider Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [9] textbox \"source voltage\" near \"Voltage Source (VS)\" value=\"20\"\n- [10] textbox \"resistance 1\" near \"Resistance 1 (R1)\" value=\"100\"\n+ [10] textbox \"resistance 1\" near \"Resistance 1 (R1)\" value=\"300\"\nafter: [11] combobox \"\" near \"ohms (Ω)\" value=\"ohms (Ω)\" options=[\"ohms (Ω)\", \"kilohms (kΩ)\", \"megaohms (mΩ\n- [12] textbox \"resistance 2\" near \"Resistance 2 (R2)\" value=\"200\"\n- [14] textbox \"output voltage\" near \"Output Voltage (VOUT)\" value=\"13.333\"\n+ [12] textbox \"resistance 2\" near \"Resistance 2 (R2)\" value=\"100\"\n+ [14] textbox \"output voltage\" near \"Output Voltage (VOUT)\" value=\"5\"\nNEW ON THE PAGE:\nBox \"output voltage\": 5"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "8abbf0ca1c22f9ea",
+   "answer": "5",
+   "evidence": "Box \"output voltage\": 5"
+  },
+  "s": 0.24,
+  "chars": 172,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"5\",\"evidence\":\"Box \\\"output voltage\\\": 5\",\"url\":\"https://ohmslawcalculator.com/voltage-divider-calculator\",\"by\":\"you\",\"saved\":true}"
+ }
+]

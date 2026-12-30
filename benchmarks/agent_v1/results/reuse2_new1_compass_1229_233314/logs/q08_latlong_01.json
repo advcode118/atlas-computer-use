@@ -1,0 +1,71 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the first calculator: what is the great-circle distance in km from latitude 48.85, longitude 2.35 to latitude 41.9, longitude 12.5?",
+   "start_url": "https://www.movable-type.co.uk/scripts/latlong.html",
+   "values": {
+    "lat1": "48.85",
+    "lon1": "2.35",
+    "lat2": "41.9",
+    "lon2": "12.5"
+   },
+   "look": "Distance"
+  },
+  "s": 2.46,
+  "chars": 3836,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b285c6cd2dae9cfe\"}\nURL: https://www.movable-type.co.uk/scripts/latlong.html\nTITLE: Calculate distance and bearing between two Latitude/Longitude points using haversine formula in JavaScript\nELEMENTS (use the number in `el`):\n[2] textbox \"Lat 1 (°N/S)\" near \"Point 1: ,\" value=\"50 03 59N\"\n[3] textbox \"Lon 1 (°E/W)\" near \"Point 1: ,\" value=\"005 42 53W\"\n[4] textbox \"Lat 2 (°N/S)\" near \"Point 2: ,\" value=\"58 38 38N\"\n[5] textbox \"Lon 2 (°E/W)\" near \"Point 2: ,\" value=\"003 04 12W\"\n[14] link \"colatitude\" href=http://mathworld.wolfram.com/Colatitude.html\n[21] textbox \"lat1\" near \"Start point: ,\" value=\"53°19′14″N\"\n[22] textbox \"lon1\" near \"Start point: ,\" value=\"001°43′47″W\"\n[23] textbox \"brng\" near \"Bearing:\" value=\"096°01′18″\"\n[24] textbox \"dist\" type=number near \"km\" value=\"124.8\"\n[26] textbox \"Latitude 1\" near \", Brng 1:\" value=\"51.8853 N\"\n[27] textbox \"Longitude 1\" near \", Brng 1:\" value=\"0.2545 E\"\n[28] textbox \"Bearing 1\" near \", Brng 1:\" value=\"108.55°\"\n[29] textbox \"Latitude 2\" near \", Brng 2:\" value=\"49.0034 N\"\n[30] textbox \"Longitude 2\" near \", Brng 2:\" value=\"2.5735 E\"\n[31] textbox \"Bearing 2\" near \", Brng 2:\" value=\"32.44°\"\n[33] textbox \"Latitude 1\" near \"Point 1: ,\" value=\"50 21 59N\"\n[34] textbox \"Longitude 1\" near \"Point 1: ,\" value=\"004 08 02W\"\n[35] textbox \"Latitude 2\" near \"Point 2: ,\" value=\"42 21 04N\"\n[36] textbox \"Longitude 2\" near \"Point 2: ,\" value=\"071 02 27W\"\n[37] textbox \"lat1\" near \"Start point: ,\" value=\"51 07 32N\"\n[38] textbox \"lon1\" near \"Start point: ,\" value=\"001 20 17E\"\n[39] textbox \"brng\" near \"Bearing:\" value=\"116°38′10\"\n[40] textbox \"dist\" type=number near \"km\" value=\"40.23\"\n[42] link \"isometric latitude\" href=https://en.wikipedia.org/wiki/Latitude#Isometric_latitude\n[46] textbox \"lat-d\" near \"d 1° ≈ 111 km (110.57 eq’l — 111.70 polar)\" value=\"51.47788° N\"\n[47] textbox \"lon-d\" near \"d 1° ≈ 111 km (110.57 eq’l — 111.70 polar)\" value=\"000.00147° W\"\n[48] textbox \"lat-dm\" near \"dm 1′ ≈ 1.85 km (= 1 nm) 0.01° ≈ 1.11 km\" value=\"51° 28.673′ N\"\n[49] textbox \"lon-dm\" near \"dm 1′ ≈ 1.85 km (= 1 nm) 0.01° ≈ 1.11 km\" value=\"000° 00.088′ W\"\n[50] textbox \"lat-dms\" near \"dms 1″ ≈ 30.9 m 0.0001° ≈ 11.1 m\" value=\"51° 28′ 40.4″ N\"\n[69] link \"distance & bearing\" href=latlong-distance+bearing.xls\nPAGE TEXT:\nBox \"lon-dms\": 000° 00′ 05.3″ W\nPicture \"This uses just one trig and one sqrt function – as against half-a-dozen trig fu\n…\nLINES THAT SAY \"Distance\":\nPicture \"This uses just one trig and one sqrt function – as against half-a-dozen trig fun\": anyone care to quantify them?\nMovable Type Scripts\nCalculate distance, bearing and more between Latitude/Longitude points\nThis page presents a variety of calculations for lati­tude/longi­tude points, with the formulas and code fragments for implementing them.\nAll these formulas are for calculations on the basis of a spherical earth (ignoring ellipsoidal effects) – which is accurate enough* for most purposes… [In fact, the earth is very slightly ellipsoidal; using a spherical model gives errors typically up to 0.3%1 – see notes for further details].\nGreat-circle distance between two points\nEnter the co-ordinates into the text boxes to try out the calculations. A variety of formats are accepted, principally:\ndeg-min-sec suffixed with N/S/E/W (e.g. 40°44′55″N, 73 59 11W), or\n…\nPoint 1:\t , \nPoint 2:\t , \nDistance:\t968.9 km (to 4 SF*)\nInitial bearing:\t009° 07′ 11″\nFinal bearing:\t011° 16′ 31″\nMidpoint:\t54° 21′ 44″ N, 004° 31′ 50″ W\nAnd you can see it on a map\nDistance\nThis uses the ‘haversine’ formula to calculate the great-circle distance between two points – that is, the shortest distance over the earth’s surface – giving an ‘as-the-crow-flies’ distance between the points (ignoring any hills they fly over, of course!).\nHaversine\n(51 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b285c6cd2dae9cfe",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 2,
+     "value": "48.85"
+    },
+    {
+     "verb": "fill",
+     "el": 3,
+     "value": "2.35"
+    },
+    {
+     "verb": "fill",
+     "el": 4,
+     "value": "41.9"
+    },
+    {
+     "verb": "fill",
+     "el": 5,
+     "value": "12.5"
+    },
+    {
+     "verb": "press",
+     "el": 5,
+     "value": "Tab"
+    },
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Distance:"
+    }
+   ]
+  },
+  "s": 2.46,
+  "chars": 3267,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b285c6cd2dae9cfe\",\"did\":[\"- fill textbox \\\"Lat 1 (°N/S)\\\" = \\\"48.85\\\" -> ok\",\"- fill textbox \\\"Lon 1 (°E/W)\\\" = \\\"2.35\\\" -> ok\",\"- fill textbox \\\"Lat 2 (°N/S)\\\" = \\\"41.9\\\" -> ok\",\"- fill textbox \\\"Lon 2 (°E/W)\\\" = \\\"12.5\\\" -> ok\",\"- press textbox \\\"Lon 2 (°E/W)\\\" = \\\"Tab\\\" -> ok\"]}\nURL: https://www.movable-type.co.uk/scripts/latlong.html\nTITLE: Calculate distance and bearing between two Latitude/Longitude points using haversine formula in JavaScript\nELEMENTS (use the number in `el`):\n[2] textbox \"Lat 1 (°N/S)\" near \"Point 1: ,\" value=\"48.85\"\n[3] textbox \"Lon 1 (°E/W)\" near \"Point 1: ,\" value=\"2.35\"\n[4] textbox \"Lat 2 (°N/S)\" near \"Point 2: ,\" value=\"41.9\"\n[5] textbox \"Lon 2 (°E/W)\" near \"Point 2: ,\" value=\"12.5\"\n[14] link \"colatitude\" href=http://mathworld.wolfram.com/Colatitude.html\n[21] textbox \"lat1\" near \"Start point: ,\" value=\"53°19′14″N\"\n[22] textbox \"lon1\" near \"Start point: ,\" value=\"001°43′47″W\"\n[23] textbox \"brng\" near \"Bearing:\" value=\"096°01′18″\"\n[24] textbox \"dist\" type=number near \"km\" value=\"124.8\"\n[26] textbox \"Latitude 1\" near \", Brng 1:\" value=\"51.8853 N\"\n[27] textbox \"Longitude 1\" near \", Brng 1:\" value=\"0.2545 E\"\n[28] textbox \"Bearing 1\" near \", Brng 1:\" value=\"108.55°\"\n[29] textbox \"Latitude 2\" near \", Brng 2:\" value=\"49.0034 N\"\n[30] textbox \"Longitude 2\" near \", Brng 2:\" value=\"2.5735 E\"\n[31] textbox \"Bearing 2\" near \", Brng 2:\" value=\"32.44°\"\n[33] textbox \"Latitude 1\" near \"Point 1: ,\" value=\"50 21 59N\"\n[34] textbox \"Longitude 1\" near \"Point 1: ,\" value=\"004 08 02W\"\n[35] textbox \"Latitude 2\" near \"Point 2: ,\" value=\"42 21 04N\"\n[36] textbox \"Longitude 2\" near \"Point 2: ,\" value=\"071 02 27W\"\n[37] textbox \"lat1\" near \"Start point: ,\" value=\"51 07 32N\"\n[38] textbox \"lon1\" near \"Start point: ,\" value=\"001 20 17E\"\n[39] textbox \"brng\" near \"Bearing:\" value=\"116°38′10\"\n[40] textbox \"dist\" type=number near \"km\" value=\"40.23\"\n[42] link \"isometric latitude\" href=https://en.wikipedia.org/wiki/Latitude#Isometric_latitude\n[46] textbox \"lat-d\" near \"d 1° ≈ 111 km (110.57 eq’l — 111.70 polar)\" value=\"51.47788° N\"\n[47] textbox \"lon-d\" near \"d 1° ≈ 111 km (110.57 eq’l — 111.70 polar)\" value=\"000.00147° W\"\n[48] textbox \"lat-dm\" near \"dm 1′ ≈ 1.85 km (= 1 nm) 0.01° ≈ 1.11 km\" value=\"51° 28.673′ N\"\n[49] textbox \"lon-dm\" near \"dm 1′ ≈ 1.85 km (= 1 nm) 0.01° ≈ 1.11 km\" value=\"000° 00.088′ W\"\n[50] textbox \"lat-dms\" near \"dms 1″ ≈ 30.9 m 0.0001° ≈ 11.1 m\" value=\"51° 28′ 40.4″ N\"\n[69] link \"distance & bearing\" href=latlong-distance+bearing.xls\nPAGE TEXT:\nBox \"lon-dms\": 000° 00′ 05.3″ W\nPicture \"This uses just one trig and one sqrt function – as against half-a-dozen trig fu\n…\nLINES THAT SAY \"Distance:\":\nPoint 1:\t , \nPoint 2:\t , \nDistance:\t1105 km (to 4 SF*)\nInitial bearing:\t130° 33′ 06″\nFinal bearing:\t137° 47′ 54″\n…\nStart point:\t, \nBearing:\t\nDistance:\t km\nDestination point:\t53° 11′ 18″ N, 000° 08′ 00″ E\nFinal bearing:\t097° 30′ 52″\n…\nPoint 1:\t, \nPoint 2:\t, \nDistance:\t5198 km\nBearing:\t260° 07′ 38″\nMidpoint:\t46° 21′ 32″ N, 038° 49′ 00″ W\n…\nStart point:\t, \nBearing:\t\nDistance:\t km\nDestination point:\t50° 57′ 48″ N, 001° 51′ 09″ E\nview map\n(51 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nFinal bearing:\t137° 47′ 54″\nMidpoint:\t45° 29′ 14″ N, 007° 44′ 17″ E"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b285c6cd2dae9cfe",
+   "answer": "1105 km",
+   "evidence": "Distance:\t1105 km (to 4 SF*)"
+  },
+  "s": 2.05,
+  "chars": 176,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1105 km\",\"evidence\":\"Distance: 1105 km (to 4 SF*)\",\"url\":\"https://www.movable-type.co.uk/scripts/latlong.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

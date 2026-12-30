@@ -1,0 +1,71 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "38 m in ft (2 decimals)",
+   "start_url": "https://www.digitaldutch.com/unitconverter/length.htm",
+   "values": {
+    "amount": "38",
+    "from": "m",
+    "to": "ft",
+    "decimals": "2"
+   }
+  },
+  "s": 2.38,
+  "chars": 1373,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ba8d6d868188b59b\",\"hint\":\"A saved route for a task like this already did 1 step(s) on this page:\\n  1. fill textbox \\\"\\\" = \\\"38\\\"\\nIts next step (choose combobox \\\"\\\" = \\\"{to} (UK & US)\\\") failed its check: step_error.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.digitaldutch.com/unitconverter/length.htm?from=meters&to=meters&value=38\nTITLE: Convert Length - Unit Converter\nELEMENTS (use the number in `el`):\n[0] link \"digital dutch - est. 1999 amsterdam\"\n[1] button \"Settings Max number of digits\"\n[2] link \"Angle\"\n[3] link \"Area\"\n[4] link \"Bits & Bytes\"\n[5] link \"Currency\"\n[6] link \"Density\"\n[7] link \"Electric Current\"\n[8] link \"Energy\"\n[9] link \"Force\"\n[10] link \"Fuel Consumption\"\n[11] link \"Length\"\n[12] link \"Mass\"\n[13] link \"Power\"\n[19] textbox \"\" type=number near \"ångströms [Å]\" value=\"38\"\n[20] combobox \"\" near \"ångströms [Å]\" value=\"meters [m]\" options=[\"ångströms [Å]\", \"astronomical units [au]\", \"barleycorns\", \"cables\", \"centimeters [cm]\", \"chains (surveyors')\"] (31 in all)\n[21] button \"Share this conversion\"\nPAGE TEXT:\nBox \"ångströms [Å]\": 38.000000\nUnit Converter\nConvert Length\nFrom\nTo\ninfo@digitaldutch.com · Tips · Disclaimer\nAlso from Digital Dutch: MiniDisc Label Maker · In de drup, Dutch rain radar\n(12 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ba8d6d868188b59b",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "feet"
+    }
+   ]
+  },
+  "s": 0.02,
+  "chars": 196,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ba8d6d868188b59b\"}\nems (pica)\nfathoms\nfeet (UK & US)\nfeet (US survey)\nfurlongs\nhands\n…\nems (pica)\nfathoms\nfeet (UK & US)\nfeet (US survey)\nfurlongs\nhands"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ba8d6d868188b59b",
+   "steps": [
+    {
+     "verb": "choose",
+     "el": 20,
+     "value": "feet (UK & US)"
+    },
+    {
+     "verb": "click",
+     "el": 1,
+     "value": ""
+    }
+   ]
+  },
+  "s": 0.73,
+  "chars": 1440,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ba8d6d868188b59b\",\"did\":[\"- choose combobox \\\"\\\" = \\\"feet (UK & US)\\\" -> ok\",\"- click button \\\"Settings Max number of digits\\\" -> ok\"]}\nURL: https://www.digitaldutch.com/unitconverter/length.htm?from=feet-uk-us&to=meters&value=38\nTITLE: Convert Length - Unit Converter\nELEMENTS (use the number in `el`):\n[0] link \"digital dutch - est. 1999 amsterdam\"\n[1] button \"Settings Max number of digits\" near \"Unit Converter\"\n[2] button \"Settings Max number of digits\"\n[3] textbox \"Max number of digits\" type=number near \"Settings\" value=\"6\"\n[4] link \"Angle\"\n[5] link \"Area\"\n[6] link \"Bits & Bytes\"\n[7] link \"Currency\"\n[8] link \"Density\"\n[9] link \"Electric Current\"\n[10] link \"Energy\"\n[11] link \"Force\"\n[12] link \"Fuel Consumption\"\n[13] link \"Length\"\n[14] link \"Mass\"\n[15] link \"Power\"\n[21] textbox \"\" type=number near \"ångströms [Å]\" value=\"38\"\n[22] combobox \"\" near \"ångströms [Å]\" value=\"feet (UK & US)\" options=[\"ångströms [Å]\", \"astronomical units [au]\", \"barleycorns\", \"cables\", \"centimeters [cm]\", \"chains (surveyors')\"] (31 in all)\n[23] button \"Share this conversion\"\nPAGE TEXT:\nBox \"ångströms [Å]\": 11.582400\nUnit Converter\nSettings\nMax number of digits \nConvert Length\nFrom\nTo\ninfo@digitaldutch.com · Tips · Disclaimer\nAlso from Digital Dutch: MiniDisc Label Maker · In de drup, Dutch rain radar\n(12 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"Max number of digits\": 6"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ba8d6d868188b59b",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.digitaldutch.com/unitconverter/length.htm?from=meters&to=feet-uk-us&value=38"
+    }
+   ]
+  },
+  "s": 0.61,
+  "chars": 1220,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ba8d6d868188b59b\",\"did\":[\"- goto = \\\"https://www.digitaldutch.com/unitconverter/length.htm?from=meters&to=feet-uk-us&value=38\\\" -> ok\"]}\nURL: https://www.digitaldutch.com/unitconverter/length.htm?from=meters&to=feet-uk-us&value=38\nTITLE: Convert Length - Unit Converter\nELEMENTS (use the number in `el`):\n[0] link \"digital dutch - est. 1999 amsterdam\"\n[1] button \"Settings Max number of digits\"\n[2] link \"Angle\"\n[3] link \"Area\"\n[4] link \"Bits & Bytes\"\n[5] link \"Currency\"\n[6] link \"Density\"\n[7] link \"Electric Current\"\n[8] link \"Energy\"\n[9] link \"Force\"\n[10] link \"Fuel Consumption\"\n[11] link \"Length\"\n[12] link \"Mass\"\n[13] link \"Power\"\n[19] textbox \"\" type=number near \"ångströms [Å]\" value=\"38\"\n[20] combobox \"\" near \"ångströms [Å]\" value=\"meters [m]\" options=[\"ångströms [Å]\", \"astronomical units [au]\", \"barleycorns\", \"cables\", \"centimeters [cm]\", \"chains (surveyors')\"] (31 in all)\n[21] button \"Share this conversion\"\nPAGE TEXT:\nBox \"ångströms [Å]\": 124.671916\nUnit Converter\nConvert Length\nFrom\nTo\ninfo@digitaldutch.com · Tips · Disclaimer\nAlso from Digital Dutch: MiniDisc Label Maker · In de drup, Dutch rain radar\n(12 more elements/text omitted; use look or steps=[])"
+ }
+]

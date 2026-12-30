@@ -1,0 +1,59 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator to find the tip on a bill of $64.50 at 20%, for 2 people",
+   "start_url": "https://www.calculatorpro.com/calculator/tip-calculator/",
+   "values": {
+    "bill": "64.50",
+    "tip": "20",
+    "people": "2"
+   },
+   "allow_sends": true
+  },
+  "s": 5.5,
+  "chars": 4941,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d3eb6d617457b021\"}\nURL: https://www.calculatorpro.com/calculator/tip-calculator/\nTITLE: Tip Calculator | CalculatorPro\nELEMENTS (use the number in `el`):\n[0] link \"CalculatorPro home\" href=/\n[1] link \"Search\" near \"Calculators\"\n[2] button \"Calculators\"\n[3] link \"Money & business 547\" near \"Calculators\"\n[4] button \"Tasks for Money & business\" near \"Calculators\" expanded\n[5] link \"Math & statistics 293\" near \"Calculators\"\n[6] button \"Tasks for Math & statistics\" near \"Calculators\"\n[7] link \"Conversions & units 23\" near \"Calculators\"\n[8] button \"Tasks for Conversions & units\" near \"Calculators\"\n[10] button \"Tasks for Home & projects\" near \"Calculators\"\n[12] button \"Tasks for Time & date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"Calculators\"\n[14] button \"Tasks for Auto & travel\" near \"Calculators\"\n[16] button \"Tasks for Health & fitness\" near \"Calculators\"\n[18] button \"Tasks for Sports & games\" near \"Calculators\"\n[20] button \"Tasks for Science & technology\" near \"Calculators\"\n[22] button \"Tasks for Fun & Random\" near \"Calculators\"\n[23] link \"Reverse Sales Tax Calculator\"\n[24] link \"Mortgage Calculator\"\n[25] link \"Discount Calculator\"\n[27] link \"All 2095 calculators\" href=/?view=directory\n[28] link \"All calculators\" href=/?view=directory\n[30] link \"Edit values\"\n[31] textbox \"Bill to tip on (USD)\" near \"USD; up to 2 decimal places.\" value=\"84.35\"\n[32] textbox \"Tip (%)\" near \"0–100%; up to 6 decimals.\" value=\"18\"\n[33] textbox \"People\" near \"Whole number from 1 to 100.\" value=\"3\"\n[34] button \"Calculate\"\n[35] button \"Reset example\"\n[36] button \"Clear\" near \"Calculate\"\n[37] button \"Pizza or food delivery tip\" near \"Exact bill allocation\"\n[38] textbox \"Minimum rate (USD per mile)\" near \"Pizza or food delivery tip\"\n[39] button \"Copy result\"\n[40] button \"Download CSV\"\n[41] button \"Print result\"\n[42] button \"↔ Compare two results (optional)\"\n[43] button \"Clear comparison\" disabled\n[44] button \"Comparison CSV\" disabled\n[45] button \"Exact values, model and sources\"\n[50] button \"Does this tip on tax or a service charge?\" near \"Why do two people sometimes pay different amounts?\"\n[51] button \"Why do two people sometimes pay different amounts?\" near \"Does this tip on tax or a service charge?\"\n[52] button \"Is the headline an each-person amount?\" near \"Does this tip on tax or a service charge?\"\n[53] button \"Can I split unequally?\" near \"Does this tip on tax or a service charge?\"\n[54] button \"Can I compare different party sizes?\" near \"Does this tip on tax or a service charge?\"\n[56] link \"Cornell quotient and remainder reference↗ (opens in a new tab)\" href=https://www.cs.cornell.edu/courses/cs2800/2016sp/lectures/le…\n[57] link \"Percentage Change Calculator Compare two values in the same unit. Values are not\" href=/calculator/percentage-change-calculator/\n[58] link \"Reverse Sales Tax Calculator Examine a supplied sales-tax rate separately. Value\" href=/calculator/reverse-sales-tax-calculator/\n[59] link \"Home\"\nPAGE TEXT:\nSkip to content\nCalculator\nCalculators\nAll calculators\nTip Calculator\nApply a chosen tip to the entered bill, including any tax or charges already in it.\nTotal to split\nExample\nExample inputs and result. Edit any field to use your own values.\n$99.53\nBill plus tip, split among 3 people.\nEdit values\nTip\n$15.18\nTip rounded once to the nearest cent, ties away from zero.\nBill and guests\nThe tip applies to the entered bill, including any tax or service charge already in it.\nBill to tip on (USD)\n$\nUSD; up to 2 decimal places.\nTip (%)\n0–100%; up to 6 decimals.\nPeople\nWhole number from 1 to 100.\nCalculate\nReset\nClear\nUpdates as you type\nPizza or food delivery tip\nExact bill allocation\nThe split uses the bill and percentage tip. Extra cents go to the first shares.\nBill (left) · $84.35\nTip (right) · $15.18\nTotal $99.53.\nPayment before splitting\nPart\tAmount\tBasis\nBill\t$84.35\tBefore tip\nTip\t$15.18\t18 %\nFirst shares receive extra cents; every cent and person is included.\nPeople\tCount\tEach pays\n1–2\t2\n…(further down)\nEnter the bill amount, your chosen tip percentage and a whole number of people. The headline is the total to split, not a rounded average each person should pay. The allocation table gives exact cent payments covering that total.\nThe percentage applies to everything included in the entered bill. If tax or a service charge is already there, it is included in the tip basis. Check the receipt and choose the intended basis yourself; the page does not identify or remove those charges, suggest a customary percentage or recommend tipping twice.\nFormula and cent allocation\nT = round_to_cent(B × p / 100)\n…(further down)\nAt $0.05 USD and 10%, the exact $0.005 USD tip rounds to $0.01 USD. The $0.06 USD total divides into two payments of $0.03 USD. This uses the same rounding rule as a larger bill.\n…(more text below)\n(18 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "d3eb6d617457b021",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 31,
+     "value": "64.50"
+    },
+    {
+     "verb": "fill",
+     "el": 32,
+     "value": "20"
+    },
+    {
+     "verb": "fill",
+     "el": 33,
+     "value": "2"
+    },
+    {
+     "verb": "click",
+     "el": 34
+    }
+   ]
+  },
+  "s": 1.53,
+  "chars": 5094,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d3eb6d617457b021\",\"did\":[\"- fill textbox \\\"Bill to tip on (USD)\\\" = \\\"64.50\\\" -> ok\",\"- fill textbox \\\"Tip (%)\\\" = \\\"20\\\" -> ok\",\"- fill textbox \\\"People\\\" = \\\"2\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.calculatorpro.com/calculator/tip-calculator/\nTITLE: Tip Calculator | CalculatorPro\nELEMENTS (use the number in `el`):\n[0] link \"CalculatorPro home\" href=/\n[1] link \"Search\" near \"Calculators\"\n[2] button \"Calculators\"\n[3] link \"Money & business 547\" near \"Calculators\"\n[4] button \"Tasks for Money & business\" near \"Calculators\" expanded\n[6] button \"Tasks for Math & statistics\" near \"Calculators\"\n[8] button \"Tasks for Conversions & units\" near \"Calculators\"\n[10] button \"Tasks for Home & projects\" near \"Calculators\"\n[12] button \"Tasks for Time & date\" (opens a calendar: fill it with the date, or for a stay with both: \"5 May 2027 to 9 May 2027\") near \"Calculators\"\n[14] button \"Tasks for Auto & travel\" near \"Calculators\"\n[16] button \"Tasks for Health & fitness\" near \"Calculators\"\n[18] button \"Tasks for Sports & games\" near \"Calculators\"\n[20] button \"Tasks for Science & technology\" near \"Calculators\"\n[22] button \"Tasks for Fun & Random\" near \"Calculators\"\n[23] link \"Reverse Sales Tax Calculator\"\n[24] link \"Mortgage Calculator\"\n[25] link \"Discount Calculator\"\n[27] link \"All 2095 calculators\" href=/?view=directory\n[28] link \"All calculators\" href=/?view=directory\n[30] link \"Edit values\"\n[31] textbox \"Bill to tip on (USD)\" near \"USD; up to 2 decimal places.\" value=\"64.50\"\n[32] textbox \"Tip (%)\" near \"0–100%; up to 6 decimals.\" value=\"20\"\n[33] textbox \"People\" near \"Whole number from 1 to 100.\" value=\"2\"\n[34] button \"Calculate\"\n[35] button \"Reset example\"\n[36] button \"Clear\" near \"Calculate\"\n[37] button \"Pizza or food delivery tip\" near \"Exact bill allocation\"\n[38] textbox \"Delivery distance (miles)\" near \"Pizza or food delivery tip\"\n[39] textbox \"Minimum rate (USD per mile)\" near \"Pizza or food delivery tip\"\n[40] button \"Copy result\"\n[41] button \"Download CSV\"\n[42] button \"Print result\"\n[43] button \"↔ Compare two results (optional)\"\n[44] button \"Capture current result as A\"\n[51] button \"Expand all\"\n[52] button \"Does this tip on tax or a service charge?\" near \"Why do two people sometimes pay different amounts?\"\n[53] button \"Why do two people sometimes pay different amounts?\" near \"Does this tip on tax or a service charge?\"\n[54] button \"Is the headline an each-person amount?\" near \"Does this tip on tax or a service charge?\"\n[55] button \"Can I split unequally?\" near \"Does this tip on tax or a service charge?\"\n[56] button \"Can I compare different party sizes?\" near \"Does this tip on tax or a service charge?\"\n[58] link \"OpenStax method reference↗ (opens in a new tab)\" href=https://openstax.org/books/elementary-algebra-2e/pages/3-2-s…\n[59] link \"Cornell quotient and remainder reference↗ (opens in a new tab)\" href=https://www.cs.cornell.edu/courses/cs2800/2016sp/lectures/le…\n[60] link \"Percentage Change Calculator Compare two values in the same unit. Values are not\" href=/calculator/percentage-change-calculator/\n[61] link \"Reverse Sales Tax Calculator Examine a supplied sales-tax rate separately. Value\" href=/calculator/reverse-sales-tax-calculator/\nPAGE TEXT:\nSkip to content\nCalculator\nCalculators\nAll calculators\nTip Calculator\nApply a chosen tip to the entered bill, including any tax or charges already in it.\nTotal to split\nYour values\nInputs and result use your values.\n$77.40\nBill plus tip, split among 2 people.\nEdit values\nTip\n$12.90\nBill and guests\nThe tip applies to the entered bill, including any tax or service charge already in it.\nBill to tip on (USD)\n$\nUSD; up to 2 decimal places.\nTip (%)\n0–100%; up to 6 decimals.\nPeople\nWhole number from 1 to 100.\nCalculate\nReset\nClear\nUpdates as you type\nPizza or food delivery tip\nExact bill allocation\nThe split uses the bill and percentage tip. Extra cents go to the first shares.\nBill (left) · $64.50\nTip (right) · $12.90\nTotal $77.40.\nPayment before splitting\nPart\tAmount\tBasis\nBill\t$64.50\tBefore tip\nTip\t$12.90\t20 %\nFirst shares receive extra cents; every cent and person is included.\nPeople\tCount\tEach pays\n1–2\t2\t$38.70\nCopy result\nDownload CSV\nPrint result\n↔\nCompare two results (optional)\nExact v\n…(further down)\nCalculation steps\nApply the chosen rate to the entered bill.\n$64.50 × 20 % → $12.90 tip.\nThe chosen rate gives a tip in exact cents.\nAdd the tip and split the total in cents.\n$64.50 + $12.90 = $77.40.\nSplit among 2 people. The table gives the exact payment for each share.\nChoose the amount you intend to tip on\nEnter the bill amount, your chosen tip percentage and a whole number of people. The headline is the total to split, not a rounded average each person should pay. The allocation table gives exact cent payments covering that total.\n…(further down)\nAt $0.05 USD and 10%, the exact $0.005 USD tip rounds to $0.01 USD. The $0.06 USD total divides into two payments of $0.03 USD. This uses the same rounding rule as a larger bill.\n…(more text below)\n(23 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "d3eb6d617457b021",
+   "answer": "$12.90",
+   "evidence": "Tip\t$12.90\t20 %"
+  },
+  "s": 0.34,
+  "chars": 167,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"$12.90\",\"evidence\":\"Tip $12.90 20 %\",\"url\":\"https://www.calculatorpro.com/calculator/tip-calculator/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

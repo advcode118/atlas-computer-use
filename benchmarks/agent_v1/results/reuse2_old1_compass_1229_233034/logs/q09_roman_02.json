@@ -1,0 +1,15 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter: what is 1776 in Roman numerals?",
+   "start_url": "https://novaroma.org/via_romana/numbers.html",
+   "values": {
+    "number": "1776"
+   }
+  },
+  "s": 1.65,
+  "chars": 220,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"MDCCLXXVI\",\"evidence\":\"Box \\\"Handy Roman numeral converter\\\": MDCCLXXVI\",\"url\":\"https://novaroma.org/via_romana/numbers.html\",\"by\":\"saved route\",\"skill_id\":\"act_7f0c4a53509be6d2\"}"
+ }
+]

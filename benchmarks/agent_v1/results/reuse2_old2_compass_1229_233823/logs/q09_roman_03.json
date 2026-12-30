@@ -1,0 +1,30 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What does the converter make of the year 1849?",
+   "start_url": "https://novaroma.org/via_romana/numbers.html",
+   "values": {
+    "year": "1849"
+   },
+   "allow_sends": true
+  },
+  "s": 0.63,
+  "chars": 2511,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d59691cd911bbf8e\",\"saved_routes\":[{\"skill_id\":\"act_7f0c4a53509be6d2\",\"task\":\"Use the converter: what is {number} in Roman numerals?\",\"params\":[\"number\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://novaroma.org/via_romana/numbers.html\nTITLE: Roman Numerals\nELEMENTS (use the number in `el`):\n[0] link \"\" near \"On Roman Numerals\" href=../main.html\n[1] textbox \"\" near \"Handy Roman numeral converter\"\n[2] button \"Convert\" near \"Handy Roman numeral converter\" value=\"Convert\"\n[3] link \"Arik Segal\" href=mailto:rifraf@netvision.net.il\n[4] link \"Via Romana\"\n[5] link \"Master Index\"\nPAGE TEXT:\nOn Roman Numerals\nHandy Roman numeral converter\nType a number (like 14) or a Roman number (like XIV), and click 'Convert':\nScript courtesy\nArik Segal\nThe Romans were active in trade and commerce, and from the time of learning to write they needed a way to indicate numbers. The system they developed lasted many centuries, and still sees some specialized use today.\nRoman numerals traditionally indicate the order of rulers or ships who share the same name (i.e. Queen Elizabeth II). They are also sometimes still used in the publishing industry for copyright dates, and on cornerstones and gravestones when the owner of a building or the family of the deceased wishes to create an impression of classical dignity. The Roman numbering system also lives on in our languages, which still use Latin word roots to express numerical ideas. A few examples: unilateral, duo, quadricep, septuagenarian, decade, milliliter.\nThe big differences between Roman and Arabic numerals (the ones we use today) are tha\n…(further down)\nHere are the basics:\nI The easiest way to note down a number is to make that many marks - little I's. Thus I means 1, II means 2, III means 3. However, four strokes seemed like too many....\nV So the Romans moved on to the symbol for 5 - V. Placing I in front of the V — or placing any smaller number in front of any larger number — indicates subtraction. So IV means 4. After V comes a series of additions - VI means 6, VII means 7, VIII means 8.\nX X means 10. But wait — what about 9? Same deal. IX means to subtract I from X, leaving 9. Numbers in the teens, twenties and thirties follow the same form as the first set, only with X's indicating the number of tens. So XXXI is 31, and XXIV is 24.\n…(more text below)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter: what is 1849 in Roman numerals?",
+   "skill_id": "act_7f0c4a53509be6d2",
+   "values": {
+    "number": "1849"
+   },
+   "allow_sends": true
+  },
+  "s": 2.97,
+  "chars": 220,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"MDCCCXLIX\",\"evidence\":\"Box \\\"Handy Roman numeral converter\\\": MDCCCXLIX\",\"url\":\"https://novaroma.org/via_romana/numbers.html\",\"by\":\"saved route\",\"skill_id\":\"act_7f0c4a53509be6d2\"}"
+ }
+]

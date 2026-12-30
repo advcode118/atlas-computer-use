@@ -1,0 +1,34 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use binomial calculator with probability of success 0.3, 12 trials, exactly 5 successes. Three decimals.",
+   "start_url": "https://stattrek.com/online-calculator/binomial",
+   "values": {
+    "probability": "0.3",
+    "trials": "12",
+    "successes": "5"
+   },
+   "allow_sends": true
+  },
+  "s": 2.71,
+  "chars": 4123,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ed8a360f8335f211\",\"saved_routes\":[{\"skill_id\":\"act_12162d76dbcafb7b\",\"task\":\"Use the binomial calculator with probability {probability}, {trials} trials, and exactly {successes} successes.\",\"params\":[\"probability\",\"successes\",\"trials\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://stattrek.com/online-calculator/binomial\nTITLE: Binomial Distribution Probability Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Stat Trek\"\n[8] link \"Home\" href=/\n[9] link \"This page\"\n[10] link \"Frequently-Asked Questions\" near \"Use the Binomial Calculator to compute individual and cumula\"\n[11] link \"Sample Problems\" near \"Use the Binomial Calculator to compute individual and cumula\"\n[12] link \"lesson on the binomial distribution\" near \"To learn more about the binomial distribution, go to Stat Tr\" href=/probability-distributions/Binomial\n[13] combobox \"\" near \"P(X = x)\" value=\"P(X = x)\" options=[\"P(X = x)\", \"P(x₁ ≤ X ≤ x₂)\"]\n[14] textbox \"\" near \"Probability of success on a trial\"\n[24] button \"Calculate\" near \"Select a probability from the dropdown box.\" value=\"Calculate\"\n[25] link \"Calculator\" near \"Calculator | Sample Problem\"\n[27] link \"Calculator\" near \"Calculator | Frequently-Asked Questions\"\n[29] link \"Binomial Calculator\" near \"We select P(X = x) from the Probability dropdown box. Then, \"\n[30] img \"Screenshot of Binomial Calculator\"\n[31] link \"Binomial Calculator\" near \"We select P(X = x) from the Probability dropdown box. With t\"\n[32] img \"Screenshot of Binomial Calculator\"\n[33] link \"Binomial Calculator\" near \"Since we want to compute a cumulative probability, we select\"\n[34] img \"Screenshot of Binomial Calculator\"\n[35] link \"https://stattrek.com/online-calculator/binomial\" near \"Berman H.G., \\\"Binomial Probability Calculator\\\", [online] Ava\" href=/online-calculator/binomial\n[36] button \"Support Stat Trek Follow the link below to purchase any item from Amazon. We rec\"\n[43] button \"Manage Settings\" in dialog\n[44] button \"Continue with Recommended Cookies\" in dialog\n[45] link \"Vendor List\" in dialog\n[46] link \"Privacy Policy\" href=/site/privacy in dialog\nPAGE TEXT:\nPicture \"Binomial Calculator\": Screenshot of Binomial Calculator\nStat Trek\nTeach yourself statistics\n>\nThis page\nBinomial Probability Calculator\nUse the Binomial Calculator to compute individual and cumulative binomial probabilities. For help in using the calculator, read the Frequently-Asked Questions or review the Sample Problems.\nTo learn more about the binomial distribution, go to Stat Trek's lesson on the binomial distribution.\nSelect a probability from the dropdown box.\nEnter a value in each unshaded textbox.\nClick Calculate to compute probabilities.\nProbability\t\nP(X = x)\nP(x₁ ≤ X ≤ x₂)\nProbability of success on a trial\t\nNumber of trials\t\nNumber of successes (x)\t\nP(X=x)\t\nP(X<x)\t\nP(X≤x)\t\nP(X>x)\t\nP(X≥x)\t\nMean (μ)\t\nStandard deviation (σ)\t\nFrequently-Asked Questions\nCalculator | Sample Problem\nInstructions: To find the answer to a frequently-asked question, simply click on the question.\nWhat is a binomial experiment?\nWhat is a binomial distribution?\nHow do you compute binomial probab\n…(further down)\nWe select P(X = x) from the Probability dropdown box. Then, we plug the probability of success, the number of trials, and the number of successes into the Binomial Calculator; and we hit the Calculate button.\n…(further down)\nSuppose the probability that a college freshman will graduate is 0.6. Three college freshmen are randomly selected. What is the probability that at most two of these students will graduate?\nSolution:\nWe know the following:\n…(further down)\nThe calculator reports that the probability that two or fewer of these three students will graduate is 0.784.\nOver his career as a professional golfer, Jack Nichlaus shot a birdie on 22% of the holes that he played. In a 72-hole match, what is the probability that Jack would shoot at least 14 birdies but no more than 17 birdies?\nSolution:\n…(more text below)\n(24 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the binomial calculator with probability 0.3, 12 trials, and exactly 5 successes.",
+   "values": {
+    "probability": "0.3",
+    "trials": "12",
+    "successes": "5"
+   },
+   "skill_id": "act_12162d76dbcafb7b",
+   "allow_sends": true
+  },
+  "s": 7.72,
+  "chars": 216,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"0.1585\",\"evidence\":\"Box \\\"Binomial probability: P(X=5)\\\": 0.1585\",\"url\":\"https://stattrek.com/online-calculator/binomial\",\"by\":\"saved route\",\"skill_id\":\"act_12162d76dbcafb7b\"}"
+ }
+]

@@ -1,0 +1,66 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 90 feet to metres, two decimals",
+   "start_url": "https://www.digitaldutch.com/unitconverter/length.htm",
+   "values": {
+    "amount": "90",
+    "from": "feet",
+    "to": "metres",
+    "decimals": "2"
+   }
+  },
+  "s": 2.32,
+  "chars": 1268,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f6c05029623850b1\",\"hint\":\"A saved route for a task like this already did 0 step(s) on this page:\\nIts next step (fill textbox \\\"\\\" = \\\"{amount}\\\") failed its check: off_route.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.digitaldutch.com/unitconverter/length.htm\nTITLE: Convert Length - Unit Converter\nELEMENTS (use the number in `el`):\n[0] link \"digital dutch - est. 1999 amsterdam\"\n[1] button \"Settings Max number of digits\" near \"Unit Converter\"\n[2] link \"Angle\"\n[3] link \"Area\"\n[4] link \"Bits & Bytes\"\n[5] link \"Currency\"\n[6] link \"Density\"\n[7] link \"Electric Current\"\n[8] link \"Energy\"\n[9] link \"Force\"\n[10] link \"Fuel Consumption\"\n[11] link \"Length\"\n[12] link \"Mass\"\n[13] link \"Power\"\n[19] textbox \"\" type=number near \"ångströms [Å]\" value=\"1\"\n[20] combobox \"\" near \"ångströms [Å]\" value=\"meters [m]\" options=[\"feet (UK & US)\", \"feet (US survey)\"] (31 in all)\n[21] button \"Share this conversion\"\nPAGE TEXT:\nBox \"ångströms [Å]\": 1\nBox \"ångströms [Å]\": 1.000000\nUnit Converter\nConvert Length\nFrom\nTo\ninfo@digitaldutch.com · Tips · Disclaimer\nAlso from Digital Dutch: MiniDisc Label Maker · In de drup, Dutch rain radar\n(12 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "f6c05029623850b1",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "From | feet | textbox"
+    }
+   ]
+  },
+  "s": 0.01,
+  "chars": 395,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f6c05029623850b1\"}\nVolume\nConvert Length\nFrom\nångströms [Å]\nastronomical units [au]\n…\nems (pica)\nfathoms\nfeet (UK & US)\nfeet (US survey)\nfurlongs\nhands\n…\nems (pica)\nfathoms\nfeet (UK & US)\nfeet (US survey)\nfurlongs\nhands\n…\nyards [yd]\ninfo@digitaldutch.com · Tips · Disclaimer\nAlso from Digital Dutch: MiniDisc Label Maker · In de drup, Dutch rain radar"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "f6c05029623850b1",
+   "steps": [
+    {
+     "verb": "choose",
+     "el": 20,
+     "value": "feet (UK & US)"
+    },
+    {
+     "verb": "fill",
+     "el": 19,
+     "value": "90"
+    }
+   ]
+  },
+  "s": 1.38,
+  "chars": 1150,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f6c05029623850b1\",\"did\":[\"- choose combobox \\\"\\\" = \\\"feet (UK & US)\\\" -> ok\",\"- fill textbox \\\"\\\" = \\\"90\\\" -> ok\"]}\nURL: https://www.digitaldutch.com/unitconverter/length.htm?from=feet-uk-us&to=meters&value=90\nTITLE: Convert Length - Unit Converter\nELEMENTS (use the number in `el`):\n[0] link \"digital dutch - est. 1999 amsterdam\"\n[1] button \"Settings Max number of digits\" near \"Unit Converter\"\n[2] link \"Angle\"\n[3] link \"Area\"\n[4] link \"Bits & Bytes\"\n[5] link \"Currency\"\n[6] link \"Density\"\n[7] link \"Electric Current\"\n[8] link \"Energy\"\n[9] link \"Force\"\n[10] link \"Fuel Consumption\"\n[11] link \"Length\"\n[12] link \"Mass\"\n[13] link \"Power\"\n[19] textbox \"\" type=number near \"ångströms [Å]\" value=\"90\"\n[20] combobox \"\" near \"ångströms [Å]\" value=\"feet (UK & US)\" options=[\"feet (UK & US)\", \"feet (US survey)\"] (31 in all)\n[21] button \"Share this conversion\"\nPAGE TEXT:\nBox \"ångströms [Å]\": 27.432000\nUnit Converter\nConvert Length\nFrom\nTo\ninfo@digitaldutch.com · Tips · Disclaimer\nAlso from Digital Dutch: MiniDisc Label Maker · In de drup, Dutch rain radar\n(12 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "f6c05029623850b1",
+   "answer": "27.432000",
+   "evidence": "Box \"ångströms [Å]\": 27.432000"
+  },
+  "s": 0.14,
+  "chars": 219,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"27.432000\",\"evidence\":\"Box \\\"ångströms [Å]\\\": 27.432000\",\"url\":\"https://www.digitaldutch.com/unitconverter/length.htm?from=feet-uk-us&to=meters&value=90\",\"by\":\"you\",\"saved\":true}"
+ }
+]
