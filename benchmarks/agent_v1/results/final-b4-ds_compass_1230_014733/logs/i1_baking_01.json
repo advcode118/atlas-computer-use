@@ -1,0 +1,65 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On the Ingredient Weight Chart at https://www.kingarthurbaking.com/learn, how many grams does 1 cup of diced leeks weigh?",
+   "start_url": "https://www.kingarthurbaking.com/learn",
+   "values": {
+    "ingredient": "leeks, diced"
+   },
+   "look": "leeks"
+  },
+  "s": 4.16,
+  "chars": 2525,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a689187a260163c6\"}\nURL: https://www.kingarthurbaking.com/learn\nTITLE: Learn to bake | King Arthur Baking\nELEMENTS (use the number in `el`):\n[16] link \"videos\"\n[17] link \"class\" href=/baking-school\n[18] link \"Sourdough\"\n[19] link \"Bread\"\n[20] link \"Cookies\"\n[21] link \"Gluten-Free\"\n[22] link \"Pie\"\n[23] link \"Cake\"\n[24] link \"Pizza\"\n[28] img \"Holiday Butter Cookies\" near \"How to make the best roll-out sugar cookies\"\n[43] link \"Ingredient Weight Chart\"\n[52] link \"Cake & Cupcakes Baking\" href=/learn/guides/cake\n[56] textbox \"Email address\" type=email near \"Receive Recipes & Special Offers\"\n[57] button \"submit\" near \"Receive Recipes & Special Offers\" value=\"submit\"\n[73] button \"Shop Online\" expanded\n[82] button \"For Home Bakers\" expanded\n[91] button \"For Professional Bakers\" expanded\n[97] button \"Our Company\" expanded\n[112] button \"Open chat and instant answers\"\n[113] button \"Play video\" in frame \"/embed/PkG74FyGUQw?feature=oembed\"\n[114] button \"Hide player controls\" in frame \"/embed/PkG74FyGUQw?feature=oembed\"\n[117] button \"thumbnail-image\" near \"396k subscribers\" in frame \"/embed/PkG74FyGUQw?feature=oembed\"\n[118] button \"Share\" near \"Watch on\" in frame \"/embed/PkG74FyGUQw?feature=oembed\"\nPAGE TEXT:\nSkip to main content\nSALE - SAVINGS NOW OVER 75% \nView your cart\nWhat do you want to bake?\nWhether you’re a seasoned baker or just starting out, you’ve come to the right place. In these pages we cover the essentials of baking, whether you want to learn to make bread, cake, cookies — or all of the above! Dig into our videos, sign up for a class, or dive into a baking topic by scrolling below.\nFlour 101\nFlour is flour ... except it’s not so simple.\nLEARN MORE\nSPOTLIGHT: COOKIES\nExpert tips and techniques\nHow to make the best roll-out sugar cookies\nWith our go-to recipe and a bunch of handy tips, you'll be ready to make your best cut-out sugar cookies yet.\nLEARN MORE\n VIDEO \nHow To Test Cookie Glaze For Consistency\nBefore you start decorating your cookies, make sure your glaze is right! Learn the proper consistency for cookie glazing success and see how the finished glaze should look.\nWATCH NOW\nLearn from the best teachers\nFrom recipe walk-throughs to expert tips and techniques, our talen\n…(further down)\nResources\nIngredient Weight Chart\nHigh-Altitude Baking\nVideo\n…(further down)\nScone Baking\nCake & Cupcakes Baking\nYeast Baking 101\nDownload Our Recipe App\n…(more text below)\n(No line says \"leeks\".)\n(97 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a689187a260163c6",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 43
+    }
+   ]
+  },
+  "s": 2.14,
+  "chars": 1184,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a689187a260163c6\",\"did\":[\"- click link \\\"Ingredient Weight Chart\\\" -> ok\"]}\nURL: https://www.kingarthurbaking.com/learn/ingredient-weight-chart\nTITLE: Ingredient Weight Chart | King Arthur Baking\nELEMENTS (use the number in `el`):\n[13] button \"PRINT\" near \"Ingredient Weight Chart\"\n[15] textbox \"Start typing to refine the ingredient list\" near \"FILTER RESULTS\"\n[83] link \"Mini Diced Ginger\" near \"Mini Diced Ginger 1/2 cup 2 1/2 73\"\n[116] textbox \"Email address\" type=email near \"Receive Recipes & Special Offers\"\n[117] button \"submit\" near \"Receive Recipes & Special Offers\" value=\"submit\"\n[133] button \"Shop Online\" expanded\n[142] button \"For Home Bakers\" expanded\n[151] button \"For Professional Bakers\" expanded\n[157] button \"Our Company\" expanded\n[159] button \"Open chat and instant answers\"\nPAGE TEXT:\nSkip to main content\nSALE - SAVINGS NOW OVER 75% \nView your cart\nIngredient Weight Chart\nFor best results, we recommend \n…\nLINES THAT SAY \"leeks\":\nKey Lime Juice\t1 cup\t8\t227\nLard\t1/2 cup\t4\t113\nLeeks (diced)\t1 cup\t3 1/4\t92\nLemon Crumbles\t1 cup\t6 1/3\t180\nLemon Curd\t1/2 cup\t4\t113\n(150 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "a689187a260163c6",
+   "answer": "92 grams",
+   "evidence": "Leeks (diced)\t1 cup\t3 1/4\t92"
+  },
+  "s": 0.15,
+  "chars": 396,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"a689187a260163c6\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.kingarthurbaking.com/learn/ingredient-weight-chart\nTITLE: Ingredient Weight Chart | King Arthur Baking\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "a689187a260163c6",
+   "answer": "92",
+   "evidence": "Leeks (diced)\t1 cup\t3 1/4\t92",
+   "table": {
+    "names": [
+     "ingredient",
+     "grams per cup"
+    ],
+    "rows": [
+     [
+      "Leeks (diced)",
+      "92"
+     ]
+    ]
+   }
+  },
+  "s": 0.27,
+  "chars": 310,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"ingredient: Leeks (diced)\\ngrams per cup: 92\",\"data\":{\"ingredient\":\"Leeks (diced)\",\"grams per cup\":\"92\"},\"evidence\":\"Leeks (diced) 1 cup 3 1/4 92 | Oat Flour 1 cup 3 1/4 92\",\"url\":\"https://www.kingarthurbaking.com/learn/ingredient-weight-chart\",\"by\":\"you\",\"saved\":true}"
+ }
+]

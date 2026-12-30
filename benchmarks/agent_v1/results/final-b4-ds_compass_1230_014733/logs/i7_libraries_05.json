@@ -1,0 +1,86 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the telephone number listed for the Tottenville Library on Staten Island on the NYPL locations page.",
+   "start_url": "https://www.nypl.org/locations",
+   "values": {
+    "library": "Tottenville Library",
+    "borough": "Staten Island"
+   },
+   "look": "Tottenville"
+  },
+  "s": 4.7,
+  "chars": 3021,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1e8ac6fc6866f11a\",\"saved_routes\":[{\"skill_id\":\"act_bb1fc8cfffdfa992\",\"task\":\"Find the year the {branch} in the Bronx opened, on nypl.org/locations\",\"params\":[\"branch\"]},{\"skill_id\":\"act_48b2952883099da8\",\"task\":\"Find the year {branch} opened on its NYPL branch page\",\"params\":[\"branch\"]},{\"skill_id\":\"act_5b0f94b073ddcf29\",\"task\":\"Find the year the New York Public Library gives for the opening of the {branch} branch building in the Bronx.\",\"params\":[\"branch\"]},{\"skill_id\":\"act_f65f21c1de9faaa2\",\"task\":\"Find the year the {branch} opened, according to its branch page on https://www.nypl.org/locations\",\"params\":[\"branch\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.nypl.org/locations\nTITLE: Location Finder | The New York Public Library\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"prefix__Layer_1\" rect=(16,167,281x140); svg \"svg\" rect=(656,1332,165x60); svg \"svg\" rect=(885,1318,165x88)\nELEMENTS (use the number in `el`):\n[2] combobox \"Enter an address or landmark to search nearby or type in a Library name.\" (opens a list: choose from it)\n[3] textbox \"Enter an address or landmark to search nearby or type in a Library name.\"\n[4] button \"Search\" near \"Enter an address or landmark to search nearby or type in a L\"\n[5] checkbox \"Borough .css-1orxk1k{width:0.875rem;height:0.875rem;display:inline-block;line-he\" type=checkbox value=\"on\" unchecked\n[6] checkbox \"Accessibility minus iconplus icon\" type=checkbox value=\"on\" unchecked\n[7] checkbox \"Amenities minus iconplus icon\" type=checkbox value=\"on\" unchecked\n[8] checkbox \"Subject Specialties minus iconplus icon\" type=checkbox value=\"on\" unchecked\n[9] checkbox \"Media Types minus iconplus icon\" type=checkbox value=\"on\" unchecked\n[10] link \"125th Street Library\" href=/locations/125th-street\n[11] button \"View on Map\" near \"Get Directions\"\n[13] link \"53rd Street Library\" href=/locations/53rd-street\n[16] link \"58th Street Library\" href=/locations/58th-street\n[19] link \"67th Street Library\" href=/locations/67th-street\n[22] link \"96th Street Library\" href=/locations/96th-street\n[25] link \"Aguilar Library\" href=/locations/aguilar\n[28] link \"Allerton Library\" href=/locations/allerton\n[31] link \"Andrew Heiskell Braille and Talking Book Library\" href=/locations/heiskell\n[40] link \"Battery Park City Library\" href=/locations/battery-park-city\n[43] link \"Baychester Library\" href=/locations/baychester\n[46] link \"Belmont Library and Enrico Fermi Cultural Center\" href=/locations/belmont\n[52] link \"Bloomingdale Library\" href=/locations/bloomingdale\nPAGE TEXT:\nPicture \"Find Your Library\": Checking this box will update the results\nLocations\nWelcome to The New York Public Library.\n…\nLINES THAT SAY \"Tottenville\":\n|\nGet Directions\nTottenville Library\n7430 Amboy Road\nStaten Island, NY 10307\n(139 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "1e8ac6fc6866f11a",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Tottenville"
+    }
+   ]
+  },
+  "s": 0.12,
+  "chars": 200,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1e8ac6fc6866f11a\"}\n[145] link \"Tottenville Library\" href=/locations/tottenville\n|\nGet Directions\nTottenville Library\n7430 Amboy Road\nStaten Island, NY 10307"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "1e8ac6fc6866f11a",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 145
+    }
+   ]
+  },
+  "s": 3.62,
+  "chars": 2932,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1e8ac6fc6866f11a\",\"did\":[\"- click link \\\"Tottenville Library\\\" -> ok\"]}\nURL: https://www.nypl.org/locations/tottenville\nTITLE: Tottenville Library | The New York Public Library\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"NYPL Header Logo\" rect=(16,81,172x97)\nELEMENTS (use the number in `el`):\n[0] link \"The New York Public Library\" href=//www.nypl.org\n[1] button \"My Account\" near \"Locations\"\n[7] combobox \"Select Language\" near \"English\" value=\"English\" options=[\"Select Language\", \"English\", \"العربية\", \"বাংলা\", \"简体中文\", \"繁體中文\"] (15 in all)\n[15] button \"Open Search\"\n[21] link \"tottenville@nypl.org\" href=mailto:tottenville@nypl.org\n[23] tab \"Regular Hours\"\n[24] tab \"Upcoming Hours\"\n[36] link \"Get Event Updates for Tottenville Library\" href=https://pub.email.nypl.org/updates-location?location=Tottenville%20Library\n[43] link \"See all events For Kids at Tottenville Library\" href=/events/calendar?location=85&audience=kids\n[47] link \"See all events For Teens at Tottenville Library\" href=/events/calendar?location=85&audience=teens\n[48] link \"See all events For Adults at Tottenville Library\" href=/events/calendar?location=85&audience=adults\n[63] link \"Get a Library Card\" href=/library-card\n[65] link \"Search Library Locations\" href=/locations\n[70] link \"Call (917) ASK-NYPL\" href=tel:1-917-983-4584\nPAGE TEXT:\nPicture \"Discover all the Library has to offer! Visit your local branch for books, Wi-Fi,\": Red rectangle graphic with b\n…\nLINES THAT SAY \"Tottenville\":\nPicture \"Discover all the Library has to offer! Visit your local branch for books, Wi-Fi,\": Red rectangle graphic with bold white text that reads: The Library is here for you.\nPicture \"The New York Public Library is committed to sustainability and energy-efficiency\": Green graphic featuring an icon of three revolving leaves to represent energy efficiency.\nPicture \"Get Event Updates for Tottenville Library\": Red outline illustration of an envelope with a checkmark in a circle in the top right corner\nPicture \"Additional E-Materials & Databases\": A library patron sits at a laptop\nPicture \"From Our Blog\": A library patron types on a laptop\nPicture \"About the Library\": Interior view of Tottenville\nPicture \"Language\": NYPL Main Building Facade\nPicture \"Language\": The New York Public Library\n…\nSearch\nHome/Locations/\nTottenville Library\nTottenville Library\nVisit\nRead\n…\nStaten Island, NY 10307\n718-984-0945\ntottenville@nypl.org\nDirections\nFully Accessible\n…\nLearn more about the Library’s wide array of free resources, classes, events, and more! Book an in-person or virtual class visit or group tour now.\nRequest\nFeatured at Tottenville Library\nGet Event Updates for Tottenville Library\nSign up to get updates and information about events and more at your local branch.\n(76 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "1e8ac6fc6866f11a",
+   "answer": "718-984-0945",
+   "evidence": "Staten Island, NY 10307 / 718-984-0945"
+  },
+  "s": 0.08,
+  "chars": 332,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"1e8ac6fc6866f11a\",\"error\":\"not proven: the line 'Staten Island, NY 10307 / 718-984-0945' is not on the page\"}\nURL: https://www.nypl.org/locations/tottenville\nTITLE: Tottenville Library | The New York Public Library\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "1e8ac6fc6866f11a",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "718-984-0945"
+    }
+   ]
+  },
+  "s": 0.06,
+  "chars": 147,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1e8ac6fc6866f11a\"}\n7430 Amboy Road\nStaten Island, NY 10307\n718-984-0945\ntottenville@nypl.org\nDirections"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "1e8ac6fc6866f11a",
+   "answer": "718-984-0945",
+   "evidence": "718-984-0945"
+  },
+  "s": 0.32,
+  "chars": 156,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"718-984-0945\",\"evidence\":\"718-984-0945\",\"url\":\"https://www.nypl.org/locations/tottenville\",\"by\":\"you\",\"saved\":true}"
+ }
+]

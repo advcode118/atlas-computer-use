@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the 12-digit NCES ID number of Washington Middle School in Washington, Iowa (not Dubuque) at https://nces.ed.gov/ccd/schoolsearch/",
+   "start_url": "https://nces.ed.gov/ccd/schoolsearch/",
+   "values": {
+    "school": "Washington Middle School",
+    "town": "Washington",
+    "state": "Iowa"
+   },
+   "look": "Washington Middle School"
+  },
+  "s": 14.04,
+  "chars": 1993,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"521a9ba33c73a7f3\",\"saved_steps\":{\"for\":\"Find {school} in {city}, {state} on the public school search at https://nces.ed.gov/ccd/schoolsearch/ and report its NCES School ID (12 digits).\",\"done_with\":{\"school\":\"Washington Middle School\",\"state\":\"Iowa\",\"city\":\"Washington\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://nces.ed.gov/ccd/schoolsearch/school_detail.asp?Search=1&InstName=Washington+Middle+School&City=Washington&State=19&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1&ID=193024001705\nTITLE: Search for Public Schools - Washington Middle School (193024001705)\nELEMENTS (use the number in `el`):\n[15] button \"What we do\"\n[16] button \"Use our work\"\n[17] button \"Explore funding\"\n[18] button \"Learn with us\"\n[19] button \"About us\"\n[20] button \"search\"\n[21] link \"Search for Public Schools\" href=/ccd/schoolsearch/\n[25] link \"Data Notes/Grant IDs\" href=JavaScript:AboutDataPopup();\n[27] link \"Washington Comm School District\" href=../districtsearch/district_detail.asp?Search=2&details=1&ID2=1930240&DistrictID=1930240\n[28] link \"Map latest data in the School & District Navigator\" href=/ccd/schoolmap/#school_ids=193024001705\n[29] link \"1111 S. Ave. B Washington IA, 52353\" href=/ccd/schoolmap/#school_ids=193024001705\n[30] link \"http://www.washington.k12.ia.us/buildings/wjhs/\" href=/transfer.asp?location=www.washington.k12.ia.us/buildings/wjhs/\n[31] link \"Washington County\" near \"County: Washington County\" href=school_list.asp?Search=1&County=Washington County&State=19\nPAGE TEXT:\nSearch for Public Schools\nDirectory Information (2025-2026 school year)\nSearch Results\nModify Search\nData Notes/Grant ID\n…\nLINES THAT SAY \"Washington Middle School\":\nHelp\nSchool Name:\nWashington Middle School\nNCES School ID:\n193024001705\n(22 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "521a9ba33c73a7f3",
+   "answer": "193024001705",
+   "evidence": "NCES School ID: 193024001705"
+  },
+  "s": 0.22,
+  "chars": 376,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"193024001705\",\"evidence\":\"NCES School ID: 193024001705\",\"url\":\"https://nces.ed.gov/ccd/schoolsearch/school_detail.asp?Search=1&InstName=Washington+Middle+School&City=Washington&State=19&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1&ID=193024001705\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,31 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the MET number for planting trees on the Adult Compendium (under Lawn & Garden)",
+   "start_url": "https://pacompendium.com/adult-compendium/",
+   "values": {
+    "activity": "planting trees"
+   },
+   "look": "planting trees"
+  },
+  "s": 4.25,
+  "chars": 2200,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a3a21af024f5cb9d\"}\nURL: https://pacompendium.com/adult-compendium/\nTITLE: 2024 Adult Compendium – Compendium of Physical Activities\nELEMENTS (use the number in `el`):\n[0] link \"Compendium of Physical Activities\" href=/\n[1] link \"Bicycling (01)\" href=/bicycling\n[2] link \"Conditioning Exercises (02)\" href=/conditioning-exercise\n[3] link \"Dancing (03)\" href=/dancing\n[4] link \"Fishing & Hunting (04)\" href=/fishing-hunting\n[5] link \"Home Activities (05)\" href=/home-activities\n[8] link \"Lawn & Garden (08)\" href=/lawn-garden\n[23] link \"1_2024 Adult Compendium_1_2024\" near \"1_2024 Adult Compendium_1_2024Download\" href=/wp-content/uploads/2025/02/1_2024-adult-compendium_1_2024.pdf\n[25] link \"4_2024_Adult Compendium Tracking Guide 1-2024\" near \"4_2024_Adult Compendium Tracking Guide 1-2024Download\" href=/wp-content/uploads/2025/02/4_2024_adult-compendium-tracking-guide-1-2024.pd\n[29] button \"More options\"\nPAGE TEXT:\nPicture \"2024 Adult Compendium – PDF File\": Embed of 1_2024 Adult Compendium_1_2024.\nPicture \"2024 Adult Compendium – PDF File\": Embed of 4_2024_Adult Compendium Tracking Guide 1-2024.\nSkip to content\nCompendium of Physical Activities\n2024 Adult Compendium\nBelow are the 22 Major Headings of the 2024 Adult Compendium for ages 19-59. Select Heading to see Specific Activities and their MET values. At the bottom of the page is the Adult Compendium Tracking Guide.\nBicycling (01)\nConditioning Exercises (02)\nDancing (03)\nFishing & Hunting (04)\nHome Activities (05)\nHome Repair (06)\nInactivity (07)\nLawn & Garden (08)\nMiscellaneous (09)\nMusic Playing (10)\nOccupation (11)\nRunning (12)\nSelf Care (13)\nSexual Activity (14)\nSports (15)\nTransportation (16)\nWalking (17)\nWater Activities (18)\nWinter Activities (19)\nReligious Activities (20)\nVolunteer Activities (21)\nVideo Games (22)\n2024 Adult Compendium – PDF File\n1_2024 Adult Compendium_1_2024Download\nAdult Compendium Tracking Guide (1993, 2000, 2011,\n…(further down)\n4_2024_Adult Compendium Tracking Guide 1-2024Download\nCompendium of Physical Activities, A WordPress.com Website.\n…(more text below)\n(No line says \"planting trees\".)\n(20 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a3a21af024f5cb9d",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 8
+    }
+   ]
+  },
+  "s": 1.15,
+  "chars": 921,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a3a21af024f5cb9d\",\"did\":[\"- click link \\\"Lawn & Garden (08)\\\" -> ok\"]}\nURL: https://pacompendium.com/lawn-garden/\nTITLE: Lawn & Garden – Compendium of Physical Activities\nTABS (switch_tab value = number): [0] https://pacompendium.com/adult-compendium/; [1] (current) https://pacompendium.com/lawn-garden/\nELEMENTS (use the number in `el`):\n[0] link \"Compendium of Physical Activities\" href=/\n[3] button \"More options\"\nPAGE TEXT:\nSkip to content\nCompendium of Physical Activities\nLawn & Garden\nSpecific Activity Code\tMET Value\tActivity Description\n08\n…\nLINES THAT SAY \"planting trees\":\n08140\t4.3\tPlanting seedlings, shrubs, stooping, moderate effort\n08145\t4.3\tPlanting crops or garden, stooping, moderate effort\n08150\t4.5\tPlanting trees\n08160\t4.0\tRaking lawn or leaves, moderate effort\n08165\t4.0\tRaking lawn (Taylor Code 600)\n(2 more elements/text omitted; use look or steps=[])"
+ }
+]

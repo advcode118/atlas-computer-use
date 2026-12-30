@@ -1,0 +1,13 @@
+all          n= 23 right= 21 wrong= 1 unsure= 1 mean= 18.95s med= 11.78s p90= 43.92s $1.0964 calls=106
+first visit  n=  8 right=  8 wrong= 0 unsure= 0 mean= 19.51s med= 17.40s p90= 46.46s $0.3944 calls=33
+repeats      n= 15 right= 13 wrong= 1 unsure= 1 mean= 18.65s med= 10.58s p90= 43.92s $0.7019 calls=73
+exact        n=0
+same shape   n=  8 right=  8 wrong= 0 unsure= 0 mean= 18.65s med= 13.13s p90= 47.35s $0.3915 calls=37
+reworded     n=  7 right=  5 wrong= 1 unsure= 1 mean= 18.65s med=  9.99s p90= 43.92s $0.3104 calls=36
+related      n=0
+first visit: mean 3.19s of loading pages (2.2 pages), 16.32s without it
+repeats: mean 2.21s of loading pages (2.4 pages), 16.44s without it
+failure classes: first_step=2
+failure categories: discovery=1, verification=1
+  j7_efficient_fridge_04 unsure unsure class=first_step failure=stuck at=None None | want 84 | stopped after sending data: stuck
+  h1_motor_shop_04 wrong browser_use_fallback class=first_step failure=stuck at=None 'Each motor costs **US$52.39** when ordering 5. The matching item is P | want 52.39 | 

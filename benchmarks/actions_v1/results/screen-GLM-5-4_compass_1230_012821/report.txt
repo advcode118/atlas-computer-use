@@ -1,0 +1,12 @@
+all          n= 24 right= 23 wrong= 0 unsure= 1 mean= 19.50s med= 11.84s p90= 58.29s $0.8935 calls=125
+first visit  n=  8 right=  8 wrong= 0 unsure= 0 mean= 18.07s med= 11.94s p90= 58.29s $0.2808 calls=36
+repeats      n= 16 right= 15 wrong= 0 unsure= 1 mean= 20.21s med= 11.40s p90= 64.22s $0.6127 calls=89
+exact        n=0
+same shape   n=  8 right=  7 wrong= 0 unsure= 1 mean= 18.57s med= 10.74s p90= 64.22s $0.2939 calls=40
+reworded     n=  8 right=  8 wrong= 0 unsure= 0 mean= 21.85s med= 14.44s p90= 81.01s $0.3187 calls=49
+related      n=0
+first visit: mean 2.56s of loading pages (2.2 pages), 15.52s without it
+repeats: mean 2.50s of loading pages (2.6 pages), 17.71s without it
+failure classes: first_step=1
+failure categories: discovery=1
+  j8_campsite_vehicle_03 unsure unsure class=first_step failure=turn_limit at=None None | want 26 | stopped after sending data: turn_limit

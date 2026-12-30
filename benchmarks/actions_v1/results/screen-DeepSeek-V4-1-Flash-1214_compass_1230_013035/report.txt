@@ -1,0 +1,9 @@
+all          n= 24 right= 24 wrong= 0 unsure= 0 mean= 24.15s med= 17.73s p90= 68.61s $0.2274 calls=116
+first visit  n=  8 right=  8 wrong= 0 unsure= 0 mean= 24.03s med= 19.60s p90= 71.16s $0.0781 calls=37
+repeats      n= 16 right= 16 wrong= 0 unsure= 0 mean= 24.21s med= 15.72s p90= 68.61s $0.1493 calls=79
+exact        n=0
+same shape   n=  8 right=  8 wrong= 0 unsure= 0 mean= 24.25s med= 18.67s p90= 68.61s $0.0669 calls=34
+reworded     n=  8 right=  8 wrong= 0 unsure= 0 mean= 24.16s med= 14.09s p90= 88.92s $0.0824 calls=45
+related      n=0
+first visit: mean 4.33s of loading pages (2.2 pages), 19.70s without it
+repeats: mean 3.26s of loading pages (2.3 pages), 20.95s without it

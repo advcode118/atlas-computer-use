@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "According to the ingredient weight chart on kingarthurbaking.com/learn, what does half a cup of cream of coconut weigh in grams?",
+   "start_url": "https://www.kingarthurbaking.com/learn",
+   "values": {
+    "ingredient": "cream of coconut",
+    "amount": "half a cup"
+   },
+   "look": "cream of coconut | ingredient weight chart"
+  },
+  "s": 4.42,
+  "chars": 2229,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"3bc306a92bfd7146\",\"saved_steps\":{\"for\":\"On the Ingredient Weight Chart at https://www.kingarthurbaking.com/learn, how many grams does 1 cup of packed {ingredient} weigh?\",\"done_with\":{\"ingredient\":\"cream of coconut\"},\"not_used\":{\"amount\":\"half a cup\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording. Mind not_used: set it with act_step if it changes the answer.\"}\nURL: https://www.kingarthurbaking.com/learn/ingredient-weight-chart\nTITLE: Ingredient Weight Chart | King Arthur Baking\nELEMENTS (use the number in `el`):\n[3] link \"King Arthur Baking Company home page\" href=/\n[6] link \"LEARN\" near \"SHOP\" href=/learn\n[12] link \"LEARN\" href=/learn\n[13] button \"PRINT\" near \"Ingredient Weight Chart\"\n[15] textbox \"Start typing to refine the ingredient list\" near \"FILTER RESULTS\"\n[75] link \"Maple Cream\" near \"Maple Cream 2 tablespoons 1 1/2 42\" href=https://shop.kingarthurbaking.com/items/vermont-maple-cream\n[116] textbox \"Email address\" type=email near \"Receive Recipes & Special Offers\"\n[117] button \"submit\" near \"Receive Recipes & Special Offers\" value=\"submit\"\n[132] link \"100% Committed to Quality\" href=/customer-service\n[133] button \"Shop Online\" expanded\n[142] button \"For Home Bakers\" expanded\n[151] button \"For Professional Bakers\" expanded\n[153] link \"Commercial Product Lines\" href=/pro/products\n[157] button \"Our Company\" expanded\n[159] button \"Open chat and instant answers\"\nPAGE TEXT:\nSkip to main content\nSALE - SAVINGS NOW OVER 75% \nLEARN\nView your cart\nLEARN \nIngredient Weight Chart\nFor best results, \n…\nLINES THAT SAY \"cream of coconut | ingredient weight chart\":\nView your cart\nLEARN \nIngredient Weight Chart\nFor best results, we recommend weighing your ingredients with a digital scale. A cup of all-purpose flour weighs 120 grams or 4 1/4 ounces. This chart is a quick reference for volume, ounces, and grams equivalencies for common ingredients.\nPRINT\n…\nCream (heavy cream, light cream, or half & half)\t1 cup\t8\t227\nCream cheese\t1 cup\t8\t227\nCream of coconut\t1/2 cup\t5\t142\nCrème fraiche\t1/2 cup\t4\t113\nCurrants\t1 cup\t5\t142\n(145 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "3bc306a92bfd7146",
+   "answer": "142",
+   "evidence": "Cream of coconut\t1/2 cup\t5\t142"
+  },
+  "s": 0.6,
+  "chars": 185,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"142\",\"evidence\":\"Cream of coconut 1/2 cup 5 142\",\"url\":\"https://www.kingarthurbaking.com/learn/ingredient-weight-chart\",\"by\":\"you\",\"saved\":true}"
+ }
+]

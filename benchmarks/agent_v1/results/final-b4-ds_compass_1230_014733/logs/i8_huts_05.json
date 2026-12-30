@@ -1,0 +1,54 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find which DOC hut category Anti Crow Hut in Arthur's Pass National Park falls into on doc.govt.nz",
+   "start_url": "https://www.doc.govt.nz/",
+   "values": {
+    "hut": "Anti Crow Hut",
+    "park": "Arthur's Pass National Park"
+   },
+   "look": "Anti Crow Hut"
+  },
+  "s": 5.35,
+  "chars": 1809,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d481622738281b22\",\"saved_steps\":{\"for\":\"How many bunks does {hut} in {park} have, going by the hut's page on https://www.doc.govt.nz/? Just the number.\",\"done_with\":{\"hut\":\"Anti Crow Hut\",\"park\":\"Arthur's Pass National Park\"},\"its_answer\":\"8\",\"on_the_line\":\"8 bunk beds\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/huts/anti-crow-hut/\nTITLE: Anti Crow Hut: Arthur's Pass National Park, Canterbury region\nELEMENTS (use the number in `el`):\n[2] link \"Parks & recreation\" href=/parks-and-recreation/\n[3] button \"Parks & recreation submenu\"\n[5] button \"Nature submenu\"\n[7] button \"Get involved submenu\"\n[9] button \"Our work submenu\"\n[12] textbox \"Search\" near \"Log in\"\n[13] button \"Search\"\n[19] button \"Show image caption\" near \"Located in Arthur's Pass National Park in the Canterbury reg\"\n[21] link \"Arthur's Pass National Park\" near \"Located in Arthur's Pass National Park in the Canterbury reg\"\n[24] button \"Save\" near \"View saved (0)\"\n[30] button \"Expand all\"\n[31] button \"Fees and bookings\"\n[32] button \"Getting there\"\n[33] button \"Know before you go\"\n[35] link \"arthurspassvc@doc.govt.nz\" near \"Email: arthurspassvc@doc.govt.nz\" href=mailto:arthurspassvc@doc.govt.nz\nPAGE TEXT:\nSkip to main content\nParks & recreation\nParks & recreation\nHome\nParks & recreation\nPlaces to go\nCanterbury\nArthur's Pass\n…\nLINES THAT SAY \"Anti Crow Hut\":\nCanterbury\nArthur's Pass National Park\nAnti Crow Hut\nShow image caption\nAnti Crow Hut\nLocated in Arthur's Pass National Park in the Canterbury region\nBook online\n(37 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "d481622738281b22",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "category | hut | Standard | Serviced | Basic"
+    }
+   ]
+  },
+  "s": 0.1,
+  "chars": 626,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d481622738281b22\"}\n[20] img \"Anti Crow Hut\" near \"Located in Arthur's Pass National Park in the Canterbury reg\"\n[28] link \"Standard\" href=/parks-and-recreation/places-to-stay/stay-in-a-hut/hut-categories/\nCanterbury\nArthur's Pass National Park\nAnti Crow Hut\nShow image caption\nAnti Crow Hut\nLocated in Arthur's Pass National Park in the Canterbury region\nBook online\nView saved (0)\nIntroduction\nThis is a standard eight-bunk hut in the North Canterbury and Arthur's Pass area.\nOpen in full window\nWalking time from nearest road\n1-3 hours\nCategory\nStandard\nBookings\nBookings required"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "d481622738281b22",
+   "answer": "Standard",
+   "evidence": "Category\nStandard",
+   "params": [
+    {
+     "name": "hut",
+     "value": "Anti Crow Hut"
+    },
+    {
+     "name": "park",
+     "value": "Arthur's Pass National Park"
+    }
+   ]
+  },
+  "s": 1.51,
+  "chars": 250,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Standard\",\"evidence\":\"Category Standard\",\"url\":\"https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/huts/anti-crow-hut/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

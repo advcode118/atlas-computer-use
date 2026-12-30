@@ -24,7 +24,9 @@ from compass.spend import (
     SpendLedger,
     SpendScope,
     default_ledger,
-    resolve_openai_key,
+    is_nebius,
+    NEBIUS_BASE_URL,
+    resolve_key,
 )
 
 
@@ -145,7 +147,7 @@ def _make_budgeted_chat_openai(
                 transport=transport,
                 timeout=httpx.Timeout(120.0, connect=30.0),
             )
-            client = openai.AsyncOpenAI(api_key=api_key, http_client=http_client)
+            client = openai.AsyncOpenAI(api_key=api_key, http_client=http_client, base_url=NEBIUS_BASE_URL if is_nebius(self.model) else None)
             return OpenAIResponsesModel(self.model, provider=OpenAIProvider(openai_client=client))
 
     kwargs: dict[str, Any] = {"api_key": api_key}
@@ -245,7 +247,7 @@ async def run_browser_use_async(
     try:
         chosen_llm = llm
         if chosen_llm is None:
-            key = resolve_openai_key(api_key)
+            key = resolve_key(model, api_key)
             chosen_llm = _make_budgeted_chat_openai(
                 ChatOpenAI,
                 model=model,

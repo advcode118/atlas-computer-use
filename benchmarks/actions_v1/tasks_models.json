@@ -1,0 +1,197 @@
+{
+ "note": "Retired tasks for comparing models (easy to hard, 8 sites). Not a claim set.",
+ "blind": [
+  {
+   "id": "i1_shelf_life_01",
+   "family": "i1_shelf_life",
+   "role": "learn",
+   "start_url": "https://www.stilltasty.com/",
+   "task": "On stilltasty.com, how long does homemade hummus keep in the refrigerator? Give the time range as the site writes it.",
+   "expected": "4-7 days"
+  },
+  {
+   "id": "i1_shelf_life_03",
+   "family": "i1_shelf_life",
+   "role": "sibling",
+   "start_url": "https://www.stilltasty.com/",
+   "task": "On stilltasty.com, how long does homemade pesto keep in the refrigerator? Give the time range as the site writes it.",
+   "expected": "4-5 days"
+  },
+  {
+   "id": "i1_shelf_life_04",
+   "family": "i1_shelf_life",
+   "role": "reworded",
+   "start_url": "https://www.stilltasty.com/",
+   "task": "I have opened a plastic tub of spreadable cream cheese. According to stilltasty.com, for how long will it stay good in the fridge? Quote the range the way the site puts it.",
+   "expected": "1-2 weeks"
+  },
+  {
+   "id": "i3_act_number_01",
+   "family": "i3_act_number",
+   "role": "learn",
+   "start_url": "https://www.irishstatutebook.ie/",
+   "task": "On irishstatutebook.ie, what is the number of the Wildlife Act of 1976? Give it in the form number/year, as in the search results of the site.",
+   "expected": "39/1976"
+  },
+  {
+   "id": "i3_act_number_03",
+   "family": "i3_act_number",
+   "role": "sibling",
+   "start_url": "https://www.irishstatutebook.ie/",
+   "task": "On irishstatutebook.ie, what is the number of the Succession Act of 1965? Give it in the form number/year, as in the search results of the site.",
+   "expected": "27/1965"
+  },
+  {
+   "id": "i3_act_number_04",
+   "family": "i3_act_number",
+   "role": "reworded",
+   "start_url": "https://www.irishstatutebook.ie/",
+   "task": "I need to cite the Irish Dog Breeding Establishments Act from 2010. Please look up its Act number on irishstatutebook.ie and write it as number/year.",
+   "expected": "29/2010"
+  },
+  {
+   "id": "i6_metal_stiffness_01",
+   "family": "i6_metal_stiffness",
+   "role": "learn",
+   "start_url": "https://www.webelements.com/",
+   "task": "On webelements.com, what is the Young's modulus of tungsten, in GPa?",
+   "expected": "411"
+  },
+  {
+   "id": "i6_metal_stiffness_03",
+   "family": "i6_metal_stiffness",
+   "role": "sibling",
+   "start_url": "https://www.webelements.com/",
+   "task": "On webelements.com, what is the Young's modulus of copper, in GPa?",
+   "expected": "130"
+  },
+  {
+   "id": "i6_metal_stiffness_04",
+   "family": "i6_metal_stiffness",
+   "role": "reworded",
+   "start_url": "https://www.webelements.com/",
+   "task": "I am comparing metals for a frame. Which value in GPa does webelements.com list as Young's modulus for titanium?",
+   "expected": "116"
+  },
+  {
+   "id": "j2_asteroid_discovery_01",
+   "family": "j2_asteroid_discovery",
+   "role": "learn",
+   "start_url": "https://www.minorplanetcenter.net/db_search",
+   "task": "On minorplanetcenter.net, look up asteroid number 2309. On what date was it discovered? Give the date as YYYY-MM-DD.",
+   "expected": "1971-08-16"
+  },
+  {
+   "id": "j2_asteroid_discovery_03",
+   "family": "j2_asteroid_discovery",
+   "role": "sibling",
+   "start_url": "https://www.minorplanetcenter.net/db_search",
+   "task": "On minorplanetcenter.net, look up asteroid number 13681. On what date was it discovered? Give the date as YYYY-MM-DD.",
+   "expected": "1997-08-07"
+  },
+  {
+   "id": "j2_asteroid_discovery_04",
+   "family": "j2_asteroid_discovery",
+   "role": "reworded",
+   "start_url": "https://www.minorplanetcenter.net/db_search",
+   "task": "The Minor Planet Center database (minorplanetcenter.net) has an entry for the minor planet with the number 4659. Which day does it name as the day of its discovery (YYYY-MM-DD)?",
+   "expected": "1981-03-02"
+  },
+  {
+   "id": "j5_loan_interest_01",
+   "family": "j5_loan_interest",
+   "role": "learn",
+   "start_url": "https://www.calcxml.com/calculators/loan-payment-calculator",
+   "task": "With the loan payment calculator on calcxml.com: for a loan of $18,500 at 6.9% annual interest over 48 months, how much interest in dollars will I pay over the life of the loan?",
+   "expected": "2,723"
+  },
+  {
+   "id": "j5_loan_interest_03",
+   "family": "j5_loan_interest",
+   "role": "sibling",
+   "start_url": "https://www.calcxml.com/calculators/loan-payment-calculator",
+   "task": "With the loan payment calculator on calcxml.com: for a loan of $32,000 at 5.4% annual interest over 60 months, how much interest in dollars will I pay over the life of the loan?",
+   "expected": "4,586"
+  },
+  {
+   "id": "j5_loan_interest_04",
+   "family": "j5_loan_interest",
+   "role": "reworded",
+   "start_url": "https://www.calcxml.com/calculators/loan-payment-calculator",
+   "task": "My bank offers me $9,750 at a yearly rate of 8.25%, to be paid back in 36 monthly payments. What does the borrowing cost me in total interest according to the loan payment calculator at calcxml.com?",
+   "expected": "1,290"
+  },
+  {
+   "id": "j7_efficient_fridge_01",
+   "family": "j7_efficient_fridge",
+   "role": "learn",
+   "start_url": "https://www.energystar.gov/productfinder/product/certified-residential-refrigerators/results",
+   "task": "In the refrigerator product finder on energystar.gov, filter by type Side-by-Side, the feature Counter Depth and a total volume greater than 23 ft3. Of all the results, take the model with the lowest annual energy use. What height in inches do its product details give?",
+   "expected": "70.5"
+  },
+  {
+   "id": "j7_efficient_fridge_03",
+   "family": "j7_efficient_fridge",
+   "role": "sibling",
+   "start_url": "https://www.energystar.gov/productfinder/product/certified-residential-refrigerators/results",
+   "task": "In the refrigerator product finder on energystar.gov, filter by type Bottom Freezer, the feature Connected and a total volume of 18 - 23 ft3. Of all the results, take the model with the lowest annual energy use. What height in inches do its product details give?",
+   "expected": "69.9"
+  },
+  {
+   "id": "j7_efficient_fridge_04",
+   "family": "j7_efficient_fridge",
+   "role": "reworded",
+   "start_url": "https://www.energystar.gov/productfinder/product/certified-residential-refrigerators/results",
+   "task": "We are planning a kitchen and want the built-in fridge that needs the least electricity per year. Please use the ENERGY STAR refrigerator finder (energystar.gov): type \"Freezerless and Single Door\", built-in, capacity 15 - 17.9 cubic feet. How tall, in inches, is the model with the smallest annual kWh figure according to its details page?",
+   "expected": "84"
+  },
+  {
+   "id": "j8_campsite_vehicle_01",
+   "family": "j8_campsite_vehicle",
+   "role": "learn",
+   "start_url": "https://www.recreation.gov/",
+   "task": "On recreation.gov, how many feet longer is the maximum vehicle length of site B034 at Watchman Campground (Zion National Park) than that of site 045 at Upper Pines Campground (Yosemite National Park)?",
+   "expected": "15"
+  },
+  {
+   "id": "j8_campsite_vehicle_03",
+   "family": "j8_campsite_vehicle",
+   "role": "sibling",
+   "start_url": "https://www.recreation.gov/",
+   "task": "On recreation.gov, how many feet longer is the maximum vehicle length of site A028 at Watchman Campground (Zion National Park) than that of site 198 at Mather Campground (Grand Canyon National Park)?",
+   "expected": "26"
+  },
+  {
+   "id": "j8_campsite_vehicle_04",
+   "family": "j8_campsite_vehicle",
+   "role": "reworded",
+   "start_url": "https://www.recreation.gov/",
+   "task": "We travel with a big motorhome and hesitate between two pitches listed on recreation.gov: B177 at Moraine Park Campground in Rocky Mountain National Park, and R063 at Many Glacier Campground in Glacier National Park. By how many feet do their maximum vehicle lengths differ?",
+   "expected": "20"
+  },
+  {
+   "id": "h1_motor_shop_01",
+   "family": "h1_motor_shop",
+   "role": "learn",
+   "start_url": "https://www.pololu.com/",
+   "task": "On pololu.com, find the Pololu micro metal gearmotor with a 50:1 gear ratio, the 12 V high-power carbon brush motor (HPCB 12V) and the 12 CPR encoder with side connector. What is the unit price in US dollars when buying 25 pieces?",
+   "expected": "27.47"
+  },
+  {
+   "id": "h1_motor_shop_03",
+   "family": "h1_motor_shop",
+   "role": "sibling",
+   "start_url": "https://www.pololu.com/",
+   "task": "On pololu.com, find the Pololu micro metal gearmotor with a 100:1 gear ratio, the 6 V high-power motor (HP 6V) and the 12 CPR encoder with back connector. What is the unit price in US dollars when buying 5 pieces?",
+   "expected": "27.55"
+  },
+  {
+   "id": "h1_motor_shop_04",
+   "family": "h1_motor_shop",
+   "role": "reworded",
+   "start_url": "https://www.pololu.com/",
+   "task": "I'm building a rover and want Pololu's 25D metal gearmotor from pololu.com: the high-power 12 V version (HP 12V), 75:1 gearing, with the built-in encoder. If I order 5 of them, how many US dollars does each one cost?",
+   "expected": "52.39"
+  }
+ ]
+}

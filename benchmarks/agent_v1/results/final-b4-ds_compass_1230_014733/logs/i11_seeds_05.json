@@ -1,0 +1,110 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the Provider Bush Bean page on highmowingseeds.com and tell me roughly how many seeds there are to the ounce.",
+   "start_url": "https://www.highmowingseeds.com/",
+   "values": {
+    "product": "Provider Bush Bean"
+   },
+   "look": "Provider Bush Bean seeds per ounce"
+  },
+  "s": 3.7,
+  "chars": 4218,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"999836904920552e\"}\nURL: https://www.highmowingseeds.com/\nTITLE: Quality 100% Organic, NON-GMO Seeds- High Mowing Organic Seeds\nELEMENTS (use the number in `el`):\n[0] link \"Privacy Policy\" in dialog\n[1] link \"Storage Preferences\" in dialog\n[2] switch \"Targeted Advertising\" type=checkbox near \"Personalisation\" value=\"on\" unchecked in dialog\n[3] switch \"Personalisation\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[4] switch \"Analytics\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[5] button \"save\" near \"accept all\" in dialog\n[6] button \"accept all\" in dialog\n[7] button \"reject non-essential\" in dialog\n[8] button \"Close this consent banner\" in dialog\n[13] img \"High Mowing Seeds Logo\" near \"About Blog Seed Racks My Account\"\n[14] combobox \"Search Products\" near \"My Cart\"\n[16] button \"VEGETABLES\"\n[23] button \"QUICK ORDER\"\n[24] link \"READY, SET, GROW! Save 10% on Seeds, Supplies & More with discount code HELLO202\" href=/vegetables.html\n[25] link \"HIGH MOWING'S SEASON STARTER KIT Our Comprehensive Set to Help You Get Growing s\" href=/high-mowing-season-starter-kit.html\n[26] link \"ON THE BLOG Grow Microgreens at Home in 7 Easy Steps learn more\" href=/blog/microgreens-7-easy-steps/\n[27] img \"Organic Non-GMO Seed Varieties\" near \"HIGH MOWING NON-GMO ORGANIC SEEDS\"\n[28] img \"100% Non-GMO\" near \"HIGH MOWING NON-GMO ORGANIC SEEDS\"\n[29] link \"Learn more here\" href=/ordering-information\n[60] button \"Previous products\"\n[61] button \"Next products\"\n[62] link \"New for 2027 NEW ORGANIC SEED VARIETIES Each year, our team of experienced High \" href=/new-for-2027.html\n[65] button \"Video description: Introducing 108 New Items for 2027\"\n[85] textbox \"Sign Up for Our Newsletter:\" type=email near \"submit\"\n[86] button \"submit\" near \"Sign Up for Our Newsletter:\"\n[92] button \"Play video\" near \"Introducing 108 New Items for 2027\" in frame \"pagebuilder-video-1\"\n[93] button \"Hide player controls\" near \"Introducing 108 New Items for 2027\" in frame \"pagebuilder-video-1\"\n[95] link \"High Mowing Organic Seeds\" href=/channel/UCsRBnB_jV3kPehh7wyRYKKA in frame \"pagebuilder-video-1\"\n[96] button \"thumbnail-image\" near \"5.12k subscribers\" in frame \"pagebuilder-video-1\"\n[97] button \"Share\" near \"Watch on\" in frame \"pagebuilder-video-1\"\nPAGE TEXT:\nPicture \"HIGH MOWING NON-GMO ORGANIC SEEDS\": Organic Non-GMO Seed Varieties\nPicture \"HIGH MOWING NON-GMO ORGANIC SEEDS\": 100% Non-GMO\nThis website utilises technologies such as cookies to enable essential site functionality, as well as for analytics, personalisation, and targeted advertising. You may change your settings at any time or accept the default settings. You may close this banner to continue with only essential cookies. Privacy Policy\nStorage Preferences\nTargeted Advertising\nPersonalisation\nAnalytics\nsave\naccept all\nreject non-essential\nAbout Blog Seed Racks My Account\nFree Shipping on Orders over $200*\nREADY, SET, GROW!\nSave 10% on Seeds, \nSupplies & More with\ndiscount code \nHELLO2027\n*For Orders of $50\nor More. Expires 1/2/27\nat midnight. Does not\napply to shipping, tax,\n2 Yard Slings or\nGrow A Row.\nshop now\nHIGH MOWING'S SEASON STARTER KIT\nOur Comprehensive Set to Help You Get Growing\nshop now\nON THE BLOG\nGrow Microgreens at Home\nin 7 Easy Steps\nlearn more\nWhy Buy\nHIGH MOW\n…(further down)\nWe offer 100% certified organic seed, bred to perform best in organic conditions with robust, vigorous genetics and modern disease resistances. All of our organic, Non-GMO seed is regularly tested for germination rates, disease and GMO contamination. Our team is knowledgeable, communicative and dedicated to the stewardship of our planet.\nWe are passionate about supporting the important work of our organic growers and we know that together we can build a greener, more just and community supported world, one seed at a time.\n*Free shipping. All orders over $200 ship for free within the contiguous United States! Learn more here.\nNEW FOR 2027\n…(further down)\n© 2026 High Mowing Organic Seeds. All Rights Reserved\nWCAG 2.2 AA (2026)\n…(more text below)\n(No line says \"Provider Bush Bean seeds per ounce\".)\n(69 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "999836904920552e",
+   "steps": [
+    {
+     "verb": "choose",
+     "el": 14,
+     "value": "Provider Bush Bean"
+    }
+   ]
+  },
+  "s": 3.62,
+  "chars": 2270,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"999836904920552e\",\"did\":[\"- choose combobox \\\"Search Products\\\" = \\\"Provider Bush Bean\\\" -> FAILED: no option is called 'Provider Bush Bean'; it offers: 'Jimmy Nardello’s Sweet Pepper', 'Dawn to Dusk Sweet Pepper', 'Tokyo Silky Sweet F1 Turnip', 'Fantasia Carrot', \\\"Cipolla's Boca Grande Paste Tomato\"]}\nURL: https://www.highmowingseeds.com/\nTITLE: Quality 100% Organic, NON-GMO Seeds- High Mowing Organic Seeds\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [86] button \"submit\" near \"Sign Up for Our Newsletter:\"\n- [92] button \"Play video\" near \"Introducing 108 New Items for 2027\" in frame \"pagebuilder-video-1\"\n- [93] button \"Hide player controls\" near \"Introducing 108 New Items for 2027\" in frame \"pagebuilder-video-1\"\n- [95] link \"High Mowing Organic Seeds\" href=/channel/UCsRBnB_jV3kPehh7wyRYKKA in frame \"pagebuilder-video-1\"\n- [96] button \"thumbnail-image\" near \"5.12k subscribers\" in frame \"pagebuilder-video-1\"\n- [97] button \"Share\" near \"Watch on\" in frame \"pagebuilder-video-1\"\n+ [90] link \"Tomato\"\n+ [95] link \"Jimmy Nardello’s Sweet Pepper\" near \"Dawn to Dusk Sweet Pepper\" href=/organic-non-gmo-jimmy-nardellos-sweet-pepper.html\n+ [96] link \"Dawn to Dusk Sweet Pepper\" near \"Jimmy Nardello’s Sweet Pepper\" href=/organic-non-gmo-dawn-to-dusk-sweet-pepper.html\n+ [107] button \"Play video\" near \"Introducing 108 New Items for 2027\" in frame \"pagebuilder-video-1\"\n+ [108] button \"Hide player controls\" near \"Introducing 108 New Items for 2027\" in frame \"pagebuilder-video-1\"\n+ [111] button \"thumbnail-image\" near \"5.12k subscribers\" in frame \"pagebuilder-video-1\"\n+ [112] button \"Share\" near \"Watch on\" in frame \"pagebuilder-video-1\"\nafter: © 2026 High Mowing Organic Seeds. All Rights Reserved\n- WCAG 2.2 AA (2026)\n+ POPULAR SEARCHES:\nafter: (No line says \"Provider Bush Bean seeds per ounce\".)\n- (69 more elements/text omitted; use look or steps=[])\n+ (82 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nTomato\nPotato\nSedona\nKale\nArun\nTRENDING PRODUCTS\nDawn to Dusk Sweet Pepper\nTokyo Silky Sweet F1 Turnip\nFantasia Carrot\nCipolla's Boca Grande Paste Tomato\nKatrina F1 Cucumber\nRouge Sang Carrot\nPozzano F1 Paste Tomato\nTemptress F1 Sweet Corn\nPeach Melba Superior Nasturtium"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "999836904920552e",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 14,
+     "value": "Provider Bush Bean"
+    },
+    {
+     "verb": "press",
+     "el": 14,
+     "value": "Enter"
+    }
+   ]
+  },
+  "s": 4.52,
+  "chars": 4545,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"999836904920552e\",\"did\":[\"- fill combobox \\\"Search Products\\\" = \\\"Provider Bush Bean\\\" -> ok\",\"- press combobox \\\"Search Products\\\" = \\\"Enter\\\" -> ok\"]}\nURL: https://www.highmowingseeds.com/catalogsearch/result/?q=Provider+Bush+Bean\nTITLE: Search results for: 'Provider Bush Bean'\nELEMENTS (use the number in `el`):\n[0] link \"Privacy Policy\" in dialog\n[1] link \"Storage Preferences\" in dialog\n[2] switch \"Targeted Advertising\" type=checkbox near \"Personalisation\" value=\"on\" unchecked in dialog\n[3] switch \"Personalisation\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[4] switch \"Analytics\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[5] button \"save\" near \"accept all\" in dialog\n[6] button \"accept all\" in dialog\n[7] button \"reject non-essential\" in dialog\n[8] button \"Close this consent banner\" in dialog\n[13] link \"High Mowing Seeds Logo\" href=/\n[14] combobox \"Search Products\" near \"My Cart\" value=\"Provider Bush Bean\"\n[16] button \"VEGETABLES\"\n[23] button \"QUICK ORDER\"\n[24] link \"View as Grid\"\n[25] button \"10 per page\" near \"View as\"\n[26] button \"sort by relevance\"\n[27] link \".product-image-container-14738 { width: 360px; height: auto; aspect-ratio: 360 /\" near \"Provider Bush Bean\" href=/organic-non-gmo-provider-bus…\n[28] link \"Provider Bush Bean\" href=/organic-non-gmo-provider-bush-bean.html\n[29] textbox \"Qty:\" type=number near \"add to cart\" value=\"1\"\n[30] button \"add to cart\" near \"Qty:\"\n[31] button \"Compare\" near \"compare wishlist\"\n[32] button \"WishList\" near \"compare wishlist\"\n[33] button \"10 per page\" near \"View as\"\n[34] button \"Category\" near \"Vegetables- View All 1\"\n[35] checkbox \"Vegetables- View All 1 item\" type=checkbox value=\"on\" unchecked\n[36] checkbox \"Easy to Grow Varieties 1 item\" type=checkbox value=\"on\" unchecked\n[37] checkbox \"Southern Varieties 1 item\" type=checkbox value=\"on\" unchecked\n[38] checkbox \"Our Staff Picks 1 item\" type=checkbox value=\"on\" unchecked\n[39] checkbox \"Succession Crops 1 item\" type=checkbox value=\"on\" unchecked\n[40] checkbox \"Container Gardening 1 item\" type=checkbox value=\"on\" unchecked\n[41] checkbox \"Vegetables for Canning 1 item\" type=checkbox value=\"on\" unchecked\n[42] checkbox \"Quick Crops 1 item\" type=checkbox value=\"on\" unchecked\n[43] checkbox \"Available in Stores 1 item\" type=checkbox value=\"on\" unchecked\n[44] checkbox \"Bestselling Varieties 1 item\" type=checkbox value=\"on\" unchecked\n[45] button \"Seed Type\" near \"Open-Pollinated 1\"\n[46] checkbox \"Open-Pollinated 1 item\" type=checkbox value=\"on\" unchecked\n[47] button \"Disease Resistance\" near \"BCMV 1\"\n[48] checkbox \"BCMV 1 item\" type=checkbox value=\"on\" unchecked\n[49] checkbox \"PM 1 item\" type=checkbox value=\"on\" unchecked\n[50] button \"Days to Maturity\" near \"50-59 fresh 1\"\n[51] checkbox \"50-59 fresh 1 item\" type=checkbox value=\"on\" unchecked\n[68] textbox \"Sign Up for Our Newsletter:\" type=email near \"submit\"\n[69] button \"submit\" near \"Sign Up for Our Newsletter:\"\n[74] link \"Powered By Zenyth\" href=https://www.zenythgroup.com in frame \"/badge/v2/6a8c83108931762986cbb538_6a8c83848931762986cbb645?699\"\nPAGE TEXT:\nThis website utilises technologies such as cookies to enable essential site functionality, as well as for analytics, personalisation, and targeted advertising. You may change your settings at any time or accept the default settings. You may close this banner to continue with only essential cookies. Privacy Policy\nStorage Preferences\nTargeted Advertising\nPersonalisation\nAnalytics\nsave\naccept all\nreject non-essential\nAbout Blog Seed Racks My Account\nSEARCH RESULTS FOR: 'PROVIDER BUSH BEAN'\nView as\nList\nGrid\n10 per page\nsort by relevance\nSet Ascending Direction\nProvider Bush Bean\nStarting at: As low as $4.35\nQty:\n add to cart\n compare  wishlist\n10 per page\nCategory\n Vegetables- View All 1\nitem\n Easy to Grow Varieties 1\nitem\n Southern Varieties 1\nitem\n Our Staff Picks 1\nitem\n Succession Crops 1\nitem\n Container Gardening 1\nitem\n Vegetables for Canning 1\nitem\n Quick Crops 1\nitem\n Available in Stores 1\nitem\n Bestselling Varieties 1\nitem\nSeed Type\n Open-Pollinated 1\nitem\nDisease Resistance\n BC\n…(further down)\nitem\nCOMPARE PRODUCTS\nYou have no items to compare.\nORDER INFO RESOURCES FAQ FIND A STORE FUNDRAISERS AFFILIATES\nPRIVACY ACCESSIBILITY CONTACT US\n…(further down)\nsubmit\n© 2026 High Mowing Organic Seeds. All Rights Reserved\nWCAG 2.2 AA (2026)\nAUDIT\n…(more text below)\n(No line says \"Provider Bush Bean seeds per ounce\".)\n(31 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "999836904920552e",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 28
+    }
+   ]
+  },
+  "s": 1.96,
+  "chars": 3886,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"999836904920552e\",\"did\":[\"- click link \\\"Provider Bush Bean\\\" -> ok\"]}\nURL: https://www.highmowingseeds.com/organic-non-gmo-provider-bush-bean.html\nTITLE: Organic Non-GMO Provider Bush Bean\nELEMENTS (use the number in `el`):\n[0] link \"Privacy Policy\" in dialog\n[1] link \"Storage Preferences\" in dialog\n[2] switch \"Targeted Advertising\" type=checkbox near \"Personalisation\" value=\"on\" unchecked in dialog\n[3] switch \"Personalisation\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[4] switch \"Analytics\" type=checkbox near \"Targeted Advertising\" value=\"on\" unchecked in dialog\n[5] button \"save\" near \"accept all\" in dialog\n[6] button \"accept all\" in dialog\n[7] button \"reject non-essential\" in dialog\n[8] button \"Close this consent banner\" in dialog\n[13] link \"High Mowing Seeds Logo\" href=/\n[14] combobox \"Search Products\" near \"My Cart\"\n[16] button \"VEGETABLES\"\n[23] button \"QUICK ORDER\"\n[24] link \"Home\" near \"Home Provider Bush Bean\" href=/\n[25] img \"main product photo\" near \"Skip to the end of the images gallery\"\n[26] button \"choose an option...\"\n[27] textbox \"Qty\" type=number near \"add to cart\" value=\"1\"\n[28] button \"add to cart\"\n[29] link \"add to compare\" near \"add to compare view compare add to wishlist\"\n[30] link \"view compare\" near \"add to compare view compare add to wishlist\" href=/catalog/product_compare/index/uenc/aHR0cHM6Ly93d3cuaGlnaG1vd2luZ3NlZ\n[31] link \"add to wishlist\" near \"add to compare view compare add to wishlist\"\n[32] tab \"seed specifications\"\n[33] tab \"growing information\"\n[34] link \"Product Page Link\" near \"Antigua Bush Bean\" href=/organic-non-gmo-antigua-bush-bean.html\n[35] link \"Antigua Bush Bean\" near \"Royal Burgundy Bush Bean\" href=/organic-non-gmo-antigua-bush-bean.html\n[37] link \"Royal Burgundy Bush Bean\" near \"Antigua Bush Bean\" href=/organic-non-gmo-royal-burgundy-bush-bean.html\n[39] link \"Gold Rush Yellow Wax Bean\" near \"Antigua Bush Bean\" href=/organic-non-gmo-gold-rush-yellow-wax-bean.html\n[56] textbox \"Sign Up for Our Newsletter:\" type=email near \"submit\"\n[57] button \"submit\" near \"Sign Up for Our Newsletter:\"\nPAGE TEXT:\nThis website utilises technologies such as cookies to enable essential site functionality, as well as for analytics, personalisation, and targeted advertising. You may change your settings at any time or accept the default settings. You may close this banner to continue with only essential cookies. Privacy Policy\nStorage Preferences\nTargeted Advertising\nPersonalisation\nAnalytics\nsave\naccept all\nreject non-essential\nAbout Blog Seed Racks My Account\nHome  Provider Bush Bean\nSkip to the end of the images gallery\nSkip to the beginning of the images gallery\nPhaseolus vulgaris\nPROVIDER BUSH BEAN\nDays to Maturity: 50 DAYS\nSKU 2210\nStarting at: As low as $4.35\nSize\nchoose an option...\nadd to cart\nadd to compare  view compare  add to wishlist\nThe standard fresh market variety for green beans.\nProvider comes through every year with early, heavy yields of attractive, uniform beans. Plants are vigorous and productive with strong root systems, even under adverse conditions. Good resistance to milde\n…(further down)\nOpen-Pollinated\nLinda of Lazy Tortoise Farm in South Carolina says: \"Provider Bush Bean is always an excellent producer for us, delicious! We grow lots of these and can them.\"\nDisease Resistance Details\nHigh Resistance: Bean Common Mosaic Virus, Powdery Mildew\nseed specifications\ngrowing information\nYOU MAY BE INTERESTED IN...\nAntigua Bush Bean\nRoyal Burgundy Bush Bean\nGold Rush Yellow Wax Bean\nWHY BUY ORGANIC SEEDS?\nfind out\nORDER INFO RESOURCES FAQ FIND A STORE FUNDRAISERS AFFILIATES\n…(further down)\nsubmit\n© 2026 High Mowing Organic Seeds. All Rights Reserved\nWCAG 2.2 AA (2026)\nAUDIT\n…(more text below)\n(No line says \"Provider Bush Bean seeds per ounce\".)\n(34 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "999836904920552e",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 32
+    }
+   ]
+  },
+  "s": 0.61,
+  "chars": 2126,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"999836904920552e\",\"did\":[\"- click tab \\\"seed specifications\\\" -> ok\"]}\nURL: https://www.highmowingseeds.com/organic-non-gmo-provider-bush-bean.html\nTITLE: Organic Non-GMO Provider Bush Bean\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [25] img \"main product photo\" near \"Skip to the end of the images gallery\"\n- [26] button \"choose an option...\"\n+ [26] button \"1 oz - $4.35\"\nafter: [31] link \"add to wishlist\" near \"add to compare view compare add to wishlist\"\n- [32] tab \"seed specifications\"\n+ [32] tab \"seed specifications\" expanded\nafter: Days to Maturity: 50 DAYS\n- SKU 2210\n- Starting at: As low as $4.35\n+ SKU 2210-A\n+ $4.35\nafter: Size\n- choose an option...\n+ 1 oz - $4.35\nafter: The standard fresh market variety for green beans.\n- Provider comes through every year with early, heavy yields of attractive, uniform beans. Plants are vigorous and productive with strong root systems, even under adverse conditions. Good resistance to milde\n+ Provider comes through every year with early, heavy yields of attractive, uniform beans. Plants are vigorous and productive with strong root systems, even under adverse conditions. Good resistance to mildew and virus. Purple seeds. A\nafter: seed specifications\n+ Seed Specs\n+ …(further down)\n+ Bush Beans - 800 sds/100’ (~ .5lb/100’), 130M sds/acre (~70 lbs/acre) using 8sds/ft, 36” row spacing. Pole Beans - 800 sds/100’(~ .5lb/100’), 96M sds/acre (~52 lbs/acre) using 4 sds/ft, double rows 12” apart on 4’ centers. M=1,000 seeds\n+ All seed specifications are an average measurement of seeds per ounce based on crop type and are not specific to individual varieties.\nafter: YOU MAY BE INTERESTED IN...\n- Antigua Bush Bean\n- Royal Burgundy Bush Bean\n- Gold Rush Yellow Wax Bean\n- WHY BUY ORGANIC SEEDS?\n- find out\n- ORDER INFO RESOURCES FAQ FIND A STORE FUNDRAISERS AFFILIATES\n- …(further down)\n- submit\n- © 2026 High Mowing Organic Seeds. All Rights Reserved\n- WCAG 2.2 AA (2026)\n- AUDIT\nNEW ON THE PAGE:\nSeed Specs\n75-150 (115 avg) sds/oz, 1200-2500 (1850 avg) sds/lb varies greatly between varieties.\nSeeding Rate"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "999836904920552e",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "sds/oz"
+    }
+   ]
+  },
+  "s": 0.05,
+  "chars": 430,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"999836904920552e\"}\nseed specifications\nSeed Specs\n75-150 (115 avg) sds/oz, 1200-2500 (1850 avg) sds/lb varies greatly between varieties.\nSeeding Rate\nBush Beans - 800 sds/100’ (~ .5lb/100’), 130M sds/acre (~70 lbs/acre) using 8sds/ft, 36” row spacing. Pole Beans - 800 sds/100’(~ .5lb/100’), 96M sds/acre (~52 lbs/acre) using 4 sds/ft, double rows 12” apart on 4’ centers. M=1,000 seeds"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "999836904920552e",
+   "answer": "115",
+   "evidence": "75-150 (115 avg) sds/oz, 1200-2500 (1850 avg) sds/lb varies greatly between varieties."
+  },
+  "s": 1.9,
+  "chars": 250,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"115\",\"evidence\":\"75-150 (115 avg) sds/oz, 1200-2500 (1850 avg) sds/lb varies greatly between varieties.\",\"url\":\"https://www.highmowingseeds.com/organic-non-gmo-provider-bush-bean.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

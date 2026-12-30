@@ -1,0 +1,22 @@
+all          n= 50 right= 39 wrong= 4 unsure= 7 mean= 31.01s med= 25.52s p90= 60.27s $0.5530 calls=351
+first visit  n= 10 right=  8 wrong= 1 unsure= 1 mean= 44.78s med= 27.27s p90= 81.59s $0.1467 calls=90
+repeats      n= 40 right= 31 wrong= 3 unsure= 6 mean= 27.57s med= 23.41s p90= 55.12s $0.4063 calls=261
+exact        n= 10 right=  8 wrong= 1 unsure= 1 mean= 27.80s med= 22.59s p90= 56.31s $0.0704 calls=54
+same shape   n= 10 right=  8 wrong= 1 unsure= 1 mean= 28.11s med= 20.95s p90= 51.09s $0.1150 calls=75
+reworded     n= 10 right=  8 wrong= 0 unsure= 2 mean= 23.66s med= 25.52s p90= 36.28s $0.1066 calls=59
+related      n=0
+first visit: mean 3.51s of loading pages (2.1 pages), 41.27s without it
+repeats: mean 1.71s of loading pages (1.7 pages), 25.86s without it
+failure classes: first_step=11
+failure categories: discovery=5, eligibility=2, rendering=2, verification=2
+  j6_rugby_ranking_best_01 wrong browser_use_fallback class=first_step failure=stuck at=None 'Georgia’s men’s ranking points were 75.23 on 7 November 2016, 74.51 o | want 75.23 | 
+  j6_rugby_ranking_best_02 wrong browser_use_fallback class=first_step failure=known_stuck at=None "75.23\n\nGeorgia's highest ranking points on the three dates was 75.2 | want 75.23 | 
+  j6_rugby_ranking_best_03 wrong browser_use_fallback class=first_step failure=known_stuck at=None "On world.rugby/rankings (men's rankings, set via the page's date pick | want 72.78 | 
+  j6_rugby_ranking_best_04 unsure unsure class=first_step failure=stuck at=None None | want 69.38 | stopped after sending data: stuck
+  j6_rugby_ranking_best_05 wrong browser_use_fallback class=first_step failure=stuck at=None '{"source": "https://www.world.rugby/rankings (Men\'s World Rankings,  | want 69.09 | 
+  j7_efficient_fridge_05 unsure unsure class=first_step failure=stuck at=None None | want 73 | stopped after sending data: stuck
+  j9_parcel_postage_01 unsure unsure class=first_step failure=turn_limit at=None None | want 51.05 | stopped after sending data: turn_limit
+  j9_parcel_postage_02 unsure unsure class=first_step failure=frozen at=None None | want 51.05 | stopped after sending data: the page did not react for 30 s
+  j9_parcel_postage_03 unsure unsure class=first_step failure=turn_limit at=None None | want 35.90 | stopped after sending data: turn_limit
+  j9_parcel_postage_04 unsure unsure class=first_step failure=stuck at=None None | want 111.40 | stopped after sending data: stuck
+  j9_parcel_postage_05 unsure unsure class=first_step failure=frozen at=None None | want 46.10 | stopped after sending data: the page did not react for 30 s

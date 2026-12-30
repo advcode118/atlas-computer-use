@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Mountain View Elementary School in McCammon, Idaho on the NCES public school search and report its NCES School ID (12 digits).",
+   "start_url": "https://nces.ed.gov/ccd/schoolsearch/",
+   "values": {
+    "school": "Mountain View Elementary School",
+    "city": "McCammon",
+    "state": "Idaho"
+   }
+  },
+  "s": 31.65,
+  "chars": 65,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"the page stopped reacting\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find Mountain View Elementary School in McCammon, Idaho on the NCES public school search and report its NCES School ID (12 digits).",
+   "start_url": "https://nces.ed.gov/ccd/schoolsearch/",
+   "values": {
+    "school": "Mountain View Elementary School",
+    "city": "McCammon",
+    "state": "Idaho"
+   }
+  },
+  "s": 20.84,
+  "chars": 394,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"160195000349\",\"evidence\":\"160195000349\",\"url\":\"https://nces.ed.gov/ccd/schoolsearch/school_detail.asp?Search=1&InstName=Mountain+View+Elementary+School&City=McCammon&State=16&SchoolType=1&SchoolType=2&SchoolType=3&SchoolType=4&SpecificSchlTypes=all&IncGrade=-1&LoGrade=-1&HiGrade=-1&ID=160195000349\",\"by\":\"saved route\",\"skill_id\":\"act_d4b58dc80023dc70\"}"
+ }
+]
