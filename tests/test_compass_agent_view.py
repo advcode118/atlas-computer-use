@@ -7,7 +7,7 @@ import re
 import pytest
 
 from compass import told
-from compass.act_agent import AgentActions, asks_two, fitted, gap_name, leads_there, own_page, same_kind, says
+from compass.act_agent import AgentActions, fitted, gap_name, leads_there, own_page, same_kind, says
 from compass.actions import telling_line
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_several import page, shop  # noqa: F401
@@ -41,9 +41,11 @@ def test_named_values_find_the_route_in_other_words_and_at_the_things_own_addres
     learn(acts, shop)
     out = acts.start("Find the breed group of the Samoyed", f"{shop.url}/breeds/samoyed", values={"breed": "Samoyed"})
     assert out["status"] == "verified" and out["answer"] == "Working Group" and out["reused"], out
-    # words that may mean the same: answered, with the question it is the answer to
+    # words that may mean the same: the steps are done and the page is shown, with no answer claimed
     like = acts.start("Say in which group of breeds the kennel club puts the Samoyed", f"{shop.url}/breeds/samoyed", values={"breed": "Samoyed"})
-    assert like["status"] == "likely" and like["ok"] and like["answers"] == "Open the page of the breed Samoyed and tell me which breed group it belongs to" and "new" in like["note"], like
+    assert like["status"] == "driving" and "answer" not in like and "its_answer" not in like["saved_steps"] and "Working Group" in like["page"], like
+    named = acts.start("Show me the breed group for the Samoyed", f"{shop.url}/breeds/samoyed", values={"dog": "Samoyed"})
+    assert named["status"] == "driving" and "answer" not in named and "Working Group" in named["page"], named  # a name of its own may be another thing
     second = acts.start("Say in which second group of breeds the kennel club puts the Samoyed", f"{shop.url}/breeds/samoyed", values={"breed": "Samoyed"})
     assert second["status"] == "driving" and "answer" not in second, second  # "second" is another question
     # another question about the same kind of thing is offered, never answered
@@ -51,12 +53,19 @@ def test_named_values_find_the_route_in_other_words_and_at_the_things_own_addres
     assert other["status"] == "driving" and "80 cm" in other["page"] and "saved_routes" not in other, other  # reading is all that route does, and here is the page
     new = acts.start("Find the height of the Shih Tzu", f"{shop.url}/breeds/shih-tzu", values={"breed": "Shih Tzu"}, skill_id="new")
     assert new["status"] == "driving" and "80 cm" in new["page"], new
-    # chosen from those offered, it is followed, and these words are known from then on
-    task = "To which family of breeds does the Shih Tzu go?"
+    # chosen for another question, it claims nothing, nor when that is asked again: "how tall is it" is no "how many floors"
     offered = acts.eng.store.all_action_skills()[0]["skill_id"]
     for more in ({"skill_id": offered}, {}):
-        out = acts.start(task, f"{shop.url}/breeds/shih-tzu", values={"breed": "Shih Tzu"}, **more)
-        assert out["status"] == "verified" and out["answer"] == "Toy Group", out
+        tall = acts.start("How tall does the Shih Tzu get?", f"{shop.url}/breeds/shih-tzu", values={"breed": "Shih Tzu"}, **more)
+        assert tall["status"] == "driving" and "answer" not in tall and "80 cm" in tall["page"], tall
+        acts.close(tall["session_id"])
+    # chosen from those offered, it is followed, and these words are known once the client has confirmed the answer
+    task = "To which family of breeds does the Shih Tzu go?"
+    out = acts.start(task, f"{shop.url}/breeds/shih-tzu", values={"breed": "Shih Tzu"}, skill_id=offered)
+    assert out["status"] == "driving" and "answer" not in out and "Toy Group" in out["page"], out
+    assert acts.done(out["session_id"], "Toy Group", "Toy Group")["learned"]
+    out = acts.start(task, f"{shop.url}/breeds/shih-tzu", values={"breed": "Shih Tzu"})
+    assert out["status"] == "verified" and out["answer"] == "Toy Group", out
 
 
 def test_an_address_that_is_not_about_the_thing_gives_no_answer(tmp_path, shop, dogs):  # noqa: F811
@@ -248,7 +257,6 @@ def test_a_question_that_only_looks_the_same_is_not_answered(tmp_path, shop, pag
 def test_words_and_names_that_stay_apart():
     for a, b in (("belongs", "belong"), ("prices", "price"), ("sizes", "size"), ("companies", "company"), ("measuring", "measure")):
         assert says(f"the {a} of", {}) == says(f"the {b} of", {}), a
-    assert asks_two("the price and the rating of {x}", frozenset({"price"})) and not asks_two("Open {x} and tell me the price", frozenset({"price"}))
     assert len({gap_name(x) for x in ("\u0433\u043e\u0440\u043e\u0434", "\u0443\u043b\u0438\u0446\u0430", "\u4ef7\u683c")}) == 3 and gap_name("home value") == "home_value"
 
 
