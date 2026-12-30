@@ -74,6 +74,14 @@ def main(prefix: str, left_out: set[str]) -> None:
                 print(f"{name:10} {arm} n={len(x)} right {sum(r['grade'] == 'correct' for r in x)} wrong {sum(r['grade'] == 'wrong' for r in x)} | {st.mean(r['s'] for r in x):.2f} s, "
                       f"median {st.median(r['s'] for r in x):.2f}, p90 {p90([r['s'] for r in x]):.1f} | ${st.mean(r['usd'] for r in x):.5f} | one call {sum(int(r['tool_calls']) == 1 for r in x)} | "
                       f"saved steps used {kinds['answered'] + kinds['ahead']} {kinds}")
+    # where every first visit took steps there is something to save; elsewhere the first page answers the task
+    stepped = {f for f in {r["family"] for r in rows.values()} if all(int(r["tool_calls"]) > 1 for r in rows.values() if r["family"] == f and r["role"] == "learn")}
+    print("first visits always took steps:", ", ".join(sorted(stepped)))
+    for name in ("repeats", "ordinary"):
+        for arm in ("old", "new"):
+            x = [r for (a, _, _), r in rows.items() if a == arm and r["family"] in stepped and parts[name](r)]
+            if x:
+                print(f"  there, {name} {arm} n={len(x)}: one call {sum(int(r['tool_calls']) == 1 for r in x)}, answered by a saved route {sum(kind(r['log']) == 'answered' for r in x)}, {st.mean(r['s'] for r in x):.2f} s, ${st.mean(r['usd'] for r in x):.5f}")
     for (arm, n, i), r in sorted(rows.items()):
         if r["grade"] != "correct":
             print("NOT RIGHT", arm, n, i, kind(r["log"]), "expected", r["expected"], "got", str(r["answer"])[:100], r.get("error") or "")
