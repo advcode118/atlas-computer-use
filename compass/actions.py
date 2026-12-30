@@ -600,15 +600,18 @@ _LABEL = r"""
 """
 
 # Where an answer sits in the page structure: a selector down to it, numbered where siblings repeat (the 2nd book).
-ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
+ANSWER_EL_JS = "([answer, asked, line]) => {" + _PRELUDE + _LABEL + r"""
   const want = low(answer); if (!want) return null;
-  const cands = [];
+  let cands = [];
   for (const e of [document.body, ...roots()].flatMap(r => [...r.querySelectorAll('*')])) {
     if (!vis(e) || e.children.length > 3) continue;
     const t = low(e.innerText), ti = low(e.getAttribute('title'));
     if (t === want || t.replace(/^[^\p{L}\p{N}]+ | [^\p{L}\p{N}]+$/gu, '') === want) cands.push([e, 'text']); else if (ti === want) cands.push([e, 'title']);
     else if (['INPUT', 'TEXTAREA'].includes(e.tagName) && e.type !== 'password' && low(e.value) === want) cands.push([e, 'value']); }
   if (!cands.length) return null;
+  // "Wednesday" stands in five rows: the one meant is in the smallest block that says all of the line it was quoted from
+  if (line && cands.length > 1) { const said = low(line), size = cands.map(([e]) => { for (let k = 0; e && e !== document.body && k < 5; k++, e = e.parentElement) { const t = low(e.innerText); if (t.includes(said)) return t.length; } return Infinity; });
+    const least = Math.min(...size); cands = cands.filter((_, i) => size[i] === least); }
   // "Burst" is a tag at the top and also the "Class" the task asks for: the one under that name is the answer
   const wanted = t => (t.match(/\p{L}{4,}/gu) || []).some(w => asked.some(x => x.slice(0, 5) === w.slice(0, 5)));
   const named = cands.filter(([e, a]) => a === 'text' && ([pairOf(e), blockOf(e)].some(p => p && wanted(word(p[0].innerText))) || wanted(leadOf(e))));
@@ -2825,10 +2828,10 @@ class Tab:
             ) or "")
         return self.on(work)
 
-    def answer_el(self, answer: str, asked: list[str] | None = None) -> dict | None:
-        """``asked``: the task's words, to know the fact it asks for from the same words elsewhere on the page."""
+    def answer_el(self, answer: str, asked: list[str] | None = None, line: str = "") -> dict | None:
+        """``asked``: the task's words, to know the fact it asks for from the same words elsewhere on the page. ``line``: the one it was quoted from."""
         try:
-            return self.on(lambda tab: tab.evaluate(ANSWER_EL_JS, [answer, asked or []]))
+            return self.on(lambda tab: tab.evaluate(ANSWER_EL_JS, [answer, asked or [], line]))
         except Exception:  # noqa: BLE001
             return None
 

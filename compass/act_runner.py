@@ -2274,7 +2274,7 @@ class ActionRunner:
         answer, line = read_answer(spec, text, values, start_text=tab.start_text, every_one=every)
         el = fill_in(spec.get("el") or {}, values)
         gaps = lambda *xs: set(re.findall(r"\{(\w+)(?::\w+)?\}", " ".join(str(x or "") for x in xs)))  # noqa: E731
-        acting = acting_params({**skill, "answer": {}})
+        acting = acting_params({**skill, "answer": {}, "shown": None})  # that the page says a name does not tell which row is its own
         alike = len({_low(x) for x in every}) > 1  # "7 Game Series {answer}" fits a dozen rows, on a repeat too
         if alike and skill.get("read_at"):
             return None, "", ""  # another page, where nothing says which of them is meant
@@ -3197,7 +3197,7 @@ class ActionRunner:
         if why:
             row["error"] = why
         else:
-            fact = {"answer": squash(got), "evidence": lines[0][0], **self._where(tab, squash(got), self._task, self._named)}
+            fact = {"answer": squash(got), "evidence": lines[0][0], **self._where(tab, squash(got), self._task, self._named, lines[0][0])}
             row.update(value=name, fact=fact, final_text=text, start_text=tab.start_text)
             tab.kept.append({"name": name, "answer": fact["answer"], "line": fact["evidence"]})
         trace.add(verb="keep", value=value[:200], ok=not why, check=why or "passed", ms=0, url=row["url_after"])
@@ -3369,15 +3369,15 @@ class ActionRunner:
         return True, ""
 
     @staticmethod
-    def _where(tab: Tab, answer: str, task: str, params: dict[str, str]) -> dict[str, Any]:
+    def _where(tab: Tab, answer: str, task: str, params: dict[str, str], line: str = "") -> dict[str, Any]:
         """Where on the page ``answer`` stands: its element, and the way to it from each value of the task."""
         if not answer or len(answer) > 200:
             return {"beside": {}, "answer_el": None, "cross": None}
         words = re.findall(r"[^\W\d_]{3,}", _low(templatize(re.sub(r"https?://\S+", " ", task), params)))
         ways = {n: tab.beside(answer, v) for n, v in params.items() if _low(v) not in _low(answer)}
-        el = tab.answer_el(answer, words)
+        el = tab.answer_el(answer, words, line)
         for a, b in ([] if el else ('""', "\u201c\u201d", "''")):  # the whole element is the answer in quotes
-            if el := tab.answer_el(a + answer + b, words):
+            if el := tab.answer_el(a + answer + b, words, line):
                 el["quoted"] = True
                 break
         names = {n: v for n, v in params.items() if _a_name(v)}
@@ -3391,7 +3391,7 @@ class ActionRunner:
         answer = squash(str(data.get("answer") or ""))
         params = _params_from(data, task)
         params.update({n: v for n, v in self._given.items() if v not in params.values() and v in task})
-        where = lambda v: self._where(tab, v, task, {**(values or {}), **params})  # noqa: E731
+        where = lambda v, line="": self._where(tab, v, task, {**(values or {}), **params}, line or evidence)  # noqa: E731
         tab.table = None
         table, evidence = data.get("table"), squash(str(data.get("evidence") or ""))
         for name, value in list(params.items()):  # "9 January 2027" of "5 to 9 January 2027" is no value of its own
@@ -3455,7 +3455,7 @@ class ActionRunner:
             return {"kept": (its or same)[0]}
         if same:
             return None
-        return {"text": value} if several.from_task(value, self._task) else {"answer": value, "evidence": line, **where(value)}
+        return {"text": value} if several.from_task(value, self._task) else {"answer": value, "evidence": line, **where(value, line)}
 
     # ---- saving what worked -----------------------------------------------------------------------------------------------
 

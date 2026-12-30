@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import json
+import re
 
 import pytest
 
@@ -323,3 +324,27 @@ def test_a_site_that_goes_straight_to_the_page_skips_the_click_for_it(tmp_path, 
     out = acts.start(ask.format("Eric"), at("/wiki"), values={"book": "Eric"})  # another page than the click led to
     assert "answer" not in out, out
     acts.close(out["session_id"])
+
+
+def test_the_row_is_the_one_that_names_the_thing_and_not_the_one_with_the_old_number(tmp_path, shop, page):  # noqa: F811
+    """officeholidays.com: Quebec's holiday is on a Wednesday too, so its row was saved for Canada Day, and that row of the Swiss list was given for National Day."""
+    lists = {"Canada": [("Thursday", "Jan 01", "New Year's Day", ""), ("Wednesday", "Jun 24", "The National Holiday of Quebec", "Quebec"), ("Wednesday", "Jul 01", "Canada Day", "National Day")],
+             "Switzerland": [("Thursday", "Jan 01", "New Year's Day", ""), ("Friday", "Apr 03", "Good Friday", ""), ("Sunday", "Apr 05", "Easter Sunday", ""),
+                             ("Saturday", "Aug 01", "National Day", "")]}
+    more = [("Monday", f"Sep {n:02}", f"Regional day {n}", "Observed by some offices, schools and banks") for n in range(1, 31)]  # a long list, as there
+    page("/countries", "<title>Countries</title><div><p>We value your privacy</p><button onclick=\"this.parentElement.outerHTML='<p>Privacy</p>'\">DISAGREE</button></div><h1>All countries</h1>" + "".join(f"<p><a href=/countries/{c.lower()}>{c}</a></p>" for c in lists))
+    for c, days in lists.items():
+        rows = "".join(f"<tr><td>{d}</td><td>{on}</td><td><a href=/h/{n}>{what}</a></td><td>{note}</td></tr>" for n, (d, on, what, note) in enumerate(days + more))
+        head = "<thead><tr><th>Day</th><th>Date</th><th>Holiday Name</th><th>Comments</th></tr></thead>"
+        page(f"/countries/{c.lower()}", f"<title>Holidays in {c} in 2026</title><h1>Holidays in {c} in 2026</h1><h2>List of holidays, {c} 2026</h2><table>{head}<tbody>{rows}</tbody></table>"
+             "<h2>Notes</h2><p>Banks may close.</p>")
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    ask = "What weekday does the holiday {} fall on in {} in 2026?".format
+    got = acts.start(ask("Canada Day", "Canada"), f"{shop.url}/countries", values={"country": "Canada", "holiday": "Canada Day", "year": "2026"})
+    at = {name: int(i) for i, name in re.findall(r'\[(\d+)\] \w+ "([^"]+)"', got["page"])}
+    got = acts.step(got["session_id"], [{"verb": "click", "el": at["DISAGREE"]}, {"verb": "click", "el": at["Canada"]}])
+    assert acts.done(got["session_id"], "Wednesday", "Wednesday Jul 01 Canada Day National Day")["learned"]
+    out = acts.start(ask("National Day", "Switzerland"), f"{shop.url}/countries", values={"country": "Switzerland", "holiday": "National Day", "year": "2026"})
+    assert "answer" not in out and "Saturday\tAug 01\tNational Day" in out["page"], out
+    again = acts.start(ask("Canada Day", "Canada"), f"{shop.url}/countries", values={"country": "Canada", "holiday": "Canada Day", "year": "2026"})
+    assert again["status"] == "verified" and again["answer"] == "Wednesday", again
