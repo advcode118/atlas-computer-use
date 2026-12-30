@@ -120,6 +120,18 @@ def counted(value: str) -> str:
     return m[0] if m and (m[0] == v or only_counts(v, m[0])) else ""
 
 
+def unit_names(value: str) -> list[str]:
+    """What else a page may call this unit: "pounds" and "lb" for "lbs". The longest first, as lists have them."""
+    it = _UNITS.get(str(value).strip().casefold(), "")
+    return sorted((w for w, one in _UNITS.items() if it and w != str(value).strip().casefold() and (one == it or {one, it} == {"pound", "lb"})), key=len, reverse=True)
+
+
+def same_unit_name(a: str, b: str) -> bool:
+    """"feet (UK & US)" for "ft (UK & US)", "Kilograms (kg)" for "kilos": one unit, and what the brackets say no other one."""
+    (one, more), (two, less) = ((m[1], m[2] or "") if (m := re.fullmatch(r"\s*([^\s()]+)\s*(?:\((.*)\))?\s*", str(x).casefold())) else ("", "") for x in (a, b))
+    return bool(_UNITS.get(one)) and _same_unit(_UNITS[one], _UNITS.get(two, "")) and (more == less or not (more and less))
+
+
 def _same_unit(a: str, b: str) -> bool:
     return a == b or {a, b} in ({"pound", "lb"}, {"pound", "\u00a3"})
 
@@ -158,6 +170,8 @@ def other_make(learned: dict[str, dict[str, str]], values: dict[str, str], task:
         now = _make(values[n], task, "frame" in was)
         if any(now["lead"] and now["lead"] in str(v).casefold().split() for k, v in values.items() if k != n):
             now["lead"] = ""  # it is a value of its own ("NYC 10001")
+        if now["unit"] and not now["own"] and any(_UNITS.get(str(v).casefold()) == now["unit"] for k, v in values.items() if k != n):
+            now["unit"] = ""  # the route sets it by itself ("18 degrees Celsius", with unit: Celsius)
         full = was["part"] == "all"  # all of it is typed, with whatever it says of itself
         if not (full and now["own"]) and "unit" in was and (now["scale"] != was["scale"] or now["unit"] and not _same_unit(now["unit"], was["unit"] or was["sign"]) and (
                 was["unit"] or was["sign"] or now["unit"] not in _TIMES)):

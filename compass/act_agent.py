@@ -19,7 +19,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, unquote_plus, urlsplit
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any, Callable, Collection
 
 from atlas.compass.pageweb import Web, squash
 from compass import sessions, several, told
@@ -439,8 +439,10 @@ def _with_passwords(params: list[dict[str, str]], recorded: list[dict], task: st
 
 
 class AgentActions:
-    def __init__(self, engine: "Compass", *, trace_dir: str | None = None, download_dir: str | None = None):
+    def __init__(self, engine: "Compass", *, trace_dir: str | None = None, download_dir: str | None = None,
+                 listed: Collection[str] = ()):
         self.eng = engine
+        self.listed = set(listed)  # the saved routes the client was told of: one it did not pick is not guessed for it
         self.runner = ActionRunner(engine, trace_dir=trace_dir, download_dir=download_dir)
         self._sessions: dict[str, _Session] = {}
         self._lock = threading.Lock()
@@ -731,6 +733,8 @@ class AgentActions:
                 skill, vals, how, near, guess, ahead = self._by_values(task, url, site, given) if not skill_id else (None, {}, "", [], None, None)
                 if skill is None and other[0]:
                     skill, vals, how = other
+                if guess and guess[0]["skill_id"] in self.listed:
+                    guess = None
                 if skill is None and guess and not skill_id and not pieces and mutate_store:
                     if (out := self._replay(task, url, site, key, allow_sends, web, *guess, "likely", mutate_store=mutate_store))["status"] == "approval_required":
                         return afresh()
@@ -750,8 +754,16 @@ class AgentActions:
                 return {"ok": False, "status": "error", "error": "speculative route is unavailable or not read-only"}
             if skill_id not in ("", "new") and skill is None:
                 web.close()
-                return {"ok": False, "status": "error", "error": "that route does not fit this task: every one of its "
-                        "params needs a value copied word for word from the task, and one that starts on the page of a thing needs that page as start_url (skill_id=\"new\" starts without a saved route)"}
+                chosen = self.eng.store.load_action_skill(skill_id)
+                if chosen and not only_reads(chosen):  # made-up values for a route that sends: nothing is done in their place
+                    return {"ok": False, "status": "error", "error": "that route does not fit this task: every one of its "
+                            "params needs a value copied word for word from the task, and one that starts on the page of a thing needs that page as start_url (skill_id=\"new\" starts without a saved route)"}
+                out = self._start(task, start_url, allow_sends=allow_sends, values=values, session=session, confirmed=confirmed, ask=ask,
+                                  approved=approved, picture=picture, look=look)
+                if out.get("status") == "driving":
+                    out["note"] = ("That saved route was not used: each of its params needs a value copied word for word from the task, and one "
+                                   "that starts on the page of a thing needs that page as start_url. This is the page itself")
+                return out
             if skill is not None:
                 about = commit_steps(skill, vals, url) if allow_sends else None
                 if about:
@@ -1097,6 +1109,8 @@ class AgentActions:
                                captured_at=time.time())]
             res = self._result(s, "verified", f"action_{how}_replay", answer=answer, evidence=ev, reused=True,
                                skill_id=skill["skill_id"], record_run=mutate_store)
+            if how == "routed":  # the client's own choice, for a task in other words
+                res["answers"] = fill_in(skill["summary"], values)
             self._shut(tab, web)
             return res
         if mutate_store and how != "pieces" and how != "ahead" and (how != "related" or why != "answer_missing"):

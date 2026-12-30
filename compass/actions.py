@@ -37,7 +37,7 @@ from typing import Any, Callable, Collection
 from urllib.parse import parse_qsl, quote, quote_plus, unquote, unquote_plus, urlsplit, urlunsplit
 
 from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata, capture_commit_preview
-from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, _month, as_field, counted, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
+from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, _month, as_field, counted, date_gaps, forms_of, period_gap, lists_months, same_month, same_unit_name, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
 from compass.guards import ACTIVE_JS, DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, named_commit, purpose
@@ -830,7 +830,7 @@ WHOSE_JS = "([el, values]) => {" + _PRELUDE + _WHOSE + """ const out = {}, all_ 
       out[n] = { up: k, at: road(x, A), me: road(e, A), kind: kind(x), inv: !exactOrder(x, v), more: more(x, all_).slice(0, 20) }; break; }
     const h = out[n] === null && every('h1').find(h => vis(h) && only(h, v, true)); if (h) out[n] = { page: true, inv: !exactOrder(h, v) }; }
   return out; }"""
-IS_ITS_JS = "([el, said, values, ups, row, codes]) => {" + _PRELUDE + _LABEL + _WHOSE + """ const all = Object.values(values), label = el && low(el.label || el.lead || ''); let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(e.innerText).includes(low(said)));
+IS_ITS_JS = "([el, said, values, ups, row, codes]) => {" + _PRELUDE + _LABEL + _WHOSE + """ const all = Object.values(values), label = el && low(el.label || el.lead || ''); let at = row ? [] : [el && el.sel && get(el.sel), el && el.short && get(el.short)].filter(e => e && vis(e) && low(["INPUT", "TEXTAREA"].includes(e.tagName) ? e.value : e.innerText).includes(low(said)));  // the result may be in a box
   const down = e => { if (['SCRIPT', 'STYLE'].includes(e.tagName) || !tight(e.textContent).includes(tight(said))) return []; const under = [...e.children].flatMap(down); return under.length ? under : vis(e) ? [e] : []; };
   if (!at.length) at = down(document.body);
   if (!at.length) return row;  // cut short on the page, and read in full from elsewhere
@@ -1012,10 +1012,10 @@ def is_code(value: Any, texts: list[str]) -> bool:
 
 
 def same_option(a: Any, b: Any, months: bool = False) -> bool:
-    """"Yard" for "Yards", "extra large" for "Extra Large", "25/26" for "2025/26", and where the list has the ``months``, "M\u00e4rz" for "March"."""
+    """"Yard" for "Yards", "extra large" for "Extra Large", "25/26" for "2025/26", "lbs" for "Pounds", and where the list has the ``months``, "M\u00e4rz" for "March"."""
     one = lambda x: re.sub(r"(?<=[a-z]{3})s\b", "", _low(x))  # noqa: E731
     plain = lambda x: "".join(c for c in unicodedata.normalize("NFKD", one(x)) if not unicodedata.combining(c))  # noqa: E731
-    return bool(_low(a)) and (one(a) == one(b) or bool(plain(a)) and plain(a) == plain(b) or bool(year := _year_to_year(a)) and year in (_year_to_year(b), _year_to_year(f"20{b}")) or months and same_month(a, b))
+    return bool(_low(a)) and (one(a) == one(b) or bool(plain(a)) and plain(a) == plain(b) or bool(year := _year_to_year(a)) and year in (_year_to_year(b), _year_to_year(f"20{b}")) or months and same_month(a, b) or same_unit_name(a, b))
 
 
 DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip)\b|^accept (?:and|&) (?:continue|close)$|"

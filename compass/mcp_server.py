@@ -11,6 +11,7 @@ Model-free by default (zero LLM calls inside the server, no API keys required):
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import os
 import secrets
@@ -42,6 +43,24 @@ Always begin with act_start. What buys, posts, sends or deletes needs the user's
 LOOKUP_INSTRUCTIONS = """
 Also here: find_skill, run_skill and save_skill, lookups whose steps you write yourself. Call find_skill first when the user has saved some.
 """
+
+ROUTES = 20  # listed at most: each is read in every conversation
+ROUTES_HELP = """
+Saved ways. When one does exactly what the user asks, give act_start its id as skill_id, and in values one value for each {name}, copied from the task. If none does, or in doubt, leave skill_id out.
+"""
+
+
+def saved_ways(store: CompassStore, most: int = ROUTES) -> tuple[str, set[str]]:
+    """The saved routes, for an agent to pick from in its first call, and their ids: those used most, then the newest. Told are the
+    site and the task with gaps for its values. Not those of someone's account, nor those that stopped working or commit to something."""
+    from compass.guards import only_reads
+
+    good = [r for r in store.all_action_skills()
+            if r["failures"] < 2 and "#" not in r["site"] and r.get("steps") and not any(x.get("commits") for x in r["steps"])]
+    good.sort(key=lambda r: (min(r["uses"], 3), r["saved_at"]), reverse=True)
+    lines = [f"{r['skill_id']} {r['site']}{'' if only_reads(r) else ' (allow_sends)'}: {' '.join(r['summary'].split())[:200]}" for r in good[:most]]
+    return ROUTES_HELP + "\n".join(lines) if lines else "", {r["skill_id"] for r in good[:most]}
+
 
 ACT_STEPS_HELP = (
     "Up to 20 steps in order: {verb, el, value}. el is an element number from the page you were shown (-1 for none). "
@@ -183,6 +202,7 @@ def build_mcp(
     download_dir: str | None = None,
     browser: BrowserChoice | None = None,
     lookup_tools: bool = False,
+    list_routes: bool = True,
 ):
     """Build the MCPServer exposing Compass v1 tools.
 
@@ -191,10 +211,12 @@ def build_mcp(
 
     What commits is put to the user by this server, through their client. ``trust_agent_confirm`` takes the client model's
     word for their yes instead (``confirmed=true``), for clients that cannot ask.
-    ``download_dir``: where files a task downloads are kept; without it they are read and deleted."""
+    ``download_dir``: where files a task downloads are kept; without it they are read and deleted.
+    ``list_routes``: name the saved routes to the client when it connects."""
     from mcp.server.mcpserver import MCPServer
 
     mcp = MCPServer("Compass", instructions=INSTRUCTIONS + (LOOKUP_INSTRUCTIONS if lookup_tools else ""))
+    ways, listed = saved_ways(store) if list_routes else ("", set())
     asker = Asker(trust_agent_confirm)
 
     def _safe(fn, *args, **kwargs) -> dict[str, Any]:
@@ -290,7 +312,7 @@ def build_mcp(
             from compass.act_agent import AgentActions
             from compass.engine import Compass
 
-            agent["a"] = AgentActions(Compass(store=store, model=model, browser=browser or ""), download_dir=download_dir)
+            agent["a"] = AgentActions(Compass(store=store, model=model, browser=browser or ""), download_dir=download_dir, listed=listed)
         return agent["a"]
 
     def said(out: Any) -> Any:
@@ -299,7 +321,6 @@ def build_mcp(
         image = out.pop("image", None)
         return [as_text(brief(out)), Image(data=image, format="jpeg")] if image else as_text(brief(out))
 
-    @mcp.tool(structured_output=False)
     def act_start(
         ctx: Context,
         task: Annotated[str, Field(description="What to do on the site, in the user's own words, with every value it needs (names, search words, credentials)")],
@@ -313,7 +334,7 @@ def build_mcp(
         others: Annotated[list[dict[str, str]], Field(description="The same task for more things: the `values` of each, [{\"airport\": \"LHR\", ...}, ...]. Add its "
                                                                   "start_url when each has a page of its own whose address you know")] = [],  # noqa: B006
         look: Annotated[str, Field(description="Words you expect beside the answer (\"a | b\" for either): the page is searched for them")] = "",
-        skill_id: Annotated[str, Field(description="Only from saved_routes: the one that does exactly this task, or \"new\" when none does")] = "",
+        skill_id: Annotated[str, Field(description="Only from the saved ways or saved_routes: the one that does exactly this task. After saved_routes, \"new\" when none does")] = "",
         pieces: Annotated[list[dict[str, Any]], Field(description="Optional: [{piece_id, values}] from saved_pieces, in order, that do "
                                                                   "the first steps of this task; values holds one for each input, copied "
                                                                   "from the task")] = [],  # noqa: B006
@@ -436,6 +457,8 @@ def build_mcp(
 
             return _safe(_do)
 
+    # last, and the saved ways last in it: what a model provider keeps of the tools before a change is not paid for again
+    mcp.tool(structured_output=False, description=inspect.getdoc(act_start) + ("\n" + ways if ways else ""))(act_start)
     return mcp
 
 
@@ -464,7 +487,8 @@ def build_http_app(
     if not token:
         raise ValueError("COMPASS_MCP_TOKEN (or --token) is required for HTTP mode")
     mcp = build_mcp(connector, store, enable_llm=enable_llm, model=model, allow_sessions=allow_sessions,
-                    trust_agent_confirm=trust_agent_confirm, download_dir=download_dir, browser=browser, lookup_tools=lookup_tools)
+                    trust_agent_confirm=trust_agent_confirm, download_dir=download_dir, browser=browser, lookup_tools=lookup_tools,
+                    list_routes=False)  # one server for many conversations: a list made now would soon be old
     mcp_app = mcp.streamable_http_app(streamable_http_path="/mcp", json_response=True, stateless_http=True)
     guarded = BearerGate(mcp_app, token, RateLimiter(per_minute))
 
@@ -501,6 +525,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--trust-agent-confirm", action="store_true",
                         help="Let the agent say that you approved a purchase, post or deletion (confirmed=true), instead of Compass "
                              "asking you. For apps that cannot show Compass's question")
+    parser.add_argument("--no-route-list", action="store_true",
+                        help="Do not name your saved routes (site and task, without the values) to the agent when a conversation starts")
     parser.add_argument("--downloads", default=os.environ.get("COMPASS_DOWNLOADS", ""), metavar="DIR",
                         help="Folder for the files a task downloads (default: ~/.compass/downloads; with --http they are read, then deleted)")
     parser.add_argument("--model", default=os.environ.get("COMPASS_MODEL", "gpt-6.2-sol"))
@@ -542,7 +568,8 @@ def main(argv: list[str] | None = None) -> None:
         else:
             mcp = build_mcp(connector, store, enable_llm=args.enable_llm, model=args.model,
                             trust_agent_confirm=args.trust_agent_confirm, browser=browser, lookup_tools=args.lookup_tools,
-                            download_dir=args.downloads or str(default_db_path().parent / "downloads"))
+                            download_dir=args.downloads or str(default_db_path().parent / "downloads"),
+                            list_routes=not args.no_route_list)
             mcp.run()
     finally:
         if pages is not None:

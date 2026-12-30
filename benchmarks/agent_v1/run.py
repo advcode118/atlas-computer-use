@@ -26,7 +26,7 @@ import httpx
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "atlas")]
 
-from benchmarks.actions_v1.run import LEDGER, grade  # noqa: E402
+from benchmarks.actions_v1.run import LEDGER, LEDGER_CAP, grade  # noqa: E402
 from compass.spend import OPENAI_RESPONSES_URL, SpendLedger, _worst_case_usd, extract_usage, price_usd, resolve_openai_key  # noqa: E402
 
 PLAYWRIGHT = "@playwright/mcp@0.0.84"
@@ -90,10 +90,11 @@ class Server:
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.p.pid)], capture_output=True) if os.name == "nt" else self.p.kill()
 
 
-def server(kind: str, home: str, traces: str = "") -> Server:
+def server(kind: str, home: str, traces: str = "", code: str = "") -> Server:
     env = {**os.environ, "PYTHONUTF8": "1"}
     if kind == "compass":
-        env["PYTHONPATH"] = os.pathsep.join([str(ROOT), str(ROOT / "atlas")])
+        at = Path(code) if code else ROOT  # another checkout, to compare two versions of Compass
+        env["PYTHONPATH"] = os.pathsep.join([str(at), str(at / "atlas")])
         env.pop("OPENAI_API_KEY", None)
         env["COMPASS_TRACE_DIR"] = traces
         return Server([sys.executable, "-m", "compass.mcp_server", "--db", str(Path(home) / "c.db"), "--downloads", home], env, home)
@@ -168,13 +169,18 @@ def says_it(answer: str | None, value: str) -> bool:
 def family_run(tasks: list[dict], a, outdir: Path, ledger: SpendLedger) -> list[dict]:
     rows: list[dict] = []
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home, httpx.Client() as http:
-        srv = server(a.server, home, str(outdir / "traces"))
+        if a.seed:
+            shutil.copy(a.seed, Path(home) / "c.db")
+        srv = server(a.server, home, str(outdir / "traces"), a.code)
         try:
             for t in tasks:
                 with LOCK:
                     if SPENT[0] >= a.cap:
                         print(f"cap ${a.cap} reached; skipping {t['id']}", flush=True)
                         break
+                if a.fresh and rows:  # a new conversation connects anew
+                    srv.close()
+                    srv = server(a.server, home, str(outdir / "traces"), a.code)
                 log: list = []
                 try:
                     got = chat(srv, t["task"], a.model, a.effort, ledger, http, a.max_turns, log)
@@ -216,11 +222,14 @@ if __name__ == "__main__":
     ap.add_argument("--server", choices=["compass", "playwright"], default="compass")
     ap.add_argument("--tasks", required=True)
     ap.add_argument("--families", default="")
+    ap.add_argument("--code", default="", help="checkout whose Compass to serve; this one by default")
     ap.add_argument("--roles", default="", help="e.g. learn,sibling,reworded")
     ap.add_argument("--model", default="gpt-6.2-sol")
     ap.add_argument("--effort", default="low")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--max-turns", type=int, default=25)
+    ap.add_argument("--fresh", action="store_true", help="start the server anew for every task, as most apps do for a conversation")
+    ap.add_argument("--seed", default="", help="a Compass database to begin with, so there are saved routes of other sites")
     ap.add_argument("--cap", type=float, default=1.0)
     a = ap.parse_args()
     by: dict[str, list[dict]] = {}
@@ -236,7 +245,7 @@ if __name__ == "__main__":
         tasks_path=a.tasks,
         outdir=outdir,
         ledger_path=LEDGER,
-        cap_usd=110.0,
+        cap_usd=LEDGER_CAP,
         require_api_key=True,
         require_packages=("httpx",),
         strict=True,
@@ -248,14 +257,14 @@ if __name__ == "__main__":
         effort=a.effort,
         workload_path=a.tasks,
         grader_paths=(__file__, str(ROOT / "benchmarks" / "actions_v1" / "run.py")),
-        configuration={"label": a.label, "server": a.server, "families": a.families, "roles": a.roles, "workers": a.workers},
+        configuration={"label": a.label, "server": a.server, "code": subprocess.run(["git", "-C", a.code or str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip(), "families": a.families, "roles": a.roles, "workers": a.workers, "fresh": a.fresh, "seed": Path(a.seed).name},
         execution_budgets={"cap_usd": a.cap, "max_turns": a.max_turns},
         evidence_dir=outdir / "logs",
         detect_browser=True,
     )
     repro["expected_task_count"] = sum(len(ts) for ts in by.values())
     write_run_metadata(outdir / "metadata.json", repro)
-    ledger = SpendLedger(LEDGER, cap_usd=110.0)  # Alex added $10 on 24 Dec 2026
+    ledger = SpendLedger(LEDGER, cap_usd=LEDGER_CAP)
     with ThreadPoolExecutor(a.workers) as ex:
         rows = [r for rs in ex.map(lambda ts: family_run(ts, a, outdir, ledger), by.values()) for r in rs]
     repro["evidence_hashes"] = hash_evidence_files(

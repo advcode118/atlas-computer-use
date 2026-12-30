@@ -1,0 +1,484 @@
+{
+ "blind": [
+  {
+   "id": "s01_abv_01",
+   "family": "s01_abv",
+   "role": "learn",
+   "start_url": "https://www.brewunited.com/abv_calculator.php",
+   "task": "Use the calculator at https://www.brewunited.com/abv_calculator.php: with an original gravity of 1.055 and a final gravity of 1.012, what is the ABV by the easy method, in percent? Two decimals.",
+   "expected": "5.64"
+  },
+  {
+   "id": "s01_abv_02",
+   "family": "s01_abv",
+   "role": "sibling",
+   "start_url": "https://www.brewunited.com/abv_calculator.php",
+   "task": "Use the calculator at https://www.brewunited.com/abv_calculator.php: with an original gravity of 1.072 and a final gravity of 1.016, what is the ABV by the easy method, in percent? Two decimals.",
+   "expected": "7.35"
+  },
+  {
+   "id": "s01_abv_03",
+   "family": "s01_abv",
+   "role": "reworded",
+   "start_url": "https://www.brewunited.com/abv_calculator.php",
+   "task": "My stout began at a gravity of 1.090 and stopped at 1.020. How strong is it in percent alcohol, going by the easy method on https://www.brewunited.com/abv_calculator.php? Two decimals.",
+   "expected": "9.19"
+  },
+  {
+   "id": "s01_abv_04",
+   "family": "s01_abv",
+   "role": "casual",
+   "start_url": "https://www.brewunited.com/abv_calculator.php",
+   "task": "og 1.048 fg 1.010, abv (easy method, 2 decimals)? https://www.brewunited.com/abv_calculator.php",
+   "expected": "4.99"
+  },
+  {
+   "id": "s01_abv_05",
+   "family": "s01_abv",
+   "role": "other",
+   "start_url": "https://www.brewunited.com/abv_calculator.php",
+   "task": "Use the calculator at https://www.brewunited.com/abv_calculator.php: with an original gravity of 1.100 and a final gravity of 1.015, what is the ABV by the accurate method, in percent? Two decimals.",
+   "expected": "11.29"
+  },
+  {
+   "id": "s02_resonance_01",
+   "family": "s02_resonance",
+   "role": "learn",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "task": "Use the calculator at https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml: what is the resonant frequency in MHz of a capacitance of 100 pF and an inductance of 250 nH?",
+   "expected": "31.8"
+  },
+  {
+   "id": "s02_resonance_02",
+   "family": "s02_resonance",
+   "role": "sibling",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "task": "Use the calculator at https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml: what is the resonant frequency in MHz of a capacitance of 47 pF and an inductance of 330 nH?",
+   "expected": "40.4"
+  },
+  {
+   "id": "s02_resonance_03",
+   "family": "s02_resonance",
+   "role": "reworded",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "task": "I soldered a coil of 820 nH across a 22 pF capacitor. At how many MHz does that resonate according to https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml?",
+   "expected": "37.5"
+  },
+  {
+   "id": "s02_resonance_04",
+   "family": "s02_resonance",
+   "role": "casual",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "task": "LC tank 15pF 100nH, freq in MHz? https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "expected": "130"
+  },
+  {
+   "id": "s02_resonance_05",
+   "family": "s02_resonance",
+   "role": "other",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "task": "Use the calculator at https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml: which inductance in nH resonates at 50 MHz with a capacitance of 80 pF?",
+   "expected": "127"
+  },
+  {
+   "id": "s03_quadratic_01",
+   "family": "s03_quadratic",
+   "role": "learn",
+   "start_url": "https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php",
+   "task": "Use the calculator at https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php: what is the larger solution of the quadratic equation with a = 1, b = -7 and c = 10?",
+   "expected": "5"
+  },
+  {
+   "id": "s03_quadratic_02",
+   "family": "s03_quadratic",
+   "role": "sibling",
+   "start_url": "https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php",
+   "task": "Use the calculator at https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php: what is the larger solution of the quadratic equation with a = 1, b = -12 and c = 27?",
+   "expected": "9"
+  },
+  {
+   "id": "s03_quadratic_03",
+   "family": "s03_quadratic",
+   "role": "reworded",
+   "start_url": "https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php",
+   "task": "For homework I have to solve 2x² - 14x + 12 = 0. What is the larger root according to https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php?",
+   "expected": "6"
+  },
+  {
+   "id": "s03_quadratic_04",
+   "family": "s03_quadratic",
+   "role": "casual",
+   "start_url": "https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php",
+   "task": "x^2 - 11x + 24 = 0, bigger root? https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php",
+   "expected": "8"
+  },
+  {
+   "id": "s03_quadratic_05",
+   "family": "s03_quadratic",
+   "role": "other",
+   "start_url": "https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php",
+   "task": "Use the calculator at https://www.mathwarehouse.com/quadratic/quadratic-formula-calculator.php: what is the discriminant of the quadratic equation with a = 3, b = 8 and c = 2?",
+   "expected": "40"
+  },
+  {
+   "id": "s04_humidity_01",
+   "family": "s04_humidity",
+   "role": "learn",
+   "start_url": "https://bmcnoldy.earth.miami.edu/Humidity.html",
+   "task": "Use the calculator at https://bmcnoldy.earth.miami.edu/Humidity.html, in Celsius: what is the relative humidity in percent at a temperature of 25 degrees and a dewpoint of 15 degrees? One decimal.",
+   "expected": "53.8"
+  },
+  {
+   "id": "s04_humidity_02",
+   "family": "s04_humidity",
+   "role": "sibling",
+   "start_url": "https://bmcnoldy.earth.miami.edu/Humidity.html",
+   "task": "Use the calculator at https://bmcnoldy.earth.miami.edu/Humidity.html, in Celsius: what is the relative humidity in percent at a temperature of 30 degrees and a dewpoint of 21 degrees? One decimal.",
+   "expected": "58.6"
+  },
+  {
+   "id": "s04_humidity_03",
+   "family": "s04_humidity",
+   "role": "reworded",
+   "start_url": "https://bmcnoldy.earth.miami.edu/Humidity.html",
+   "task": "In our cellar it is 18 degrees Celsius and the dewpoint is 12 degrees Celsius. How humid is the air in percent, by https://bmcnoldy.earth.miami.edu/Humidity.html? One decimal.",
+   "expected": "68.0"
+  },
+  {
+   "id": "s04_humidity_04",
+   "family": "s04_humidity",
+   "role": "casual",
+   "start_url": "https://bmcnoldy.earth.miami.edu/Humidity.html",
+   "task": "temp 23 C dewpoint 9 C, RH? 1 decimal, https://bmcnoldy.earth.miami.edu/Humidity.html",
+   "expected": "40.9"
+  },
+  {
+   "id": "s04_humidity_05",
+   "family": "s04_humidity",
+   "role": "other",
+   "start_url": "https://bmcnoldy.earth.miami.edu/Humidity.html",
+   "task": "Use the calculator at https://bmcnoldy.earth.miami.edu/Humidity.html, in Celsius: what is the dewpoint in degrees at a temperature of 28 degrees and a relative humidity of 60 percent? One decimal.",
+   "expected": "19.5"
+  },
+  {
+   "id": "s05_weight_01",
+   "family": "s05_weight",
+   "role": "learn",
+   "start_url": "https://www.manuelsweb.com/kg_lbs.htm",
+   "task": "Use the calculator at https://www.manuelsweb.com/kg_lbs.htm: how many pounds are 65 kilograms?",
+   "expected": "143"
+  },
+  {
+   "id": "s05_weight_02",
+   "family": "s05_weight",
+   "role": "sibling",
+   "start_url": "https://www.manuelsweb.com/kg_lbs.htm",
+   "task": "Use the calculator at https://www.manuelsweb.com/kg_lbs.htm: how many pounds are 80 kilograms?",
+   "expected": "176"
+  },
+  {
+   "id": "s05_weight_03",
+   "family": "s05_weight",
+   "role": "reworded",
+   "start_url": "https://www.manuelsweb.com/kg_lbs.htm",
+   "task": "The patient on bed four weighs 95 kilos. What is that in pounds, going by https://www.manuelsweb.com/kg_lbs.htm?",
+   "expected": "209"
+  },
+  {
+   "id": "s05_weight_04",
+   "family": "s05_weight",
+   "role": "casual",
+   "start_url": "https://www.manuelsweb.com/kg_lbs.htm",
+   "task": "55 kg in lbs? https://www.manuelsweb.com/kg_lbs.htm",
+   "expected": "121"
+  },
+  {
+   "id": "s05_weight_05",
+   "family": "s05_weight",
+   "role": "other",
+   "start_url": "https://www.manuelsweb.com/kg_lbs.htm",
+   "task": "Use the calculator at https://www.manuelsweb.com/kg_lbs.htm: how many kilograms are 264 pounds?",
+   "expected": "120"
+  },
+  {
+   "id": "s06_kinetic_01",
+   "family": "s06_kinetic",
+   "role": "learn",
+   "start_url": "https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy",
+   "task": "Use the calculator at https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy: what is the kinetic energy in joules of a mass of 4 kg at a velocity of 6 m/s?",
+   "expected": "72"
+  },
+  {
+   "id": "s06_kinetic_02",
+   "family": "s06_kinetic",
+   "role": "sibling",
+   "start_url": "https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy",
+   "task": "Use the calculator at https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy: what is the kinetic energy in joules of a mass of 10 kg at a velocity of 7 m/s?",
+   "expected": "245"
+  },
+  {
+   "id": "s06_kinetic_03",
+   "family": "s06_kinetic",
+   "role": "reworded",
+   "start_url": "https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy",
+   "task": "A sledge of 50 kg slides over the ice at 8 metres per second. How many joules does it carry, according to https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy?",
+   "expected": "1600"
+  },
+  {
+   "id": "s06_kinetic_04",
+   "family": "s06_kinetic",
+   "role": "casual",
+   "start_url": "https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy",
+   "task": "ke of 3 kg moving 12 m/s? joules, https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy",
+   "expected": "216"
+  },
+  {
+   "id": "s06_kinetic_05",
+   "family": "s06_kinetic",
+   "role": "other",
+   "start_url": "https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy",
+   "task": "Use the calculator at https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy: which mass in kg has a kinetic energy of 400 joules at a velocity of 5 m/s?",
+   "expected": "32"
+  },
+  {
+   "id": "s07_triangle_01",
+   "family": "s07_triangle",
+   "role": "learn",
+   "start_url": "https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html",
+   "task": "Use the calculator at https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html: a right triangle has sides a = 9 and b = 12. How long is the hypotenuse?",
+   "expected": "15"
+  },
+  {
+   "id": "s07_triangle_02",
+   "family": "s07_triangle",
+   "role": "sibling",
+   "start_url": "https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html",
+   "task": "Use the calculator at https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html: a right triangle has sides a = 20 and b = 21. How long is the hypotenuse?",
+   "expected": "29"
+  },
+  {
+   "id": "s07_triangle_03",
+   "family": "s07_triangle",
+   "role": "reworded",
+   "start_url": "https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html",
+   "task": "A ladder stands 7 feet from a wall and touches it 24 feet up. How long is the ladder in feet, according to https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html?",
+   "expected": "25"
+  },
+  {
+   "id": "s07_triangle_04",
+   "family": "s07_triangle",
+   "role": "casual",
+   "start_url": "https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html",
+   "task": "right triangle legs 8 and 15, hyp? https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html",
+   "expected": "17"
+  },
+  {
+   "id": "s07_triangle_05",
+   "family": "s07_triangle",
+   "role": "other",
+   "start_url": "https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html",
+   "task": "Use the calculator at https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html: a right triangle has a side a = 12 and a hypotenuse of 37. How long is side b?",
+   "expected": "35"
+  },
+  {
+   "id": "s08_cone_01",
+   "family": "s08_cone",
+   "role": "learn",
+   "start_url": "https://rechneronline.de/pi/cone.php",
+   "task": "Use the calculator at https://rechneronline.de/pi/cone.php: what is the volume of a cone with a base radius of 3 and a height of 7? Two decimals.",
+   "expected": "65.97"
+  },
+  {
+   "id": "s08_cone_02",
+   "family": "s08_cone",
+   "role": "sibling",
+   "start_url": "https://rechneronline.de/pi/cone.php",
+   "task": "Use the calculator at https://rechneronline.de/pi/cone.php: what is the volume of a cone with a base radius of 5 and a height of 11? Two decimals.",
+   "expected": "287.98"
+  },
+  {
+   "id": "s08_cone_03",
+   "family": "s08_cone",
+   "role": "reworded",
+   "start_url": "https://rechneronline.de/pi/cone.php",
+   "task": "A heap of sand is shaped like a cone, 2 metres high, and its base has a radius of 4 metres. How many cubic metres of sand is that, going by https://rechneronline.de/pi/cone.php? Two decimals.",
+   "expected": "33.51"
+  },
+  {
+   "id": "s08_cone_04",
+   "family": "s08_cone",
+   "role": "casual",
+   "start_url": "https://rechneronline.de/pi/cone.php",
+   "task": "cone r 6 h 10, volume? 2 decimals https://rechneronline.de/pi/cone.php",
+   "expected": "376.99"
+  },
+  {
+   "id": "s08_cone_05",
+   "family": "s08_cone",
+   "role": "other",
+   "start_url": "https://rechneronline.de/pi/cone.php",
+   "task": "Use the calculator at https://rechneronline.de/pi/cone.php: what is the slant length of a cone with a base radius of 8 and a height of 13? Two decimals.",
+   "expected": "15.26"
+  },
+  {
+   "id": "s09_bsa_01",
+   "family": "s09_bsa",
+   "role": "learn",
+   "start_url": "https://www.halls.md/body-surface-area/bsa.htm",
+   "task": "Use the calculator at https://www.halls.md/body-surface-area/bsa.htm: what is the body surface area in square metres, by the Mosteller formula, for a weight of 70 kilograms and a height of 175 cm? Two decimals.",
+   "expected": "1.84"
+  },
+  {
+   "id": "s09_bsa_02",
+   "family": "s09_bsa",
+   "role": "sibling",
+   "start_url": "https://www.halls.md/body-surface-area/bsa.htm",
+   "task": "Use the calculator at https://www.halls.md/body-surface-area/bsa.htm: what is the body surface area in square metres, by the Mosteller formula, for a weight of 62 kilograms and a height of 168 cm? Two decimals.",
+   "expected": "1.70"
+  },
+  {
+   "id": "s09_bsa_03",
+   "family": "s09_bsa",
+   "role": "reworded",
+   "start_url": "https://www.halls.md/body-surface-area/bsa.htm",
+   "task": "My uncle is 190 cm tall and weighs 104 kilos. What is his body surface in square metres by Mosteller, according to https://www.halls.md/body-surface-area/bsa.htm? Two decimals.",
+   "expected": "2.34"
+  },
+  {
+   "id": "s09_bsa_04",
+   "family": "s09_bsa",
+   "role": "casual",
+   "start_url": "https://www.halls.md/body-surface-area/bsa.htm",
+   "task": "bsa mosteller 58 kg 160 cm? 2 decimals. https://www.halls.md/body-surface-area/bsa.htm",
+   "expected": "1.61"
+  },
+  {
+   "id": "s09_bsa_05",
+   "family": "s09_bsa",
+   "role": "other",
+   "start_url": "https://www.halls.md/body-surface-area/bsa.htm",
+   "task": "Use the calculator at https://www.halls.md/body-surface-area/bsa.htm: what is the body surface area in square metres, by the Mosteller formula, for a weight of 200 pounds and a height of 71 inches? Two decimals.",
+   "expected": "2.13"
+  },
+  {
+   "id": "s10_molarity_01",
+   "family": "s10_molarity",
+   "role": "learn",
+   "start_url": "https://www.graphpad.com/quickcalcs/molarityform/",
+   "task": "Use the first calculator at https://www.graphpad.com/quickcalcs/molarityform/: how many grams are needed for 2 liters of a 0.3 molar solution with a formula weight of 60?",
+   "expected": "36"
+  },
+  {
+   "id": "s10_molarity_02",
+   "family": "s10_molarity",
+   "role": "sibling",
+   "start_url": "https://www.graphpad.com/quickcalcs/molarityform/",
+   "task": "Use the first calculator at https://www.graphpad.com/quickcalcs/molarityform/: how many grams are needed for 3 liters of a 0.2 molar solution with a formula weight of 180?",
+   "expected": "108"
+  },
+  {
+   "id": "s10_molarity_03",
+   "family": "s10_molarity",
+   "role": "reworded",
+   "start_url": "https://www.graphpad.com/quickcalcs/molarityform/",
+   "task": "I want to make 4 liters of a 0.5 molar salt solution, and the salt has a formula weight of 74.5. How many grams do I weigh out, by the first calculator on https://www.graphpad.com/quickcalcs/molarityform/?",
+   "expected": "149"
+  },
+  {
+   "id": "s10_molarity_04",
+   "family": "s10_molarity",
+   "role": "casual",
+   "start_url": "https://www.graphpad.com/quickcalcs/molarityform/",
+   "task": "grams for 5 liter, 0.1 molar, fw 342? first calculator, https://www.graphpad.com/quickcalcs/molarityform/",
+   "expected": "171"
+  },
+  {
+   "id": "s10_molarity_05",
+   "family": "s10_molarity",
+   "role": "other",
+   "start_url": "https://www.graphpad.com/quickcalcs/molarityform/",
+   "task": "Use the calculators at https://www.graphpad.com/quickcalcs/molarityform/: how many liters of a 0.5 molar solution can be made with 90 grams of a substance with a formula weight of 60?",
+   "expected": "3"
+  },
+  {
+   "id": "s11_correlation_01",
+   "family": "s11_correlation",
+   "role": "learn",
+   "start_url": "https://www.danielsoper.com/statcalc/calculator.aspx?id=44",
+   "task": "Use the calculator at https://www.danielsoper.com/statcalc/calculator.aspx?id=44: what is the two-tailed p-value of a correlation of 0.35 with a sample size of 40? Four decimals.",
+   "expected": "0.0268"
+  },
+  {
+   "id": "s11_correlation_02",
+   "family": "s11_correlation",
+   "role": "sibling",
+   "start_url": "https://www.danielsoper.com/statcalc/calculator.aspx?id=44",
+   "task": "Use the calculator at https://www.danielsoper.com/statcalc/calculator.aspx?id=44: what is the two-tailed p-value of a correlation of 0.42 with a sample size of 25? Four decimals.",
+   "expected": "0.0366"
+  },
+  {
+   "id": "s11_correlation_03",
+   "family": "s11_correlation",
+   "role": "reworded",
+   "start_url": "https://www.danielsoper.com/statcalc/calculator.aspx?id=44",
+   "task": "In a study with 50 people, sleep and marks were correlated at 0.28. How likely is that by chance, two-tailed, according to https://www.danielsoper.com/statcalc/calculator.aspx?id=44? Four decimals.",
+   "expected": "0.0489"
+  },
+  {
+   "id": "s11_correlation_04",
+   "family": "s11_correlation",
+   "role": "casual",
+   "start_url": "https://www.danielsoper.com/statcalc/calculator.aspx?id=44",
+   "task": "r = 0.5, n = 18, two tailed p? 4 decimals https://www.danielsoper.com/statcalc/calculator.aspx?id=44",
+   "expected": "0.0346"
+  },
+  {
+   "id": "s11_correlation_05",
+   "family": "s11_correlation",
+   "role": "other",
+   "start_url": "https://www.danielsoper.com/statcalc/calculator.aspx?id=44",
+   "task": "Use the calculator at https://www.danielsoper.com/statcalc/calculator.aspx?id=44: what is the one-tailed p-value of a correlation of 0.31 with a sample size of 32? Four decimals.",
+   "expected": "0.0421"
+  },
+  {
+   "id": "s12_heatindex_01",
+   "family": "s12_heatindex",
+   "role": "learn",
+   "start_url": "https://www.wpc.ncep.noaa.gov/html/heatindex.shtml",
+   "task": "Use the calculator at https://www.wpc.ncep.noaa.gov/html/heatindex.shtml: what is the heat index in degrees Fahrenheit at an air temperature of 90 degrees Fahrenheit and a relative humidity of 60 percent? Round to a whole degree.",
+   "expected": "100"
+  },
+  {
+   "id": "s12_heatindex_02",
+   "family": "s12_heatindex",
+   "role": "sibling",
+   "start_url": "https://www.wpc.ncep.noaa.gov/html/heatindex.shtml",
+   "task": "Use the calculator at https://www.wpc.ncep.noaa.gov/html/heatindex.shtml: what is the heat index in degrees Fahrenheit at an air temperature of 98 degrees Fahrenheit and a relative humidity of 55 percent? Round to a whole degree.",
+   "expected": "117"
+  },
+  {
+   "id": "s12_heatindex_03",
+   "family": "s12_heatindex",
+   "role": "reworded",
+   "start_url": "https://www.wpc.ncep.noaa.gov/html/heatindex.shtml",
+   "task": "It is 96 degrees Fahrenheit in the stadium with a humidity of 55 percent. How hot does that feel in Fahrenheit, to the nearest degree, by https://www.wpc.ncep.noaa.gov/html/heatindex.shtml?",
+   "expected": "112"
+  },
+  {
+   "id": "s12_heatindex_04",
+   "family": "s12_heatindex",
+   "role": "casual",
+   "start_url": "https://www.wpc.ncep.noaa.gov/html/heatindex.shtml",
+   "task": "heat index 88 F, 75% humidity? in F, whole number. https://www.wpc.ncep.noaa.gov/html/heatindex.shtml",
+   "expected": "103"
+  },
+  {
+   "id": "s12_heatindex_05",
+   "family": "s12_heatindex",
+   "role": "other",
+   "start_url": "https://www.wpc.ncep.noaa.gov/html/heatindex.shtml",
+   "task": "Use the calculator at https://www.wpc.ncep.noaa.gov/html/heatindex.shtml: what is the heat index in degrees Fahrenheit at an air temperature of 95 degrees Fahrenheit and a dewpoint of 75 degrees Fahrenheit? Round to a whole degree.",
+   "expected": "107"
+  }
+ ]
+}

@@ -1742,6 +1742,9 @@ class ActionRunner:
                                 info["how"] = "asked which"
                                 if ok:
                                     tab.picked[i] = (who, step)
+                        if not ok and why == "target_missing" and (other := self._other_unit(tab, step, values)):
+                            values = other
+                            ok, why, info = run_step(tab, step, values, **{k: v for k, v in do.keywords.items() if k != "values"})
                     finally:
                         if miss_fired and not pick_consumed:
                             self._spec_waste += 1
@@ -1904,6 +1907,17 @@ class ActionRunner:
         if skill.get("shown") and shows_other(skill, values, text):
             return False
         return not said or any((is_title if skill.get("titled") else names_page)(v, head) for v in values.values() if v) and all(names_page(v, head) or whole_in(v, path) for v in said)
+
+    @staticmethod
+    def _other_unit(tab: Tab, step: dict, values: dict[str, str]) -> dict[str, str] | None:
+        """The values with a unit as this page calls it ("pounds" for "lbs"), when the element for it is there."""
+        t = step.get("target") or {}
+        for n in dict.fromkeys(re.findall(r"\{(\w+)\}", f"{t.get('name')} {t.get('near')}")):
+            for word in fields.unit_names(str(values.get(n) or "")):
+                other = {**values, n: word}
+                if tab.resolve({**fill_in(t, other), "firm": {k: [word] for k in ("name", "near") if "{" + n + "}" in str(t.get(k))}}).get("ok"):
+                    return other
+        return None
 
     @staticmethod
     def _named_by(step: dict, values: dict[str, str]) -> str:
@@ -3693,6 +3707,10 @@ class ActionRunner:
                             secret_params=secret)
         if best_by_place(skill, True):
             skill["answer"]["page"] = same_text(out.get("final_text") or "")
+        # what the last step shows is the answer: other lines that came with it (news, adverts) may be others next time
+        marks, (pre, post) = ((steps[-1].get("after") or {}).get("appear") if steps else None), (str(skill["answer"].get(k) or "") for k in ("pre", "post"))
+        if marks and skill["answer"].get("kind") == "pattern" and skill["answer"].get("fresh") and len(re.findall(r"[^\W\d_]", _GAP.sub("", pre + post))) > 2:
+            marks += [x for x in [pre + "{*}" + post] if x not in marks]
         skill["kinds"] = {n: kind_of(v) for n, v in params.items() if n not in secret}
         used_in = json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), s.get("after"), s.get("leads")] for s in steps] + [skill["start_url"]])
         skill["makes"] = makes(used_in, {n: v for n, v in params.items() if n not in secret}, task)
