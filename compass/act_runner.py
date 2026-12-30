@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, Callable
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, _needs_browser, acts_when_opened, commits_request, registrable, squash
 from compass import choose, sessions, several
 from compass.calendars import with_days
-from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, kind_of, makes, moves, other_make, times_in
+from compass.fields import _UNITS as UNITS, A_DATE, as_said, dated, dates_in, in_boxes, kind_of, makes, moves, other_make, times_in
 from compass import fields
 from compass.actions import (
     as_typed,
@@ -3702,6 +3702,9 @@ class ActionRunner:
         skill["kinds"] = {n: kind_of(v) for n, v in params.items() if n not in secret}
         skill["units"] = {n: m[0] for n, v in params.items() if n not in secret and skill["kinds"][n] == "number" and (m := re.search(r"[$\u20ac\u00a3%]", v))}
         used_in = json.dumps([[s.get("value"), (s.get("target") or {}).get("name"), s.get("after"), s.get("leads")] for s in steps] + [skill["start_url"]])
+        if counted := {n: v for n, v in params.items() if n not in secret and "{" + n not in used_in and re.split(r" per |/", v.casefold())[0] in UNITS
+                       and re.search(r"\{\w+\} ?(?:degrees? )?\{" + n + r"\}", skill["summary"])}:
+            skill["counted"] = counted  # what the page counts in, which no step sets
         skill["makes"] = makes(used_in, {n: v for n, v in params.items() if n not in secret}, task)
         if alike := [[n for n in names if n not in secret] for names in alike]:
             skill["alike"] = alike
@@ -3733,6 +3736,8 @@ class ActionRunner:
             idle = {n: v for n, v in idle.items() if n not in shown}
         if idle and fixed is None and not secret & set(idle) and not any(_PRIVATE.search(n) for n in idle):
             return self._learn(task, url, site, key, out, base_values=base_values, replaces=replaces, fixed=idle)
+        # a word that is part of another value ("July" of the date) changes with it
+        fixed = {n: v for n, v in (fixed or {}).items() if re.search(_bounded(_low(v)), _low(_GAP.sub(" ", skill["summary"])))}
         if fixed:
             skill["fixed"] = sorted(fixed.values())
             skill["form"] = sorted(v for n, v in fixed.items() if _FORM.search(n))

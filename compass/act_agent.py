@@ -47,7 +47,7 @@ from compass.actions import (
     templatize,
 )
 from compass.approvals import Yes, binding
-from compass.fields import _UNITS as UNITS, PART_FORMS, kind_of, month_of, only_counts
+from compass.fields import _UNITS as UNITS, PART_FORMS, by_speed, dates_in, kind_of, month_of, only_counts
 from compass.guards import only_reads
 from compass.pieces import join, list_pieces, pieces_for
 from compass.store import goal_key
@@ -145,15 +145,18 @@ def _stem(w: str) -> str:
     return re.sub(r"(?<=\w{4})(?:ing|ed|e)$", "", w)
 
 
+_TOOL = frozenset(("calculator", "tool", "converter"))
 _LITTLE = frozenset("a i to of in is it at on an as by be do or if me my we us go so up its the and for with from that this then there".split())
 
 
 def as_said(value: str, task: str) -> str:
     """A value as the task writes it ("27450" is "27,450" there), or "" when it does not say it."""
+    bare = lambda x: re.sub(r"[,\s$\u20ac\u00a3%]", "", x)  # noqa: E731
+    task = re.sub(r"\((-?\d+),(-?\d{1,2})\)", r"(\1, \2)", task)  # the point (2,1)
+    task = re.sub(r"((?<![^\W_])[^\W\d_]+[ _]?\d) (?=\d{3}(?!\d))", lambda m: m[0] if bare(value) != re.sub(r"\D", "", task[m.end():m.end() + 3]) else m[1] + ": ", task)  # "r1 150 ohm" and "resistance 1 100 ohms"
     apart = re.sub(r"(?<![\d,.])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d,])", lambda m: m[0] if m[0] == value else re.sub(r"\s", ",", m[0]), task.casefold())
     if re.search(rf"(?<![^\W_])(?<!\d[,.]){re.escape(value.casefold())}(?![^\W_]|[,.]\d)", apart):  # never the "450" of "27,450" or "27 450"
         return value
-    bare = lambda x: re.sub(r"[,\s$\u20ac\u00a3%]", "", x)  # noqa: E731
     if re.fullmatch(r"\d+(?:\.\d+)?", bare(value)):
         return next((m for m in re.findall(r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d,])(?:\.\d+)?|\d+(?:,\d+)*(?:\.\d+)?", task) if bare(m) == bare(value)), "")
     if value.casefold() in task.casefold() and not re.search(r"\d", value):
@@ -322,9 +325,10 @@ def _strip_prefixed_sign(vals: dict[str, str], summary: str) -> dict[str, str]:
     return out
 
 
-def fitted(params: list[str], values: dict[str, str], said: str = "") -> dict[str, str] | None:
-    """The client's values under the names a saved route has for them: by name, and what is left when only one way is open.
-    ``said``: the route's own words; a value that is one of them is part of what the route does."""
+def fitted(params: list[str], values: dict[str, str], summary: str = "", task: str = "") -> dict[str, str] | None:
+    """The client's values under the names a saved route has for them: by name, and what is left when only one way is open and nothing
+    says that it is another thing. ``summary``: the route's own words; a value that is one of them is part of what the route does."""
+    said = re.sub(r"\{[^{}]*\}", " ", summary)
     plain = lambda n: re.sub(r"[^a-z0-9]", "", n.lower())  # noqa: E731
     left, out = dict(_expand_months(values, params)), {}
     for p in params:
@@ -334,24 +338,39 @@ def fitted(params: list[str], values: dict[str, str], said: str = "") -> dict[st
             out[p] = left.pop(hit)
     left = {n: v for n, v in left.items() if not re.search(rf"(?<![^\W_]){re.escape(str(v).casefold())}(?![^\W_])", said.casefold())}
     rest = [p for p in params if p not in out]
-    if len(rest) == 1 and len(left) == 1:
+    if len(rest) == 1 and len(left) == 1 and not _named_apart(rest[0], next(iter(left)), summary, task):
         out[rest[0]] = left.popitem()[1]
     return out if len(out) == len(params) and not left else None
+
+
+def _named_apart(p: str, n: str, summary: str, task: str) -> bool:
+    """Is what the client calls ``n`` another thing than the gap ``p``: one of another sort ("diameter", "radius"), one that the route names
+    elsewhere ("to find the output voltage"), or one with a word of its own where the route has one too?"""
+    words = lambda x: {_stem(w) for w in re.findall(r"[^\W\d_]{3,}", x.casefold().replace("_", " "))} - _LITTLE  # noqa: E731
+    before, _, after = summary.partition("{" + p + "}")
+    mine, its = words(n) - words(p), words(p) - words(n)
+    near = words(" ".join([*before.split()[-3:], *after.split()[:1]]))
+    text = words(re.sub(r"\{[^{}]*\}", " ", summary))
+    return _other_thing(p, n) or bool(mine & text - near) or bool(mine & words(task) - text and its & text - words(task))
 
 
 _KIN = [{"from", "start", "begin", "since", "between", "old", "initial", "original"}, {"to", "end", "until", "till", "through", "new", "final"}, {"checkin", "arrival", "arrive"}, {"checkout", "departure", "leave"}]
 
 
+_UNIT_OF = {**{_stem(w): u for w, u in UNITS.items()}, **UNITS}
+
+
 def _same_word(a: str, b: str) -> bool:
     """"cal" and "calorie", "hr" and "hour", "volt" and "voltage"."""
-    a, b = (UNITS.get(x, x) for x in (a, b))
+    a, b = (_UNIT_OF.get(x, x) for x in (a, b))
     return a == b or min(len(a), len(b)) > 2 and (a.startswith(b) or b.startswith(a))
 
 
 def _counted_in(text: str, spot: str) -> str:
     """The unit a number stands with everywhere in the text, "$" or "volt", or "" when it has none or more than one."""
+    text = by_speed(text.casefold())
     units = {m[1] or m[2] or _stem(m[3] or "") for m in re.finditer(
-        rf"([$\u20ac\u00a3]?)(?<![\w.,]){re.escape(spot.casefold())}(?![\w]|[.,]\d)[ -]?(?:degrees? )?(?:(%)|([^\W\d_]+))?", text.casefold())}
+        rf"([$\u20ac\u00a3]?)(?<![\w.,]){re.escape(spot.casefold())}(?![\w]|[.,]\d)[ -]?(?:degrees? )?(?:(%)|([^\W\d_]+))?", text)}
     return "" if len(units) != 1 or units & _LITTLE else units.pop()
 
 
@@ -359,6 +378,8 @@ def _counted_in(text: str, spot: str) -> str:
 _SAME = [{_stem(w) for w in x.split()} for x in ("mean average avg", "rate interest apr", "principal loan amount borrow", "speed velocity", "mass weight", "depth thickness", "value number quantity input")]
 _APART = [{_stem(w) for w in x.split()} for x in ("radius diameter circumference perimeter", "length width height depth thickness", "mean average variance deviation median mode",
                                    "payment loan principal deposit balance", "gross net", "price discount tax tip", "voltage current resistance power", "energy mass velocity speed force")]
+_ANY_NUMBER = {_stem(w) for w in "value number quantity input amount figure n x".split()}
+_ORDER = {_stem(w) for w in "first second third fourth".split()}
 _COUNT_WORDS = {w: str(n) for n, w in enumerate("two three four five six seven eight nine ten eleven twelve".split(), 2)}
 
 
@@ -377,6 +398,7 @@ def _spelled(text: str) -> str:
     text = re.sub(r"\b(square|cubic) ([^\W\d_]+)", lambda m: one(m[2]) + ("2" if m[1] == "square" else "3"), text.casefold())
     text = re.sub(r"\b([^\W\d_]+)([\u00b2\u00b3])", lambda m: one(m[1]) + ("2" if m[2] == "\u00b2" else "3"), text)
     text = re.sub(r"(?<=[^\W\d_])(?: ?/ ?| per )(?=[^\W\d_])", " / ", text)
+    text = re.sub(r"\bkm/h\b|\bkp?mh\b|\bkph\b", "km / hour", re.sub(r"\bmph\b", "mi / hour", text))
     text = re.sub(r"(?<= / )[sh]\b", lambda m: {"s": "second", "h": "hour"}[m[0]], text)
     return re.sub(r"(?<![^\W\d_])[^\W\d_]+(?![^\W\d_])", lambda m: m[0] if m[0] in ("in", "c", "f") else one(m[0]), text)
 
@@ -413,6 +435,22 @@ def _measured(route: dict, task: str, given: dict[str, str]) -> tuple[dict[str, 
             {n: unit(task, v) for n, v in given.items() if kind_of(v) == "number"})
 
 
+def _clash(route: dict, task: str, vals: dict[str, str]) -> bool:
+    """Is a number of the task counted in something else than the route's: "90 feet" for "{amount} metres", "5 volts" for "{r2} ohms"?"""
+    want, have = _measured(route, task, vals)
+    if any(p in vals and _spelled(vals[p]) != _spelled(v) for p, v in (route.get("counted") or {}).items()):
+        return True  # learned in mph, and no box says so
+    known = lambda u: u in _UNIT_OF or any(_same_word(u, x) for x in want.values() if x)  # noqa: E731
+    return any(u and x and known(u) and known(x) and not _same_word(x, u) and not {_UNIT_OF.get(x, x), _UNIT_OF.get(u, u)} <= {"pound", "\u00a3", "lb"}
+               for p, u in want.items() if (x := have.get(p, "")))
+
+
+def _unit_after(task: str, value: str) -> str:
+    """The unit that a number of the task stands with, as it says it: "Fahrenheit", "miles per hour"."""
+    m = re.search(rf"(?<![\w.,]){re.escape(_bare(value))} ?(?:degrees? )?(\u00b0?[^\W\d_]+(?:(?: per |/)[^\W\d_]+)?)(?![\w/])", task, re.I)
+    return m[1] if m and re.split(r" per |/", m[1].casefold())[0] in UNITS else ""
+
+
 def _bare(v: str) -> str:
     return re.sub(r"^[$\u20ac\u00a3] ?| ?%$", "", v)
 
@@ -425,16 +463,20 @@ def _means_else(route: dict, task: str, p: str, n: str, value: str) -> bool:
     said, mine = words(route["summary"].replace("_", " ")), words(task)  # with the names of its gaps
     want, have = _measured(route, task, {n: value})
     u, x = want.get(p, ""), have.get(n, "")
+    before, _, after = task.partition(_bare(value))
+    name, its = [w for w in words(n.replace("_", " ")) if w not in _ANY_NUMBER | _ORDER], words(p.replace("_", " "))
+    if not u and x not in _UNIT_OF and set(its) <= _ANY_NUMBER and not _other_thing(p, n):
+        return False  # "15% of {number}": 850 voters are a number too
     if _other_thing(p, n) or x and not (_same_word(x, u) if u else among(x, said) or among(x, _LITTLE)):
         return True
-    before, _, after = task.partition(_bare(value))
-    name, its = words(n.replace("_", " ")), words(p.replace("_", " "))
     around = [*words(re.split(r"\d", before)[-1])[-3:], *words(re.split(r"\d", after)[0])[:3]]
     beside = words(" ".join(re.findall(r"\{" + re.escape(p) + r"\}((?:\W+\w+){0,3})", route["summary"])))
     if not _short_for(p, n) and any(among(w, words(re.sub(r"\{[^{}]*\}", " ", route["summary"]))) and not among(w, [*its, *beside]) for w in name):
         return True  # the route has that word for something else
     called = re.search(r"([^\W\d_]+)(?: (?:of|is|was)|[:=])? ?(?:an? |the )?[$\u20ac\u00a3]?$", before)  # "a diameter of 18 m", never "drove for 18 m"
     near = words(called[1]) if called and called[1].casefold() not in _LITTLE | _PLAINLY else []
+    if u and x and (not name or any(_same_word(w, u) for w in name)):  # "draws 5 amps", "the first resistor, 50 ohms": the unit says it, but for a "diameter"
+        near, name = [w for w in near if any(w in k for k in _APART)], []
     other = [w for w in [*near, *(x for x in name if among(x, mine))] if not among(w, said) and not _short_for(p, w) and not any(w in k and set(its) & k for k in _SAME)]
     return bool(other) and not any(among(w, its) for w in around)
 
@@ -477,15 +519,29 @@ def loosely(route: dict, given: dict[str, str], task: str = "") -> tuple[dict[st
             rivals = [q for q in route["params"] if q not in out and q != p and len(fit) == 1 and _kind_ok(q, fit[0], left[fit[0]]) and same(q, fit[0])]
             if len(fit) == 1 and not rivals:
                 out[p] = left.pop(fit[0])
-    if task:  # "r1" and "r2" for "{first}" and "{second}", said in that order in both
+    for turn in range(3 if task else 0):  # "r1" and "r2" for "{first}" and "{second}", said in that order in both
+        if turn == 1:
+            for p, n in by_unit(route, task, left, [p for p in route.get("params") or [] if p not in out]).items():
+                out[p] = left.pop(n)
+            continue
         gaps = _numbered([p for p in route.get("params") or [] if p not in out and kinds.get(p) == "number"])
         mine = _numbered([n for n, v in left.items() if kind_of(v) == "number"])
         rising = lambda text, those: (at := [text.find(x) for x in those]) == sorted(set(at)) and at[0] >= 0  # noqa: E731
         if len(gaps) == len(mine) > 1 and rising(route["summary"], ["{" + p + "}" for p in gaps]) and rising(task, [left[n] for n in mine]) and not any(
                 _means_else(route, task, p, "", left[n]) for p, n in zip(gaps, mine)):
             out.update((p, left.pop(n)) for p, n in zip(gaps, mine))
-    for p, n in by_unit(route, task, left, [p for p in route.get("params") or [] if p not in out]).items():
-        out[p] = left.pop(n)
+    for p in [p for p in route.get("params") or [] if p not in out and kinds.get(p) == "words"] if task else []:
+        said = re.search(r"\{(\w+)\} ?(?:degrees? )?\{" + p + r"\}", route["summary"])  # "{speed} {speed_unit}"
+        if said and said[1] in out and (unit := _unit_after(task, out[said[1]])):
+            out[p] = unit
+    for p in [p for p in route.get("params") or [] if p not in out and kinds.get(p) == "day"]:
+        day = dates_in(task)
+        parts = [n for n, v in left.items() if len(day) == 1 and re.search(rf"(?<![^\W_]){re.escape(v)}(?![^\W_])", day[0], re.I)]
+        if len(parts) > 1 and kind_of(day[0]) == "day":  # day, month and year apart
+            out[p] = day[0]
+            left = {n: v for n, v in left.items() if n not in parts}
+    if task and _clash(route, task, out):
+        return None
     needed = acting_params({**route, "shown": None})
     if len(rest := [p for p in route.get("params") or [] if p not in out and p in needed]) == 1:
         # the one word nobody else has a use for
@@ -1148,7 +1204,9 @@ class AgentActions:
                 if not draft and (mine := says(task, given)) and reads_like(r, url, given) and any(mine == says(x, given, site) and not asks_other(task, x, given) for x in [r["summary"], *(r.get("aliases") or [])]):
                     return {**r, "about": sorted(given), "read_at": url}, given, "template", [], None, None
                 continue
-            vals = fitted(r.get("params") or [], given, re.sub(r"\{[^{}]*\}", " ", r["summary"]))
+            vals = fitted(r.get("params") or [], given, r["summary"], task)
+            if vals is not None and _clash(r, task, vals):
+                vals = None
             if vals is not None:
                 vals = _strip_prefixed_sign(vals, r["summary"])
             here = vals is not None and (self.runner._start_ok(r, url, vals) or same_kind(r["start_url"], url) or leads_there(r, url, vals))
@@ -1168,7 +1226,9 @@ class AgentActions:
                 continue
             if alike >= 0.5 or vals is not None and (alike > 0 or same_kind(r["start_url"], url)):
                 near.append((alike + (vals is not None), r))
-                if vals and here and any(mine <= w and not asks_two(r["summary"], mine) or w <= mine and not asks_two(task, w | says(" ".join(given.values()), {})) for w in wordings if w and mine):  # each with words of its own asks for something else
+                want, have = _measured(r, task, vals or {})
+                same_unit = {x for p, x in have.items() if x and want.get(p) and _same_word(x, want[p])}  # "45 dollars" for "$45"
+                if vals and here and any(mine <= w and not asks_two(r["summary"], mine) or w <= mine and (mine - w <= _TOOL | same_unit or not r.get("steps")) and not asks_two(task, w | says(" ".join(given.values()), {})) for w in wordings if w and mine):  # each with words of its own asks for something else; a form gives more than one result ("the intercept" beside the slope)
                     fit.append((r, vals))
         near.sort(key=lambda x: -x[0])
         if len(fit) == 1:  # "the discount on ... with {discount} off" is not the sale price
@@ -1318,7 +1378,7 @@ class AgentActions:
         said = {**(skill.get("unused") or {}), **values}
         named = says(task, said, names=True) - says(task, said) - says(skill["summary"], said, names=True)  # "the discount on ... with {discount} off"
         mine, its = which(task, said), which(skill["summary"], {})  # a number of its own summary is a value that was not told apart
-        more = says(task, said) - says(skill["summary"], said) - {"calculator", "tool", "converter"}  # "find y_c for a = 18, b = 9" is not the area
+        more = says(task, said) - says(skill["summary"], said) - _TOOL  # "find y_c for a = 18, b = 9" is not the area
         if more or skill.get("unused") or not says_fixed(skill, task) or named or asks_other(task, skill["summary"], said) or mine - its or any(not x[0].isdigit() for x in its - mine):
             answer = None  # the page may well have it, but not where the other one's stood
         out = self._page(s, status="driving", look=look, result=answer is not None)

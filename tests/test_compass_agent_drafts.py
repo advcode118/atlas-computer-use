@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from compass.act_agent import AgentActions, _in_digits, _spelled, loosely
+from compass.act_agent import AgentActions, _in_digits, _spelled, as_said, fitted, loosely
 from compass.actions import _own_marks
 from compass.fields import kind_of
 from compass.guards import only_reads
@@ -91,6 +91,9 @@ def _route(summary, values):
     return {"skill_id": "act_1", "summary": summary, "params": sorted(values), "kinds": {k: kind_of(v) for k, v in values.items()}, "units": units, "steps": steps}
 
 
+DIVIDER = _route("Use the divider with source voltage {source_voltage} volts, resistance 1 of {resistance_1} ohms and resistance 2 of {resistance_2} ohms to find the output voltage", {"source_voltage": "12", "resistance_1": "100", "resistance_2": "200"})
+
+
 @pytest.mark.parametrize("route, task, given, want", [
     (_route("Find monthly payment on ${loan} at {interest}% over {months} months", {"loan": "9,000", "interest": "5", "months": "12"}),
      "Monthly payment for $31,000 car loan at 5.75% for 72 months", {"amount": "31,000", "rate": "5.75", "months": "72"}, {"loan": "31,000", "interest": "5.75", "months": "72"}),
@@ -119,6 +122,20 @@ def _route(summary, values):
     (_route("Area of a trapezoid with bases a = {a} and b = {b} and height h = {h}", {"a": "5", "b": "6", "h": "2"}), "trapezoid 12 and 6, height 4", {"base1": "12", "base2": "6", "height": "4"},
      {"a": "12", "b": "6", "h": "4"}),
     (_route("Repay ${loan} over {years} years", {"loan": "9,000", "years": "3"}), "a 20-year loan of $150,000", {"term": "20", "sum": "150,000"}, {"loan": "150,000", "years": "20"}),
+    (DIVIDER, "Voltage across the second resistor with 9 volts input, first resistor 50 ohms and second resistor 25 ohms", {"input": "9", "first": "50", "second": "25"},
+     {"source_voltage": "9", "resistance_1": "50", "resistance_2": "25"}),
+    (_route("A voltage of {voltage} volts drives a current of {current} amperes. Watts?", {"voltage": "24", "current": "3"}), "My heater draws 5 amps from a 48 volt battery. How many watts?",
+     {"amps": "5", "volts": "48"}, {"voltage": "48", "current": "5"}),
+    (_route("Tip on ${bill} at {tip}% for {people} people", {"bill": "64.50", "tip": "20", "people": "2"}), "Total tip for 5 people on $231.80 at 18 percent", {"people": "5", "bill": "231.80", "percent": "18"},
+     {"bill": "231.80", "tip": "18", "people": "5"}),
+    (_route("What is {percentage}% of {number}?", {"percentage": "15", "number": "240"}), "How many people is 24 percent of 850 voters?", {"percent": "24", "voters": "850"}, {"percentage": "24", "number": "850"}),
+    (_route("Wind chill at {temperature} degrees {temperature_unit} and {speed} {speed_unit}", {"temperature": "20", "temperature_unit": "Fahrenheit", "speed": "10", "speed_unit": "mph"}),
+     "Wind chill for 38 degrees Fahrenheit and 20 miles per hour", {"temperature": "38", "speed": "20"},
+     {"temperature": "38", "temperature_unit": "Fahrenheit", "speed": "20", "speed_unit": "miles per hour"}),
+    (_route("How many {to} are {amount} metres?", {"amount": "25", "to": "feet"}), "38 m in ft", {"amount": "38", "from": "m", "to": "ft"}, {"amount": "38", "to": "ft"}),
+    (_route("Wind chill at {temperature} degrees Fahrenheit and {speed} mph", {"temperature": "20", "speed": "10"}), "Wind chill for 38 degrees Fahrenheit and 20 miles per hour",
+     {"temperature": "38", "speed": "20"}, {"temperature": "38", "speed": "20"}),
+    (_route("Which day of the week was {date}?", {"date": "14 July 1789"}), "weekday of 9 nov 1989?", {"day": "9", "month": "nov", "year": "1989"}, {"date": "9 nov 1989"}),
 ])
 def test_a_value_goes_where_its_unit_or_its_name_says(route, task, given, want):
     assert loosely(route, given, task)[0] == want
@@ -142,6 +159,9 @@ def test_a_value_goes_where_its_unit_or_its_name_says(route, task, given, want):
      "z-score of 90 with mean 72, var. 144", {"raw_score": "90", "mean": "72", "variance": "144"}),
     (_route("Pay off ${loan} at {interest}%", {"loan": "9,000", "interest": "5"}), "Pay off $9,200 with $300 a month at 8%", {"debt": "9,200", "monthly": "300", "rate": "8"}),
     (_route("Row {weight} pounds, {minutes} minutes", {"weight": "150", "minutes": "35"}), "Row 82 kilos, 40 minutes", {"mass": "82", "minutes": "40"}),
+    (DIVIDER, "Divider with source voltage 15 volts, resistance 1 of 200 ohms and output voltage 5 volts, find resistance 2", {"source voltage": "15", "resistance 1": "200", "output voltage": "5"}),
+    (_route("How many {to} are {amount} metres?", {"amount": "25", "to": "feet"}), "How many metres are 90 feet?", {"amount": "90", "to": "metres"}),
+    ({**_route("Wind chill at {temperature} degrees {unit}", {"temperature": "20", "unit": "Fahrenheit"}), "counted": {"unit": "Fahrenheit"}}, "Wind chill at 5 degrees Celsius", {"temperature": "5", "unit": "Celsius"}),
 ])
 def test_a_value_goes_nowhere_when_that_is_not_clear(route, task, given):
     assert loosely(route, given, task) is None
@@ -179,3 +199,56 @@ def test_a_step_that_only_posted_to_another_site_may_be_done_ahead(tmp_path, sho
         seen = len(shop.writes)
         out = acts.start("How much would 678 be, two times? (localhost has the adverts)", f"{shop.url}/sum", values={"amount": "678"}, allow_sends=True)
         assert len(shop.writes) == seen and ("saved_steps" in out) is ok, out
+
+
+@pytest.mark.parametrize("gaps, given, summary, task, fits", [
+    (["source_voltage", "r1", "r2"], {"source voltage": "15", "r1": "200", "output voltage": "5"}, "Source voltage {source_voltage}, r1 {r1} and r2 {r2} to find the output voltage", "Source voltage 15, r1 200, output voltage 5: find r2", False),
+    (["radius"], {"diameter": "18"}, "Area of a circle with radius {radius}", "Area of a circle with diameter 18", False),
+    (["frequency"], {"wavelength": "18"}, "Energy of light of frequency {frequency}", "Energy of light of wavelength 18", False),
+    (["place"], {"city": "Oslo"}, "Weather in the city of {place}", "Weather in the city of Oslo", True),
+    (["number"], {"year": "1849"}, "{number} in Roman numerals", "1849 in Roman numerals", True),
+])
+def test_the_last_value_does_not_go_in_the_last_gap_when_it_is_called_another_thing(gaps, given, summary, task, fits):
+    assert (fitted(gaps, given, summary, task) is not None) is fits
+
+
+def test_a_number_beside_another_one_is_read_for_itself():
+    assert as_said("2", "slope between (2,1) and (8,19)") == "2" and as_said("19", "slope between (2,1) and (8,19)") == "19"
+    assert as_said("150", "r1 150 ohm, r2 450 ohm") == "150" and as_said("100", "resistance 1 100 ohms") == "100"
+    assert not as_said("450", "a trip of 27 450 km") and as_said("1100", "costs 1 100 euros") == "1 100"
+
+
+SLOPE = ("<h1>Line</h1><form onsubmit=\"event.preventDefault();document.getElementById('out').textContent='The slope of the line is '+(this.b.value/this.a.value)\">"
+         "<label>Run <input name=a></label><label>Rise <input name=b></label><button>Calculate</button></form><p id=out></p>")
+
+
+def test_a_task_with_a_word_of_its_own_gets_the_page_and_no_answer(tmp_path, shop, page):  # noqa: F811
+    page("/slope", SLOPE)
+    acts, url = AgentActions(_eng(tmp_path, Actor([]))), f"{shop.url}/slope"
+    out = acts.start("Use the slope calculator with run 4 and rise 12", url, values={"run": "4", "rise": "12"})
+    n = lambda name: next(i for i, e in enumerate(acts._sessions[out["session_id"]].obs["els"]) if e.get("name", "") == name)  # noqa: E731
+    acts.step(out["session_id"], [{"verb": "fill", "el": n("Run"), "value": "4"}, {"verb": "fill", "el": n("Rise"), "value": "12"}, {"verb": "click", "el": n("Calculate")}])
+    assert acts.done(out["session_id"], "3", "The slope of the line is 3")["learned"]
+    got = acts.start("Use the slope calculator to find the intercept with run 5 and rise 30", url, values={"run": "5", "rise": "30"})
+    assert got["status"] == "driving" and "answer" not in got and "is 6" in got["page"] and "its_answer" not in got["saved_steps"], got
+    same = acts.start("slope with run 5 and rise 40", url, values={"run": "5", "rise": "40"})
+    assert same["status"] in ("verified", "likely") and same["answer"] == "8", same
+
+
+def test_the_parts_of_a_date_are_no_words_of_the_route(tmp_path, shop, page):  # noqa: F811
+    page("/day", "<h1>Days</h1><form onsubmit=\"event.preventDefault();document.getElementById('out').textContent='Weekday: '+new Date(this.y.value+'-'+this.m.value+'-'+this.d.value).toLocaleDateString('en',{weekday:'long'})\">"
+         "<label>Day <input name=d></label><label>Month <select name=m><option value=7>July<option value=10>October<option value=11>November</select></label>"
+         "<label>Year <input name=y></label><button>Convert</button></form><p id=out></p>")
+    acts, url = AgentActions(_eng(tmp_path, Actor([]))), f"{shop.url}/day"
+    out = acts.start("Which day of the week was 14 July 1989?", url, values={"day": "14", "month": "July", "year": "1989"})
+    n = lambda name: next(i for i, e in enumerate(acts._sessions[out["session_id"]].obs["els"]) if e.get("name", "") == name)  # noqa: E731
+    acts.step(out["session_id"], [{"verb": "fill", "el": n("Day"), "value": "14"}, {"verb": "choose", "el": n("Month"), "value": "July"}, {"verb": "fill", "el": n("Year"), "value": "1989"}, {"verb": "click", "el": n("Convert")}])
+    assert acts.done(out["session_id"], "Friday", "Weekday: Friday")["learned"]
+    assert not acts.eng.store.all_action_skills()[0].get("fixed")
+    got = acts.start("weekday of 9 November 1989?", url, values={"day": "9", "month": "November", "year": "1989"})
+    assert "Thursday" in str(got.get("answer") or got.get("page")) and (got.get("answer") or got.get("saved_steps")), got
+
+
+def test_miles_per_hour_are_no_miles():
+    from compass.fields import _counts
+    assert _counts("20", "38 degrees and 20 miles per hour")[1] == "mph" == _counts("20", "at 20 mph")[1] and _counts("20", "20 miles in an hour")[1] == "mi"

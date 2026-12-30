@@ -87,9 +87,14 @@ _TIMES = {"year", "month", "week", "day", "hour", "minute", "second"}
 _COUNTED = re.compile(r"[ \u00a0-]?(?:(hundred|thousand|million|billion|trillion|bn|mn)\b[ \u00a0-]?)?(?:degrees )?(\u00b0?[^\W\d_]{1,12}(?![\w])|[%$\u20ac\u00a3\u00a5\u20b9])?", re.I)
 
 
+def by_speed(text: str) -> str:
+    """"20 miles per hour" as "20 mph": they are no miles."""
+    return re.sub(r"\bmiles? (?:per|an) hour\b", "mph", re.sub(r"\b(?:kilomet(?:er|re)s?|kms?) (?:per|an) hour\b|\bkm/h\b", "kph", text, flags=re.I), flags=re.I)
+
+
 def _counts(value: str, task: str) -> tuple[str, str, bool]:
     """What a number counts, as a scale and a unit ("million", "$"), and whether the value says so itself: "180 lb", or 180 in "for 180 lb"."""
-    v = value.strip()
+    v, task = by_speed(value.strip()), by_speed(task)
     if m := re.fullmatch(r"\D{0,3}[\d.,]*\d(?P<rest>\D+)", v):
         got = _COUNTED.fullmatch(m["rest"])
         if got and (got[1] or _UNITS.get((got[2] or "").casefold())):
