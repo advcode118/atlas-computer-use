@@ -1,0 +1,79 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter at https://www.albireo.ch/temperatureconverter/: how many degrees Celsius are 100 degrees Fahrenheit? Two decimals.",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "values": {
+    "value": "100",
+    "from": "Fahrenheit",
+    "to": "Celsius"
+   }
+  },
+  "s": 5.27,
+  "chars": 439,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"38\",\"answers\":\"Use the converter at https://www.albireo.ch/temperatureconverter/: how many degrees Celsius are 100 degrees Fahrenheit?\",\"evidence\":\"Box \\\"C\\\": 38\",\"url\":\"https://www.albireo.ch/temperatureconverter/\",\"by\":\"saved route\",\"skill_id\":\"act_22dce728a6c7ce71\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the converter at https://www.albireo.ch/temperatureconverter/ to convert 100 degrees Fahrenheit to degrees Celsius, two decimals",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "values": {
+    "value": "100",
+    "from": "Fahrenheit",
+    "to": "Celsius"
+   },
+   "skill_id": "new"
+  },
+  "s": 1.19,
+  "chars": 1092,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ab3f7e4cb6947bb0\"}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\nELEMENTS (use the number in `el`):\n[0] link \"albireo\"\n[1] button \"English\"\n[2] textbox \"F\" near \"Fahrenheit\"\n[3] button \"Convert\" near \"Fahrenheit\"\n[4] textbox \"C\" near \"Celsius\"\n[5] button \"Convert\" near \"Celsius\"\n[6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" checked\n[7] link \"Formula\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/formula.html\n[8] link \"Conversion Table\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/table.html\n[9] link \"More Converters\" near \"Formula Conversion Table More Converters\" href=../index.html\nPAGE TEXT:\nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Convert\nrounded results\nFormula Conversion Table More Converters\n© Copyright 1998 - 2020 Ch. Schlup / info@albireo.ch\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ab3f7e4cb6947bb0",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 2,
+     "value": "100"
+    },
+    {
+     "verb": "uncheck",
+     "el": 6
+    }
+   ]
+  },
+  "s": 1.0,
+  "chars": 639,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ab3f7e4cb6947bb0\",\"did\":[\"- fill textbox \\\"F\\\" = \\\"100\\\" -> ok\",\"- uncheck checkbox \\\"rounded\\\" -> ok\"]}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [1] button \"English\"\n- [2] textbox \"F\" near \"Fahrenheit\"\n+ [2] textbox \"F\" near \"Fahrenheit\" value=\"100\"\nafter: [5] button \"Convert\" near \"Celsius\"\n- [6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" checked\n+ [6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" unchecked"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "ab3f7e4cb6947bb0",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 3
+    }
+   ]
+  },
+  "s": 0.54,
+  "chars": 550,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ab3f7e4cb6947bb0\",\"did\":[\"- click button \\\"Convert\\\" -> ok\"]}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [3] button \"Convert\" near \"Fahrenheit\"\n- [4] textbox \"C\" near \"Celsius\"\n+ [4] textbox \"C\" near \"Celsius\" value=\"37.78\"\nafter: © Copyright 1998 - 2020 Ch. Schlup / info@albireo.ch\n- (0 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"C\": 37.78"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "ab3f7e4cb6947bb0",
+   "answer": "37.78",
+   "evidence": "Box \"C\": 37.78"
+  },
+  "s": 0.15,
+  "chars": 155,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"37.78\",\"evidence\":\"Box \\\"C\\\": 37.78\",\"url\":\"https://www.albireo.ch/temperatureconverter/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

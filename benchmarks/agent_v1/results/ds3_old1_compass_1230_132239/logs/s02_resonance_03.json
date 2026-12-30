@@ -1,0 +1,122 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate the LC resonance frequency for a 820 nH inductor and 22 pF capacitor using the LC Resonance Calculator",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "values": {
+    "inductance": "820 nH",
+    "capacitance": "22 pF"
+   }
+  },
+  "s": 4.58,
+  "chars": 1464,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7842d7b4ab0be407\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\nELEMENTS (use the number in `el`):\n[1] link \"About\"\n[3] link \"Calculators\"\n[8] link \"Soil Moisture Sensor Probe\" near \"LC Resonance Calculator\" href=https://www.vegetronix.com/soil-moisture-sensor\n[9] textbox \"F\" near \"(MHz)\"\n[10] textbox \"C\" near \"(pF)\"\n[11] textbox \"L\" near \"(nH)\"\n[12] button \"Calculate\" near \"Frequency: (MHz)\" value=\"Calculate\"\n[13] link \"Water Level Sensor\" near \"LC Resonance Calculator\"\n[14] link \"Plant Database\" href=https://plants.vegeworx.com\n[15] link \"Soil Moisture Sensor\"\nPAGE TEXT:\nCalculators\nLC Resonance Calculator\nWhen an inductor or capacitor are placed in series or parallel they will have a resonant frequency which is determined by the design equation below. LC resonant circuits are useful as notch filters or band pass filters. The are also found in oscillator circuits.\nEnter in any two parameters for a resonant circuit, and this calculator will calculate the third missing parameter.\nFrequency:\t (MHz)\nCapacitance:\t (pF)\nInductance:\t (nH)\nDesign Equations:\n2*pi*F= 1/sqrt(L*C)\n[Plant Database], [Soil Moisture Sensor] [Water Level Sensor] [Soil Moisture Meter]\n© Copyright 2024 Daycounter, Inc. All rights Reserved. There is no guarantee for any information on this website. Use at your own risk.\n(8 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7842d7b4ab0be407",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 10,
+     "value": "22"
+    },
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "820"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 1.7,
+  "chars": 721,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7842d7b4ab0be407\",\"did\":[\"- fill textbox \\\"C\\\" = \\\"22\\\" -> ok\",\"- fill textbox \\\"L\\\" = \\\"820\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [8] link \"Soil Moisture Sensor Probe\" near \"LC Resonance Calculator\" href=https://www.vegetronix.com\n- [9] textbox \"F\" near \"(MHz)\"\n- [10] textbox \"C\" near \"(pF)\"\n- [11] textbox \"L\" near \"(nH)\"\n+ [9] textbox \"F\" near \"(MHz)\" value=\"37.5\"\n+ [10] textbox \"C\" near \"(pF)\" value=\"22.0\"\n+ [11] textbox \"L\" near \"(nH)\" value=\"820\"\nNEW ON THE PAGE:\nBox \"F\": 37.5\nBox \"C\": 22.0"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7842d7b4ab0be407",
+   "answer": "37.5 MHz",
+   "evidence": "Box \"F\": 37.5"
+  },
+  "s": 0.04,
+  "chars": 381,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"7842d7b4ab0be407\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7842d7b4ab0be407",
+   "steps": [
+    {
+     "verb": "see",
+     "el": -1,
+     "value": ""
+    }
+   ]
+  },
+  "s": 0.07,
+  "chars": 181,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7842d7b4ab0be407\",\"picture\":\"1280x898 of the 1280x1600 window, from 0,0; for what is below it give the value \\\"0,898,1280x702\\\"\"}\n[image]"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7842d7b4ab0be407",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "37.5"
+    }
+   ]
+  },
+  "s": 0.04,
+  "chars": 167,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7842d7b4ab0be407\"}\n[9] textbox \"F\" near \"(MHz)\" value=\"37.5\"\nBox \"F\": 37.5\nBox \"C\": 22.0\nDaycounter - Engineering Resources"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7842d7b4ab0be407",
+   "answer": "37.5 MHz",
+   "evidence": "[9] textbox \"F\" near \"(MHz)\" value=\"37.5\""
+  },
+  "s": 0.05,
+  "chars": 341,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"7842d7b4ab0be407\",\"error\":\"not proven: the line '[9] textbox \\\"F\\\" near \\\"(MHz)\\\" value=\\\"37.5\\\"' is not on the page\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7842d7b4ab0be407",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Frequency"
+    }
+   ]
+  },
+  "s": 0.03,
+  "chars": 595,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7842d7b4ab0be407\"}\n[12] button \"Calculate\" near \"Frequency: (MHz)\" value=\"Calculate\"\nSite Map\nLC Resonance Calculator\nWhen an inductor or capacitor are placed in series or parallel they will have a resonant frequency which is determined by the design equation below. LC resonant circuits are useful as notch filters or band pass filters. The are also found in oscillator circuits.\nEnter in any two parameters for a resonant circuit, and this calculator will calculate the third missing parameter.\nFrequency:\t (MHz)\nCapacitance:\t (pF)\nInductance:\t (nH)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7842d7b4ab0be407",
+   "answer": "37.5",
+   "evidence": "Box \"F\": 37.5"
+  },
+  "s": 0.17,
+  "chars": 177,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"37.5\",\"evidence\":\"Box \\\"F\\\": 37.5\",\"url\":\"https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,47 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the field elevation in ft for KPDX airport on AirNav",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KPDX"
+   },
+   "look": "elevation"
+  },
+  "s": 5.75,
+  "chars": 1715,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"db9f1d33fbf187b4\",\"saved_routes\":[{\"skill_id\":\"act_f6fe6b174ce74ed5\",\"task\":\"Look up airport {airport} on AirNav and find its surveyed elevation in feet\",\"params\":[\"airport\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.airnav.com/airports/\nTITLE: AirNav: Airport Information\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/\n[1] link \"Everest Fuels\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[11] textbox \"Airport ID or name\" near \"Identifier, name or city:\"\n[12] button \"submit\" type=image near \"Identifier, name or city:\"\n[22] link \"Contact\"\nPAGE TEXT:\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n5110 users online  \nAirport Information\nIdentifier, name or city: \t\t\nExamples: \tKBOS\nBOS\nVAN NUYS\t\n\tBrowse by U.S. State\nBrowse by country/territory\nAdvanced Search\nIdentifier Changes\nCopyright © AirNav, LLC. All rights reserved.\tPrivacy Policy  Contact\n(No line says \"elevation\".)\n(13 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "db9f1d33fbf187b4",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "KPDX"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 2.92,
+  "chars": 1634,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"db9f1d33fbf187b4\",\"did\":[\"- fill textbox \\\"Airport ID or name\\\" = \\\"KPDX\\\" -> ok\",\"- click button \\\"submit\\\" -> ok\"]}\nURL: https://www.airnav.com/airport/KPDX\nTITLE: AirNav: KPDX - Portland International Airport\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" href=/\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[87] textbox \"distance_from\" near \"From to KPDX\"\n[88] button \"calculatedistance\" type=image near \"From to KPDX\"\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KPDX (Portland International Airport)\nAirports N\n…\nLINES THAT SAY \"elevation\":\n45.5887089,-122.5968694\n(estimated)\nElevation: \t30.8 ft. / 9.4 m (surveyed)\nVariation: \t16E (2010)\nFrom city: \t4 miles NE of PORTLAND, OR\n…\nLatitude: \t45-35.708912N\t\t45-34.830885N\nLongitude: \t122-37.288370W\t\t122-35.034105W\nElevation: \t22.7 ft.\t\t22.7 ft.\nTraffic pattern: \tright\t\tleft\nRunway heading: \t103 magnetic, 119 true\t\t283 magnetic, 299 true\n…\nLatitude: \t45-35.790900N\t\t45-35.006308N\nLongitude: \t122-36.000968W\t\t122-33.987727W\nElevation: \t29.5 ft.\t\t30.8 ft.\nTraffic pattern: \tleft\t\tright\nRunway heading: \t103 magnetic, 119 true\t\t283 magnetic, 299 true\n…\nLatitude: \t45-34.945500N\t\t45-35.643417N\nLongitude: \t122-37.008647W\t\t122-36.014105W\nElevation: \t22.2 ft.\t\t26.4 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t029 magnetic, 045 true\t\t209 magnetic, 225 true\n(142 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "db9f1d33fbf187b4",
+   "answer": "30.8 ft",
+   "evidence": "Elevation: \t30.8 ft. / 9.4 m (surveyed)"
+  },
+  "s": 0.68,
+  "chars": 170,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"30.8 ft\",\"evidence\":\"Elevation: 30.8 ft. / 9.4 m (surveyed)\",\"url\":\"https://www.airnav.com/airport/KPDX\",\"by\":\"you\",\"saved\":true}"
+ }
+]

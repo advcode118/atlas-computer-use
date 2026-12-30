@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 350 degrees Fahrenheit to Celsius using the temperature converter, to two decimals.",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "values": {
+    "value": "350",
+    "from": "Fahrenheit",
+    "to": "Celsius"
+   }
+  },
+  "s": 3.8,
+  "chars": 460,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"176.67\",\"answers\":\"Use the converter at https://www.albireo.ch/temperatureconverter/ to convert 350 degrees Fahrenheit to degrees Celsius, two decimals\",\"evidence\":\"Box \\\"C\\\": 176.67\",\"url\":\"https://www.albireo.ch/temperatureconverter/\",\"by\":\"saved route\",\"skill_id\":\"act_0d7a1fded5ca8060\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

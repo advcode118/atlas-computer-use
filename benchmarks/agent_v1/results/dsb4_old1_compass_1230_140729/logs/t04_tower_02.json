@@ -1,0 +1,36 @@
+[
+ {
+  "tool": "act_start",
+  "args": "{\"task\": \"Look up the building Willis Tower on skyscrapercenter.com and find how many floors it has above ground.\", \"start_url\": \"https://www.skyscrapercenter.com/\", \"values\": {\"building\": \"Willis Tower\"}, \"look\": \"floors\"}",
+  "s": 120.01,
+  "chars": 14,
+  "text": "error: Empty: "
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the building Willis Tower on skyscrapercenter.com and find how many floors it has above ground.",
+   "values": {
+    "building": "Willis Tower"
+   },
+   "look": "floors"
+  },
+  "s": 0.0,
+  "chars": 76,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"an action task needs a start address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": "{\"task\": \"Look up the building Willis Tower on skyscrapercenter.com and find how many floors it has above ground.\", \"start_url\": \"https://www.skyscrapercenter.com/\", \"values\": {\"building\": \"Willis Tower\"}, \"look\": \"floors\"}",
+  "s": 120.01,
+  "chars": 14,
+  "text": "error: Empty: "
+ },
+ {
+  "tool": "act_start",
+  "args": "{\"task\": \"Look up the building Willis Tower on skyscrapercenter.com and find how many floors it has above ground.\", \"start_url\": \"https://www.skyscrapercenter.com/buildings\", \"values\": {\"building\": \"Willis Tower\"}, \"look\": \"floors\"}",
+  "s": 120.01,
+  "chars": 14,
+  "text": "error: Empty: "
+ }
+]

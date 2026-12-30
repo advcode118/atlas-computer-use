@@ -1,0 +1,206 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and say in which Unicode version it was added",
+   "start_url": "https://codepoints.net/U+20AC",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added in"
+  },
+  "s": 28.98,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and say in which Unicode version it was added",
+   "start_url": "https://codepoints.net/",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added in"
+  },
+  "s": 21.93,
+  "chars": 1323,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b666d2c1dfd32b4c\"}\nURL: https://codepoints.net/\nTITLE: Find all Unicode characters from Hieroglyphs to Dingbats – Codepoints\nELEMENTS (use the number in `el`):\n[4] textbox \"Search a Character\"\n[5] button \"search\"\n[10] link \"Browse Codepoints\" near \"Start here: Browse one by one through blocks of characters B\" href=/basic_latin\n[13] link \"Unicode Standard\" near \"Codepoints.net is dedicated to all the characters, that are \" href=https://unicode.org\nPAGE TEXT:\nHome\n: go to the homepage\nAll Planes\nRandom\nCODEPOINTS\nCodepoint, n. the position of a character in an encoding system.\n\n…\nLINES THAT SAY \"Unicode version | added in\":\nAll codepoints are arranged in 17 so-called planes. These planes are further divided into several blocks with Basic Latin being the first one. You can browse one by one by starting with the first codepoint,  Null* or search for a specific character. If you’re not fully sure, try “Find My Codepoint”, to narrow down the candidates. Or maybe you are more daring and want a random codepoint?\nThe 20 most popular code points\nThis is Codepoints.net, a site dedicated to all things characters, letters and Unicode. Currently displaying Unicode version 16.0.0. Read more about this site.\nMastodon\nBlog\n(24 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b666d2c1dfd32b4c",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 4,
+     "value": "U+20AC"
+    },
+    {
+     "verb": "press",
+     "el": 4,
+     "value": "Enter"
+    }
+   ]
+  },
+  "s": 21.6,
+  "chars": 68,
+  "text": "{\"ok\":false,\"error\":\"BrowserStuck: the page did not react for 15 s\"}"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b666d2c1dfd32b4c",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://codepoints.net/U+20AC"
+    }
+   ]
+  },
+  "s": 0.0,
+  "chars": 109,
+  "text": "{\"ok\":false,\"status\":\"session_lost\",\"error\":\"no live session (it closed or timed out); call act_start again\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and say in which Unicode version it was added",
+   "start_url": "https://codepoints.net/U+20AC",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added in"
+  },
+  "s": 26.78,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and say in which Unicode version it was added",
+   "start_url": "https://codepoints.net/",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added in"
+  },
+  "s": 25.23,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and say in which Unicode version it was added",
+   "start_url": "https://codepoints.net/U+20AC",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added in"
+  },
+  "s": 25.19,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and say in which Unicode version it was added",
+   "start_url": "https://codepoints.net/search?q=20AC",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added in"
+  },
+  "s": 25.16,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and say in which Unicode version it was added",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added in"
+  },
+  "s": 0.0,
+  "chars": 76,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"an action task needs a start address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and say in which Unicode version it was added",
+   "start_url": "https://codepoints.net/U+20AC",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added in"
+  },
+  "s": 25.22,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and say in which Unicode version it was added",
+   "start_url": "https://codepoints.net/",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added in"
+  },
+  "s": 25.14,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and say in which Unicode version it was added",
+   "start_url": "https://codepoints.net/U+20AC",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added in"
+  },
+  "s": 25.18,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and say in which Unicode version it was added",
+   "start_url": "http://codepoints.net/U+20AC",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added in"
+  },
+  "s": 25.12,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and say in which Unicode version it was added",
+   "start_url": "https://codepoints.net/",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added in"
+  },
+  "s": 22.61,
+  "chars": 1323,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d48c1b360a459d8b\"}\nURL: https://codepoints.net/\nTITLE: Find all Unicode characters from Hieroglyphs to Dingbats – Codepoints\nELEMENTS (use the number in `el`):\n[4] textbox \"Search a Character\"\n[5] button \"search\"\n[10] link \"Browse Codepoints\" near \"Start here: Browse one by one through blocks of characters B\" href=/basic_latin\n[13] link \"Unicode Standard\" near \"Codepoints.net is dedicated to all the characters, that are \" href=https://unicode.org\nPAGE TEXT:\nHome\n: go to the homepage\nAll Planes\nRandom\nCODEPOINTS\nCodepoint, n. the position of a character in an encoding system.\n\n…\nLINES THAT SAY \"Unicode version | added in\":\nAll codepoints are arranged in 17 so-called planes. These planes are further divided into several blocks with Basic Latin being the first one. You can browse one by one by starting with the first codepoint,  Null* or search for a specific character. If you’re not fully sure, try “Find My Codepoint”, to narrow down the candidates. Or maybe you are more daring and want a random codepoint?\nThe 20 most popular code points\nThis is Codepoints.net, a site dedicated to all things characters, letters and Unicode. Currently displaying Unicode version 16.0.0. Read more about this site.\nMastodon\nBlog\n(24 more elements/text omitted; use look or steps=[])"
+ }
+]

@@ -1,0 +1,57 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the technical data of gold on periodictable.com: what is the speed of sound in it in m/s?",
+   "start_url": "https://periodictable.com/",
+   "values": {
+    "element": "gold"
+   },
+   "look": "speed of sound"
+  },
+  "s": 6.69,
+  "chars": 1613,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"6ad600e1b3c865fc\",\"saved_routes\":[{\"skill_id\":\"act_79eec16b3b605c2d\",\"task\":\"Find the technical data of {element} on periodictable.com: its {property} in W/(m K)\",\"params\":[\"element\",\"property\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://periodictable.com/\nTITLE: The Photographic Periodic Table of the Elements\nELEMENTS (use the number in `el`):\n[0] link \"Newest samples\"\n[1] link \"What you'll find on this site\"\n[2] link \"My Popular Science Column\"\n[3] link \"Buy Posters, Card Decks and Books!\" href=https://home.theodoregray.com/products\n[4] link \"Banner\" href=https://home.theodoregray.com/products\n[5] link \"periodic table posters\" href=https://home.theodoregray.com/products\n[9] link \"Hydrogen\"\n[87] link \"Gold\" href=Elements/079/index.html\n[158] textbox \"q\" near \"Website created with Mathematica Sponsored by\"\n[159] button \"Search\" near \"Website created with Mathematica Sponsored by\" value=\"Search\"\nPAGE TEXT:\nClick any element below to see more.\nNewest samples 28 October, 2017\nWhat you'll find on this site\nMy Popular Science Column\nBuy Posters, Card Decks and Books!\t\t\nDon't miss the most\nBeautiful periodic table\nposters and card decks plus\nreal elements and displays\nfrom the creators of this site.\t\nAbout Us    Students    Teachers    Scientists    Stock Photo & Video    Samples & Displays    The Wooden Periodic Table Table\nWebsite created with Mathematica Sponsored by\n(No line says \"speed of sound\".)\n(150 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "6ad600e1b3c865fc",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 87
+    }
+   ]
+  },
+  "s": 1.2,
+  "chars": 3503,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"6ad600e1b3c865fc\",\"did\":[\"- click link \\\"Gold\\\" -> ok\"]}\nURL: https://periodictable.com/Elements/079/index.html\nTITLE: Pictures, stories, and facts about the element Gold in the Periodic Table\nELEMENTS (use the number in `el`):\n[0] link \"H\" near \"H Home Background Color: He\" href=../../Elements/001/index.html\n[1] link \"Home\"\n[2] link \"He\" near \"H Home Background Color: He\" href=../../Elements/002/index.html\n[3] link \"Li\" near \"Li Be Gold Pictures Page Black White Gray B C N O F Ne\" href=../../Elements/003/index.html\n[4] link \"Be\" near \"Li Be Gold Pictures Page Black White Gray B C N O F Ne\" href=../../Elements/004/index.html\n[5] link \"Gold Pictures Page\" near \"Li Be Gold Pictures Page Black White Gray B C N O F Ne\" href=../../Elements/079/pictures.html\n[17] link \"Gold Technical Data\" near \"Na Mg Gold Technical Data Al Si P S Cl Ar\" href=../../Elements/079/data.html\n[26] link \"Gold Isotope Data\" near \"K Ca Gold Isotope Data Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As\" href=../../Isotopes/079.197/index.html\n[125] link \"Gold\" href=../../Items/079.2/index.html\n[130] link \"Full technical data\" href=data.html\n[135] link \"Gold Gold-plated splitter\" href=../../Items/079.36/index.html\n[143] link \"Gold IR mirror\" href=../../Items/079.35/index.html\n[151] link \"Gold Gold-plated speaker connector\" href=../../Items/079.34/index.html\n[159] link \"Sound\" near \"Larger | Sound\" href=../../Samples/079.1/Sample.WAV\nPAGE TEXT:\nH\t\t\t\tHome\tBackground Color:\t\t\t\t\t\t\tHe\nLi\tBe\t\t\tGold Pictures Page\tBlack White Gray\t\tB\tC\tN\tO\tF\tNe\nNa\tMg\t\t\tGold Technical Data\t\t\t\t\t\t\t\t\t\t\tAl\tSi\tP\tS\tCl\tAr\nK\tCa\t\t\tGold Isotope Data\tSc\tTi\tV\tCr\tMn\tFe\tCo\tNi\tCu\tZn\tGa\tGe\tAs\tSe\tBr\tKr\nRb\tSr\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tY\tZr\tNb\tMo\tTc\tRu\tRh\tPd\tAg\tCd\tIn\tSn\tSb\tTe\tI\tXe\nCs\tBa\tLa\tCe\tPr\tNd\tPm\tSm\tEu\tGd\tTb\tDy\tHo\tEr\tTm\tYb\tLu\tHf\tTa\tW\tRe\tOs\tIr\tPt\tAu\tHg\tTl\tPb\tBi\tPo\tAt\tRn\nFr\tRa\tAc\tTh\tPa\tU\tNp\tPu\tAm\tCm\tBk\tCf\tEs\tFm\tMd\tNo\tLr\tRf\tDb\tSg\tBh\tHs\tMt\tDs\tRg\tCn\tNh\tFl\tMc\tLv\tTs\tOg\nGold\nAtomic Weight\t \t196.966569\nDensity\t \t19.3 g/cm3\nMelting Point\t \t1064.18 °C\nBoiling Point\t \t2856 °C\nFull technical data\nGold is one of the few elements you can find just lying on the ground. This one-ounce nugget of pure gold was found in Alaska in 1890 by Hogamorth Marion, while on a trip to sell shoes to Eskimos. Seriously.\nScroll down to see examples of Gold.\nClick here to buy a book, photographic periodic table poster, card deck, or 3D print based on the images you see here!\nLarger | Spin | 3D\tGold-plated spli\n…(further down)\nLarger | Spin | 3D Gold-plated speaker connector.\nVery nice gold-plated speaker wire connector. Not going to make your stereo sound all that much better.\nSource: eBay seller pro_cables_direct\nContributor: Theodore Gray\n…(further down)\nLarger Sample from the RGB Set.\nThe Red Green and Blue company in England sells a very nice element collection in several versions. Max Whitby, the director of the company, very kindly donated a complete set to the periodic table table.\n…(further down)\nThe picture on the left was taken by me. Here is the company's version (there is some variation between sets, so the pictures sometimes show different variations of the samples):\n…(further down)\nPurity: 88.7%\nLarger | Sound One ounce bullion bar.\n…(further down)\nPure gold is incredibly soft! It keeps getting bent, but I think if I put a label on it saying \"please don't bend the gold\" it would only make the problem worse.\n…(more text below)\n(No line says \"speed of sound\".)\n(146 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "6ad600e1b3c865fc",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 17
+    }
+   ]
+  },
+  "s": 0.82,
+  "chars": 1092,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"6ad600e1b3c865fc\",\"did\":[\"- click link \\\"Gold Technical Data\\\" -> ok\"]}\nURL: https://periodictable.com/Elements/079/data.html\nTITLE: Technical data for the element Gold in the Periodic Table\nELEMENTS (use the number in `el`):\n[5] link \"Gold Main Page\" near \"Li Be Gold Main Page Black White Gray B C N O F Ne\" href=../../Elements/079/index.html\n[17] link \"Gold Pictures Page\" near \"Na Mg Gold Pictures Page Al Si P S Cl Ar\" href=../../Elements/079/pictures.html\n[26] link \"Gold Isotope Data\" near \"K Ca Gold Isotope Data Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As\" href=../../Isotopes/079.197/index.html\n[158] link \"Speed of Sound\" near \"Speed of Sound 1740 m/s\" href=../../Properties/A/SoundSpeed.html\nPAGE TEXT:\nH\t\t\t\tHome\tBackground Color:\t\t\t\t\t\t\tHe\nLi\tBe\t\t\tGold Main Page\tBlack White Gray\t\tB\tC\tN\tO\tF\tNe\nNa\tMg\t\t\tGold Pictures Page\t\t\t\n…\nLINES THAT SAY \"speed of sound\":\nPoisson Ratio\t0.44\nRefractive Index\tN/A\nSpeed of Sound\t1740 m/s\nThermal Conductivity\t320 W/(m K)\nThermal Expansion\t0.0000142 K-1\n(156 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "6ad600e1b3c865fc",
+   "answer": "1740 m/s",
+   "evidence": "Speed of Sound\t1740 m/s"
+  },
+  "s": 0.2,
+  "chars": 169,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1740 m/s\",\"evidence\":\"Speed of Sound 1740 m/s\",\"url\":\"https://periodictable.com/Elements/079/data.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

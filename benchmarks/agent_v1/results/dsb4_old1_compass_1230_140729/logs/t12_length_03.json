@@ -1,0 +1,83 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 44 metres to feet to two decimals using the unit converter on unitjuggler.com",
+   "start_url": "https://www.unitjuggler.com/convert-length-from-m-to-ft.html",
+   "values": {
+    "value": "44"
+   }
+  },
+  "s": 4.11,
+  "chars": 3710,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e83a6dbe09341ead\"}\nURL: https://www.unitjuggler.com/convert-length-from-m-to-ft.html\nTITLE: Convert metres to feet - length converter\nELEMENTS (use the number in `el`):\n[0] link \"UnitJuggler\" href=/index.html\n[1] combobox \"Search\" type=search near \"EN\"\n[2] button \"Language: English\"\n[36] button \"Toggle dark mode\"\n[37] link \"HOME\" near \"LENGTH CONVERTER\"\n[38] link \"LENGTH CONVERTER\" href=/length-conversion.html\n[39] button \"Starting unit: meter m\"\n[40] textbox \"meter m\" type=number value=\"1\"\n[41] link \"Exchange units\" near \"Starting unit:\" href=/convert-length-from-ft-to-m.html\n[42] button \"Destination unit: foot ft\"\n[43] button \"Copy\" near \"3.2808398950131\"\n[44] link \"ft\" near \"~= 3 ft 3 in 3/8 in\" href=/convert-length-from-m-to-ft.html\n[45] link \"in\" near \"~= 3 ft 3 in 3/8 in\" href=/convert-length-from-m-to-in.html\n[47] link \"length\"\n[48] link \"meter\" href=/unit-length-m.html\n[49] link \"Wikipedia\" href=http://en.wikipedia.org/wiki/Meter\n[50] link \"foot\" href=/unit-length-ft.html\n[52] link \"Area\"\n[54] link \"All units A–Z\" href=/site-units.html\n[55] textbox \"Starting unit: Search\" type=search\n[67] link \"picometer pm\" near \"micrometer µm\" href=/convert-length-from-picometer-to-ft.html\n[86] link \"astronomical unit au\" near \"light-year ly\" href=/convert-length-from-au-to-ft.html\n[106] textbox \"Destination unit: Search\" type=search\n[118] link \"picometer pm\" near \"micrometer µm\" href=/convert-length-from-m-to-picometer.html\n[137] link \"astronomical unit au\" near \"light-year ly\" href=/convert-length-from-m-to-au.html\n[156] button \"Copy\" near \"https://www.unitjuggler.com/convert-length-from-m-to-ft.html\"\n[157] button \"Share\" near \"https://www.unitjuggler.com/convert-length-from-m-to-ft.html\"\n[159] link \"UnitJuggler at school\" href=/site-school.html\nPAGE TEXT:\nPicture \"Convert meter to foot\": Converter\nUnitJuggler\nHOME\n/\nLENGTH CONVERTER\nConvert meter to foot\nYou are currently converting length units from meter to foot\nSTARTING UNIT\nStarting unit:\nmeter\nm\nmeter\nm\nDESTINATION UNIT\nDestination unit:\nfoot\nft\n3.2808398950131\nft\n~=  3 ft 3 in 3/8 in\nConversion base: 1 m = 3.2808398950131 ft\n1 ft = 0.3048 m\nInches, feet, yards, miles\nThe inch has been exactly 2.54 cm since 1959; 12 inches make a foot, 3 feet a yard and 1,760 yards a mile of 1.609 km. The US and UK still use them for heights (5 ft 10 in is 178 cm), road distances and speed limits, and the inch survives everywhere in screen sizes, wheel rims and pipe threads. Five miles are almost exactly eight kilometres, a handy road-sign rule.\nInformation\nCategory\nlength\nStandard unit\nmeter (m)\nSource unit\nmeter (m) \nWikipedia\nDestination unit\nfoot (ft, ') \nWikipedia\nRelated categories\nArea\nVolume\nLength is a measure of distance between two points. It is a fundamental physical quantity representi\n…(further down)\nAll units A–Z\nSwitch units\nStarting unit\nMETRIC LENGTH UNITS\nVERY SMALL METRIC UNITS\nmicrometer µm\n…(further down)\nparsec pc\nastronomical unit au\nlight-second ls\nOTHER UNITS\n…(further down)\nANCIENT ROMAN UNITS OF MEASUREMENT\nDestination unit\nMETRIC LENGTH UNITS\nVERY SMALL METRIC UNITS\n…(further down)\nparsec pc\nastronomical unit au\nlight-second ls\nOTHER UNITS\n…(further down)\nLink to this page\nhttps://www.unitjuggler.com/convert-length-from-m-to-ft.html\nUnitJuggler\nUnitJuggler is a free, web-based conversion tool that lets you quickly convert units across length, mass, temperature, currency and many other categories. Simple, fast, and useful for everyday calculations.\nAll units A–Z\nUnitJuggler at school\nLegal notice\n© 2008–2026 UnitJuggler / Pierre Di Marco. All rights reserved.\nAd\nAd\n…(more text below)\n(136 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e83a6dbe09341ead",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 40,
+     "value": "44"
+    }
+   ]
+  },
+  "s": 1.22,
+  "chars": 3845,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e83a6dbe09341ead\",\"did\":[\"- fill textbox \\\"meter m\\\" = \\\"44\\\" -> ok\"]}\nURL: https://www.unitjuggler.com/convert-length-from-m-to-ft.html?val=44\nTITLE: Convert metres to feet - length converter\nELEMENTS (use the number in `el`):\n[0] link \"UnitJuggler\" href=/index.html\n[1] combobox \"Search\" type=search near \"EN\"\n[2] button \"Language: English\"\n[37] button \"Toggle dark mode\"\n[38] link \"HOME\" near \"LENGTH CONVERTER\"\n[39] link \"LENGTH CONVERTER\" href=/length-conversion.html\n[40] button \"Starting unit: meter m\"\n[41] textbox \"meter m\" type=number value=\"44\"\n[42] link \"Exchange units\" near \"Starting unit:\" href=/convert-length-from-ft-to-m.html\n[43] button \"Destination unit: foot ft\"\n[44] button \"Copy\" near \"144.35695538058\"\n[45] link \"ft\" near \"~= 144 ft 4 in 3/10 in\" href=/convert-length-from-m-to-ft.html\n[46] link \"in\" near \"~= 144 ft 4 in 3/10 in\" href=/convert-length-from-m-to-in.html\n[48] link \"length\"\n[49] link \"meter\" href=/unit-length-m.html\n[50] link \"Wikipedia\" href=http://en.wikipedia.org/wiki/Meter\n[51] link \"foot\" href=/unit-length-ft.html\n[55] link \"All units A–Z\" href=/site-units.html\n[56] textbox \"Starting unit: Search\" type=search\n[68] link \"picometer pm\" near \"micrometer µm\" href=/convert-length-from-picometer-to-ft.html\n[87] link \"astronomical unit au\" near \"light-year ly\" href=/convert-length-from-au-to-ft.html\n[107] textbox \"Destination unit: Search\" type=search\n[119] link \"picometer pm\" near \"micrometer µm\" href=/convert-length-from-m-to-picometer.html\n[138] link \"astronomical unit au\" near \"light-year ly\" href=/convert-length-from-m-to-au.html\n[154] button \"Copy\" near \"https://www.unitjuggler.com/convert-length-from-m-to-ft.html\"\n[155] button \"Share\" near \"https://www.unitjuggler.com/convert-length-from-m-to-ft.html\"\n[156] button \"Copy\" near \"https://www.unitjuggler.com/convert-length-from-m-to-ft.html\"\n[159] link \"UnitJuggler at school\" href=/site-school.html\nPAGE TEXT:\nPicture \"Convert meter to foot\": Converter\nUnitJuggler\nHOME\n/\nLENGTH CONVERTER\nConvert meter to foot\nYou are currently converting length units from meter to foot\nSTARTING UNIT\nStarting unit:\nmeter\nm\nmeter\nm\nDESTINATION UNIT\nDestination unit:\nfoot\nft\n144.35695538058\nft\n~=  144 ft 4 in 3/10 in\nConversion base: 1 m = 3.2808398950131 ft\n1 ft = 0.3048 m\nInches, feet, yards, miles\nThe inch has been exactly 2.54 cm since 1959; 12 inches make a foot, 3 feet a yard and 1,760 yards a mile of 1.609 km. The US and UK still use them for heights (5 ft 10 in is 178 cm), road distances and speed limits, and the inch survives everywhere in screen sizes, wheel rims and pipe threads. Five miles are almost exactly eight kilometres, a handy road-sign rule.\nInformation\nCategory\nlength\nStandard unit\nmeter (m)\nSource unit\nmeter (m) \nWikipedia\nDestination unit\nfoot (ft, ') \nWikipedia\nRelated categories\nArea\nVolume\nLength is a measure of distance between two points. It is a fundamental physical quantity represe\n…(further down)\nSwitch units\nStarting unit\nMETRIC LENGTH UNITS\nVERY SMALL METRIC UNITS\n…(further down)\nparsec pc\nastronomical unit au\nlight-second ls\nOTHER UNITS\n…(further down)\nANCIENT ROMAN UNITS OF MEASUREMENT\nDestination unit\nMETRIC LENGTH UNITS\nVERY SMALL METRIC UNITS\n…(further down)\nparsec pc\nastronomical unit au\nlight-second ls\nOTHER UNITS\n…(further down)\nLink to this page\nhttps://www.unitjuggler.com/convert-length-from-m-to-ft.html\nLink to this page with the current value\nhttps://www.unitjuggler.com/convert-length-from-m-to-ft.html?val=44\nUnitJuggler\nUnitJuggler is a free, web-based conversion tool that lets you quickly convert units across length, mass, temperature, currency and many other categories. Simple, fast, and useful for everyday calculations.\nAll units A–Z\nUnitJuggler at school\n…(more text below)\n(136 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e83a6dbe09341ead",
+   "answer": "144.36 feet",
+   "evidence": "144.35695538058",
+   "params": [
+    {
+     "name": "value",
+     "value": "44"
+    }
+   ]
+  },
+  "s": 0.11,
+  "chars": 398,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"e83a6dbe09341ead\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.unitjuggler.com/convert-length-from-m-to-ft.html?val=44\nTITLE: Convert metres to feet - length converter\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e83a6dbe09341ead",
+   "answer": "144.36 feet",
+   "evidence": "144.35695538058",
+   "params": [
+    {
+     "name": "value",
+     "value": "44"
+    }
+   ],
+   "worked": true
+  },
+  "s": 0.12,
+  "chars": 398,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"e83a6dbe09341ead\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.unitjuggler.com/convert-length-from-m-to-ft.html?val=44\nTITLE: Convert metres to feet - length converter\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e83a6dbe09341ead",
+   "answer": "144.35695538058 ft (144.36 feet to two decimals)",
+   "evidence": "144.35695538058",
+   "params": [
+    {
+     "name": "value",
+     "value": "44"
+    }
+   ]
+  },
+  "s": 0.19,
+  "chars": 220,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"144.35695538058 ft (144.36 feet to two decimals)\",\"evidence\":\"144.35695538058\",\"url\":\"https://www.unitjuggler.com/convert-length-from-m-to-ft.html?val=44\",\"by\":\"you\",\"saved\":true}"
+ }
+]

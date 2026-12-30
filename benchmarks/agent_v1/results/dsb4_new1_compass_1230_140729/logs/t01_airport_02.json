@@ -1,0 +1,87 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the airport KDEN on AirNav and find its surveyed elevation in feet.",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KDEN"
+   },
+   "look": "elevation"
+  },
+  "s": 26.39,
+  "chars": 1719,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"bd9fea500a108d55\",\"saved_routes\":[{\"skill_id\":\"act_8316c5d800c53b92\",\"task\":\"Look up airport {airport} on airnav.com and find its surveyed elevation in feet\",\"params\":[\"airport\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.airnav.com/airports/\nTITLE: AirNav: Airport Information\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/\n[1] link \"Everest Fuels\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[11] textbox \"Airport ID or name\" near \"Identifier, name or city:\"\n[12] button \"submit\" type=image near \"Identifier, name or city:\"\n[22] link \"Contact\"\nPAGE TEXT:\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n4193 users online  \nAirport Information\nIdentifier, name or city: \t\t\nExamples: \tKBOS\nBOS\nVAN NUYS\t\n\tBrowse by U.S. State\nBrowse by country/territory\nAdvanced Search\nIdentifier Changes\nCopyright © AirNav, LLC. All rights reserved.\tPrivacy Policy  Contact\n(No line says \"elevation\".)\n(13 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up airport {airport} on airnav.com and find its surveyed elevation in feet",
+   "values": {
+    "airport": "KDEN"
+   },
+   "skill_id": "act_8316c5d800c53b92"
+  },
+  "s": 43.63,
+  "chars": 65,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"the page stopped reacting\"}"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "bd9fea500a108d55",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "KDEN"
+    },
+    {
+     "verb": "press",
+     "el": 11,
+     "value": "Enter"
+    }
+   ]
+  },
+  "s": 21.66,
+  "chars": 68,
+  "text": "{\"ok\":false,\"error\":\"BrowserStuck: the page did not react for 15 s\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up airport KDEN on airnav.com and find its surveyed elevation in feet",
+   "values": {
+    "airport": "KDEN"
+   }
+  },
+  "s": 0.0,
+  "chars": 76,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"an action task needs a start address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up airport KDEN on airnav.com and find its surveyed elevation in feet",
+   "start_url": "https://www.airnav.com/airport/KDEN",
+   "values": {
+    "airport": "KDEN"
+   },
+   "look": "elevation"
+  },
+  "s": 40.39,
+  "chars": 5101,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1c084e098fa6f133\",\"hint\":\"A saved route for a task like this already did 3 step(s) on this page:\\n  1. fill textbox \\\"Airport ID or name\\\" = \\\"KDEN\\\"\\n  2. click button \\\"submit\\\"\\n  3. wait = \\\"3\\\"\\nIts next step (goto = \\\"https://www.airnav.com/airport/{airport}\\\") failed its check: no_change.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.airnav.com/airport/KDEN\nTITLE: AirNav: KDEN - Denver International Airport\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" href=/\n[1] link \"Everest Fuels\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[6] link \"Hotels\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=http://my.airnav.com/my\n[22] link \"1\" near \"2 pages: [1] [2] (510KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077AALLE.PDF\n[23] link \"2\" near \"2 pages: [1] [2] (510KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077AALLE_C.PDF\n[25] link \"1\" near \"2 pages: [1] [2] (450KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077CLASH.PDF\n[26] link \"2\" near \"2 pages: [1] [2] (450KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077CLASH_C.PDF\n[29] link \"1\" near \"2 pages: [1] [2] (438KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077FLATI.PDF\n[30] link \"2\" near \"2 pages: [1] [2] (438KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077FLATI_C.PDF\n[32] link \"1\" near \"2 pages: [1] [2] (300KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077LANDR.PDF\n[33] link \"2\" near \"2 pages: [1] [2] (300KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077LANDR_C.PDF\n[34] link \"1\" near \"2 pages: [1] [2] (314KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077LARKS.PDF\n[35] link \"2\" near \"2 pages: [1] [2] (314KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077LARKS_C.PDF\n[36] link \"1\" near \"2 pages: [1] [2] (454KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077LAWGR.PDF\n[37] link \"2\" near \"2 pages: [1] [2] (454KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077LAWGR_C.PDF\n[39] link \"1\" near \"2 pages: [1] [2] (483KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077LONGZ.PDF\n[40] link \"2\" near \"2 pages: [1] [2] (483KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077LONGZ_C.PDF\n[142] link \"Com\"\n[147] img \"Area around KDEN (Denver International Airport)\"\n[151] img \"Aerial photo of KDEN (Denver International Airport)\" near \"WARNING: Photo may not be current or correct\"\n[153] img \"Diagram of KDEN (Denver International Airport)\"\n[155] textbox \"distance_from\" near \"From to KDEN\"\n[156] button \"calculatedistance\" type=image near \"From to KDEN\"\n[157] link \"www.flydenver.com\" href=/airportlink?5YEKJ\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KDEN (Denver International Airport)\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n4277 users online  \nKDEN\tDenver International Airport\nDenver, Colorado, USA\t\nGOING TO DENVER?\nReserve a Hotel Room\nWhere will you pickup your Hertz vehicle?\n• Hertz location serving airline terminal\n• Hertz location serving airline terminal\nFAA INFORMATION EFFECTIVE 24 DECEMBER 2026\nLocation\nFAA Identifier: \tDEN\nLat/Long: \t39-51-42.0000N 104-40-23.4000W\n39-51.700000N 104-40.390000W\n39.8616667,-104.6731667\n(estimated)\nElevation: \t5433.8 ft. / 1656.2 m (surveyed)\nVariation: \t08E (2015)\nFrom city: \t16 miles NE of DENVER, CO\nTime zone: \tUTC -7 (UTC -6 during Daylight Saving Time)\nZip code: \t80249\nAirport Operations\nAirport use: \tOpen to the public\nActivation date: \t08/1993\nControl tower: \tyes\nARTCC: \tDENVER CENTER\nFSS: \tDENVER FLIGHT SERVICE STATION\nNOTAMs facility: \tDEN (NOTAM-D service available)\nAtte\n…(further down)\nFire and rescue: ARFF index E\nAirport Communications\nUNICOM: 122.95\nWX ASOS: PHONE 719-204-1223\n…(further down)\nFlying to Denver International Airport? Find the distance to fly.\nFrom to KDEN\nSunrise and sunset\nTimes for 30-Dec-2026\n…(further down)\nMETAR\nKDEN\n2nm SE 301353Z 20009KT 10SM BKN220 M01/M16 A2988 RMK AO2 SLP126 T10111161\nKCFO\n…(further down)\nKDEN\n2nm SE 301120Z 3012/3118 20010KT P6SM FEW220 FM302100 VRB06KT P6SM SCT220 FM310300 22009KT P6SM SCT220\n…(further down)\nClick for the latest NOTAMs\nNOTAMs are issued by the DoD/FAA and will open in a separate window not controlled by AirNav.\nFBO, Fuel Providers, and Aircraft Ground Support\nBusiness Name\n…(further down)\nFuel Prices\nComments\nSignature Aviation\n303-342-5600\n…(further down)\nwww.flydenver.com\nCopyright © AirNav, LLC. All rights reserved. Privacy Policy Contact\nPicture \"More info about Signature Aviation\": independent\n…(more text below)\n(129 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "1c084e098fa6f133",
+   "answer": "5433.8 ft",
+   "evidence": "Elevation: \t5433.8 ft. / 1656.2 m (surveyed)"
+  },
+  "s": 0.45,
+  "chars": 177,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"5433.8 ft\",\"evidence\":\"Elevation: 5433.8 ft. / 1656.2 m (surveyed)\",\"url\":\"https://www.airnav.com/airport/KDEN\",\"by\":\"you\",\"saved\":true}"
+ }
+]

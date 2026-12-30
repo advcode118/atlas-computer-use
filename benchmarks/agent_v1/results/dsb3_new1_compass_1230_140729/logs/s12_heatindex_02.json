@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the heat index calculator to find the heat index in degrees Fahrenheit at an air temperature of 98 degrees Fahrenheit and a relative humidity of 55 percent. Round to a whole degree.",
+   "start_url": "https://www.wpc.ncep.noaa.gov/html/heatindex.shtml",
+   "values": {
+    "temperature": "98",
+    "humidity": "55"
+   }
+  },
+  "s": 3.47,
+  "chars": 211,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"117.4 F\",\"evidence\":\"Box \\\"heatindex\\\": 117.4 F / 47.5 C\",\"url\":\"https://www.wpc.ncep.noaa.gov/html/heatindex.shtml\",\"by\":\"saved route\",\"skill_id\":\"act_c113f9946d8bb12b\"}"
+ }
+]

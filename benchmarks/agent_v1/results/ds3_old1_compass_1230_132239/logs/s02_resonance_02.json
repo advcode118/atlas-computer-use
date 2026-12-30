@@ -1,0 +1,91 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the LC resonance calculator to find the resonant frequency in MHz for capacitance 47 pF and inductance 330 nH",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "values": {
+    "capacitance": "47 pF",
+    "inductance": "330 nH"
+   },
+   "look": "MHz | resonant"
+  },
+  "s": 4.43,
+  "chars": 1066,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"6129e54218e1c4eb\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\nELEMENTS (use the number in `el`):\n[3] link \"Calculators\"\n[9] textbox \"F\" near \"(MHz)\"\n[10] textbox \"C\" near \"(pF)\"\n[11] textbox \"L\" near \"(nH)\"\n[12] button \"Calculate\" near \"Frequency: (MHz)\" value=\"Calculate\"\nPAGE TEXT:\nCalculators\nLC Resonance Calculator\nWhen an inductor or capacitor are placed in series or parallel they will have a reso\n…\nLINES THAT SAY \"MHz | resonant\":\nSite Map\nLC Resonance Calculator\nWhen an inductor or capacitor are placed in series or parallel they will have a resonant frequency which is determined by the design equation below. LC resonant circuits are useful as notch filters or band pass filters. The are also found in oscillator circuits.\nEnter in any two parameters for a resonant circuit, and this calculator will calculate the third missing parameter.\nFrequency:\t (MHz)\nCapacitance:\t (pF)\nInductance:\t (nH)\n(13 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "6129e54218e1c4eb",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 10,
+     "value": "47"
+    },
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "330"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 1.31,
+  "chars": 643,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"6129e54218e1c4eb\",\"did\":[\"- fill textbox \\\"C\\\" = \\\"47\\\" -> ok\",\"- fill textbox \\\"L\\\" = \\\"330\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [3] link \"Calculators\"\n- [9] textbox \"F\" near \"(MHz)\"\n- [10] textbox \"C\" near \"(pF)\"\n- [11] textbox \"L\" near \"(nH)\"\n+ [9] textbox \"F\" near \"(MHz)\" value=\"40.4\"\n+ [10] textbox \"C\" near \"(pF)\" value=\"47.0\"\n+ [11] textbox \"L\" near \"(nH)\" value=\"330\"\nNEW ON THE PAGE:\nBox \"F\": 40.4\nBox \"C\": 47.0"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "6129e54218e1c4eb",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "40.4 | Frequency"
+    }
+   ]
+  },
+  "s": 0.02,
+  "chars": 702,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"6129e54218e1c4eb\"}\n[9] textbox \"F\" near \"(MHz)\" value=\"40.4\"\n[12] button \"Calculate\" near \"Frequency: (MHz)\" value=\"Calculate\"\nBox \"F\": 40.4\nBox \"C\": 47.0\nDaycounter - Engineering Resources\n…\nSite Map\nLC Resonance Calculator\nWhen an inductor or capacitor are placed in series or parallel they will have a resonant frequency which is determined by the design equation below. LC resonant circuits are useful as notch filters or band pass filters. The are also found in oscillator circuits.\nEnter in any two parameters for a resonant circuit, and this calculator will calculate the third missing parameter.\nFrequency:\t (MHz)\nCapacitance:\t (pF)\nInductance:\t (nH)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "6129e54218e1c4eb",
+   "answer": "40.4 MHz",
+   "evidence": "Box \"F\": 40.4 (Frequency: (MHz), C = 47.0 pF, L = 330 nH)"
+  },
+  "s": 0.03,
+  "chars": 353,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"6129e54218e1c4eb\",\"error\":\"not proven: the line 'Box \\\"F\\\": 40.4 (Frequency: (MHz), C = 47.0 pF, L = 330 nH)' is not on the page\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "6129e54218e1c4eb",
+   "answer": "40.4 MHz",
+   "evidence": "Box \"F\": 40.4"
+  },
+  "s": 0.04,
+  "chars": 381,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"6129e54218e1c4eb\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "6129e54218e1c4eb",
+   "answer": "40.4",
+   "evidence": "Box \"F\": 40.4"
+  },
+  "s": 0.19,
+  "chars": 177,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"40.4\",\"evidence\":\"Box \\\"F\\\": 40.4\",\"url\":\"https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\",\"by\":\"you\",\"saved\":true}"
+ }
+]

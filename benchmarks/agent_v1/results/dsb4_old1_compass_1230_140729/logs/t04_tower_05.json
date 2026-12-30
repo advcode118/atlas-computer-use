@@ -1,0 +1,180 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the building Taipei 101 on skyscrapercenter.com and find how tall it is in metres to the architectural top.",
+   "start_url": "https://www.skyscrapercenter.com/",
+   "values": {
+    "building": "Taipei 101"
+   },
+   "look": "Taipei 101"
+  },
+  "s": 2.84,
+  "chars": 2234,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b7f09edc7211d816\",\"saved_routes\":[{\"skill_id\":\"act_7cee86fb3df77d12\",\"task\":\"Look up the building {building} on skyscrapercenter.com and find how many floors it has above ground\",\"params\":[\"building\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.skyscrapercenter.com/\nTITLE: The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] img \"Shanghai Skyline\"\n[10] link \"Building Details\" near \"Building Data\" href=/explore-data\n[11] link \"View Data\" near \"Building Data\" href=/explore-data\n[12] link \"Tallest Buildings\" near \"Discover the tallest structures on the planet— organized by \" href=/buildings\n[13] link \"View Data\" near \"Tallest Buildings\" href=/buildings\n[14] img \"Building Criteria\" near \"Building Criteria & Standards\"\n[15] link \"View Criteria\" near \"Building Criteria & Standards\" href=/criteria\n[16] link \"Nathani Heights\" href=/building/nathani-heights/14465\n[38] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nExplore the World of Skyscrapers\nIndexing millions of data points across thousands of individual skyscrapers, this interactive database from the Council on Vertical Urbanism allows both professional and non-professional users to access all official information on these modern marvels of engineering.\nBuilding Data\nAccess detailed information on thousands of individual skyscrapers around the world, and even create custom lists, graphs, and maps.\nView Data\nTallest Buildings\nDiscover the tallest structures on the planet— organized by city, country, region, function, material, and more.\nView Data\nBuilding Criteria & Standards\nLearn about the Council for Vertical Urbanism's process for determining official building heights and rankings.\nView Criteria\nIconic Skyscrapers\nExplore stunning architectural marvels worldwide.\nMUMBAI\nNathani Heights\nNANCHANG\nJiangxi Nanchang Greenland Central Plaza, Parcel A\nXIAMEN\nC&D International Tower\nHONG KONG\niSQUARE\nBrowse by location\nIf yo\n…(more text below)\n(No line says \"Taipei 101\".)\n(27 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b7f09edc7211d816",
+   "steps": [
+    {
+     "verb": "see",
+     "el": -1,
+     "value": ""
+    }
+   ]
+  },
+  "s": 0.16,
+  "chars": 339,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b7f09edc7211d816\",\"picture\":\"1280x898 of the 1280x1600 window, from 0,0; for what is below it give the value \\\"0,898,1280x702\\\"; 3 images of this page could not be loaded any more, so a blank place or another picture may be wrong (act_start with picture=true loads them from the start)\"}\n[image]"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b7f09edc7211d816",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "search"
+    }
+   ]
+  },
+  "s": 0.03,
+  "chars": 607,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b7f09edc7211d816\"}\niSQUARE\nBrowse by location\nIf you'd rather explore skyscrapers by city or country, we've got you covered. These external tools let you search and compare the worlds tallest buildings by location.\nCities\nNarrow in on iconic towers across major cities.\n…\nHighcharts.com © Natural Earth\nLearn more about the Council on Vertical Urbanism\nDiscover how vertical living is shaping the next generation of urban environments. Explore insights, research, and global leadership in vertical urban development\nLearn More \n© 2026 Council on Vertical Urbanism"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b7f09edc7211d816",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.skyscrapercenter.com/building/taipei-101/117"
+    }
+   ]
+  },
+  "s": 1.38,
+  "chars": 1642,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b7f09edc7211d816\",\"did\":[\"- goto = \\\"https://www.skyscrapercenter.com/building/taipei-101/117\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/taipei-101/117\nTITLE: TAIPEI 101 - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] tab \"News\" near \"Overview\"\n[12] link \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)taipeifinancial.jpg\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)ta\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)taipeifinancial.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/tp101.jpg'></a></small>\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tp101.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-main_(c)tai\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main_(c)taipeifinancial.jpg\n[26] button \"Previous\" near \"1997\" disabled\n[27] button \"1997 Proposed 1999 Construction Start 2004 Completed 2009 Retrofit Start 2011 Re\"\n[28] button \"Next\" near \"Previous\"\n[59] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\n11\nGLOBAL\nHEIGHT RANK\nTAIPEI 101\nTaipei\nOverview\nAbout\nNews\n© Taipei Financial Center Corporation / \n…\nLINES THAT SAY \"Taipei 101\":\nGLOBAL\nHEIGHT RANK\nTAIPEI 101\nTaipei\nOverview\n(49 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b7f09edc7211d816",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "architectural"
+    }
+   ]
+  },
+  "s": 0.03,
+  "chars": 115,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b7f09edc7211d816\"}\n508 m / 1,667 ft\n2\nArchitectural:\n508 m / 1,667 ft\n3"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b7f09edc7211d816",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Height"
+    }
+   ]
+  },
+  "s": 0.04,
+  "chars": 173,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b7f09edc7211d816\"}\n[22] img \"TAIPEI 101\" near \"HEIGHT\"\n11\nGLOBAL\nHEIGHT RANK\nTAIPEI 101\nTaipei\n…\nFACTS\n METRICS\n HEIGHT\n1\nTo Tip:"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b7f09edc7211d816",
+   "steps": [
+    {
+     "verb": "scroll",
+     "el": -1,
+     "value": "508 m"
+    }
+   ]
+  },
+  "s": 0.44,
+  "chars": 276,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b7f09edc7211d816\",\"did\":[\"- scroll = \\\"508 m\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/taipei-101/117\nTITLE: TAIPEI 101 - The Skyscraper Center\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b7f09edc7211d816",
+   "steps": []
+  },
+  "s": 0.03,
+  "chars": 6700,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b7f09edc7211d816\",\"did\":[]}\nURL: https://www.skyscrapercenter.com/building/taipei-101/117\nTITLE: TAIPEI 101 - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[0] link \"Login\"\n[1] link \"Visit VerticalUrbanism.org\" href=https://verticalurbanism.org/\n[2] link \"Skyscraper Center Logo\" href=/\n[3] link \"Explore Data\" near \"Buildings\"\n[4] link \"Buildings\"\n[5] link \"Cities\"\n[6] link \"Companies\"\n[7] link \"Submit\" href=/portal\n[8] link \"Criteria\"\n[9] tab \"Overview\" near \"About\" href=#overview\n[10] tab \"About\" near \"Overview\" href=#about\n[11] tab \"News\" near \"Overview\" href=#news\n[12] link \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)taipeifinancial.jpg\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)ta\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)taipeifinancial.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/tp101.jpg'></a></small>\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tp101.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-main_(c)tai\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main_(c)taipeifinancial.jpg\n[16] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-mainup_(c)t\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-mainup_(c)taipeifinancial.jpg\n[17] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-park_(c)tai\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-park_(c)taipeifinancial.jpg\n[18] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-context_(c)\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-context_(c)taipeifinancial.jpg\n[19] link \"CVU DRAWING\" href=#drawing\n[20] link \"FACTS\"\n[21] img \"Login\" near \"METRICS\"\n[22] img \"TAIPEI 101\" near \"HEIGHT\"\n[23] link \"BY LOCATION\" href=#location\n[24] img \"Login\" near \"BY FUNCTION\"\n[25] img \"Login\" near \"BY MATERIAL\"\n[26] button \"Previous\" near \"1997\" disabled\n[27] button \"1997 Proposed 1999 Construction Start 2004 Completed 2009 Retrofit Start 2011 Re\" near \"Previous\"\n[28] button \"Next\" near \"Previous\"\n[29] link \"CVU MEMBER COMPANIES INVOLVED\" near \"ALL COMPANIES INVOLVED\" href=#memberCompanies\n[30] link \"ALL COMPANIES INVOLVED\" near \"CVU MEMBER COMPANIES INVOLVED\" href=#allCompanies\n[31] link \"Taipei Financial Center Corporation\" href=/company/542\n[32] link \"C.Y. Lee & Partners Architects/Planners\" href=/company/73\n[33] link \"Evergreen Consulting Engineering\" href=/company/584\n[34] link \"Thornton Tomasetti\" href=/company/621\n[35] link \"Turner International LLC\" href=/company/11630\n[36] link \"Samsung C&T Corporation\" href=/company/1701\n[37] link \"Kinemetrics Inc.\" near \"Building Monitoring\" href=/company/14274\n[38] link \"Motioneering\" href=/company/7839\n[39] link \"Lerch Bates\" href=/company/6826\n[40] link \"RWDI\" href=/company/3928\n[41] link \"Permasteelisa Group\" href=/company/4986\n[42] link \"Alimak Hek\" href=/company/8821\n[43] link \"CoxGomyl\" href=/company/14259\n[44] link \"Carrier\" href=/company/4987\n[45] link \"Dow Corning Corporation\" href=/company/5528\n[46] link \"CTBUH In The Media: The Future of Skyscrapers: A Mile High, Slimmer Than Ever an\" href=javascript:void(0)\n[47] link \"See more\"\n[48] link \"Learn More\" href=https://verticalurbanism.org/\n[49] link \"Submit Data & Photos\" href=/portal\n[50] link \"FAQ\"\n[51] link \"Privacy Policy\" near \"© 2026 Council on Vertical Urbanism\" href=https://verticalurbanism.org/privacy-policy/\n[52] link \"X\" near \"© 2026 Council on Vertical Urbanism\" href=https://x.com/CVUrbanism\n[53] link \"Instagram\" href=https://www.instagram.com/verticalurbanism/\n[54] link \"YouTube\" href=https://www.youtube.com/channel/UCzBavRVklPYBdHW6ODuZ4sQ\n[55] link \"Facebook\" href=https://www.facebook.com/VerticalUrbanism/\n[56] link \"LinkedIn\" href=https://www.linkedin.com/company/council-on-vertical-urbanism/\n[57] link \"WeChat\" href=https://mp.weixin.qq.com/s/RLOqgvTosPoD8RLugaWqxQ\n[58] link \"Privacy Policy\" near \"We use cookies to improve your experience on our website. Re\" href=https://verticalurbanism.org/privacy-policy/\n[59] button \"Allow cookies\" near \"We use cookies to improve your experience on our website. Re\"\nPAGE TEXT:\nLogin\nVisit VerticalUrbanism.org\nExplore Data\nBuildings\nCities\nCompanies\nSubmit\nCriteria\n11\nGLOBAL\nHEIGHT RANK\nTAIPEI 101\nTaipei\nOverview\nAbout\nNews\n\n© Taipei Financial Center Corporation / CTBUH\n\nCVU DRAWING\nFACTS\n METRICS\n HEIGHT\n1\nTo Tip:\n508 m / 1,667 ft\n2\nArchitectural:\n508 m / 1,667 ft\n3\nOccupied:\n438 m / 1,437 ft\n1\n2\n3\n   FLOORS\nAbove Ground\n101\nBelow Ground\n5\nRankings\nBY LOCATION\nBY FUNCTION\nBY MATERIAL\n#\n11\nTallest in the World\n#\n8\nTallest in Asia\n#\n1\nTallest in Taiwan\n#\n1\nTallest in Taipei\nConstruction Schedule\nPrevious\n1997\n\nProposed\n\n1999\n\nConstruction Start\n\n2004\n\nCompleted\n\n2009\n\nRetrofit Start\n\n2011\n\nRetrofit End\n\nNext\nCVU MEMBER COMPANIES INVOLVED\nALL COMPANIES INVOLVED\nOwner/Developer\nTaipei Financial Center Corporation\nArchitect\nDesign \nC.Y. Lee & Partners Architects/Planners\nStructural Engineer\nDesign \nEvergreen Consulting Engineering; Thornton Tomasetti\nProject Manager \nTurner International LLC\nContractor\nMain Contractor \nSamsung C&T Corporation\nOther Consultant \nBuilding Monitoring\nKinemetrics Inc.\nDamping\nMotioneering\nVertical Transportation\nLerch Bates\nWind\nRWDI\nMaterial Supplier \nCladding\nPermasteelisa Group\nConstruction Hoists\nAlimak Hek\nFaçade Maintenance Equipment\nCoxGomyl\nHVAC\nCarrier\nSealants\nDow Corning Corporation\nCVU Awards & Distinctions\nPerformance Award 2016 Winner\n\n2016 CVU Awards\n\n \nGlobal News\n\n30 July 2020\n\nCTBUH In The Media: The Future of Skyscrapers: A Mile High, Slimmer Than Ever and Made from Wood\n\nHistory does not want for dizzying fantasies of tall buildings. From the Tower of Babel onwards, humanity has dreamed of ever-more wondrous skyscrapers, whether we...\n\nSee more\nLearn more about the Council on Vertical Urbanism\n\nDiscover how vertical living is shaping the next generation of urban environments. Explore insights, research, and global leadership in vertical urban development\n\nLearn More \n\n© 2026 Council on Vertical Urbanism\nSubmit Data & Photos\nFAQ\nPrivacy Policy\n\n We use cookies to improve your experience on our website. Review our Privacy Policy for more information.\n\nAllow cookies"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b7f09edc7211d816",
+   "answer": "508 m (1,667 ft)",
+   "evidence": "Architectural: 508 m / 1,667 ft",
+   "params": [
+    {
+     "name": "building",
+     "value": "TAIPEI 101"
+    },
+    {
+     "name": "building_url",
+     "value": "https://www.skyscrapercenter.com/building/taipei-101/117"
+    }
+   ]
+  },
+  "s": 0.07,
+  "chars": 1697,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"b7f09edc7211d816\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.skyscrapercenter.com/building/taipei-101/117\nTITLE: TAIPEI 101 - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] tab \"News\" near \"Overview\"\n[12] link \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)taipeifinancial.jpg\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)ta\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)taipeifinancial.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/tp101.jpg'></a></small>\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tp101.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-main_(c)tai\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main_(c)taipeifinancial.jpg\n[26] button \"Previous\" near \"1997\" disabled\n[27] button \"1997 Proposed 1999 Construction Start 2004 Completed 2009 Retrofit Start 2011 Re\"\n[28] button \"Next\" near \"Previous\"\n[59] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\n11\nGLOBAL\nHEIGHT RANK\nTAIPEI 101\nTaipei\nOverview\nAbout\nNews\n© Taipei Financial Center Corporation / \n…\nLINES THAT SAY \"Taipei 101\":\nGLOBAL\nHEIGHT RANK\nTAIPEI 101\nTaipei\nOverview\n(49 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b7f09edc7211d816",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "508"
+    }
+   ]
+  },
+  "s": 0.03,
+  "chars": 135,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b7f09edc7211d816\"}\n1\nTo Tip:\n508 m / 1,667 ft\n2\nArchitectural:\n508 m / 1,667 ft\n3\nOccupied:"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b7f09edc7211d816",
+   "answer": "508 m / 1,667 ft",
+   "evidence": "508 m / 1,667 ft",
+   "params": [
+    {
+     "name": "building",
+     "value": "TAIPEI 101"
+    },
+    {
+     "name": "building_url",
+     "value": "https://www.skyscrapercenter.com/building/taipei-101/117"
+    }
+   ]
+  },
+  "s": 0.12,
+  "chars": 178,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"508 m / 1,667 ft\",\"evidence\":\"508 m / 1,667 ft\",\"url\":\"https://www.skyscrapercenter.com/building/taipei-101/117\",\"by\":\"you\",\"saved\":true}"
+ }
+]

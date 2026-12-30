@@ -1,0 +1,50 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 95 kilograms to pounds using the converter on manuelsweb.com/kg_lbs.htm",
+   "start_url": "https://www.manuelsweb.com/kg_lbs.htm",
+   "values": {
+    "kg": "95"
+   }
+  },
+  "s": 5.49,
+  "chars": 2210,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1b556a3539b7857f\",\"saved_routes\":[{\"skill_id\":\"act_2a0af0221320ba81\",\"task\":\"Use the calculator at https://www.manuelsweb.com/kg_lbs.htm to find how many pounds are {kilograms} kilograms.\",\"params\":[\"kilograms\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.manuelsweb.com/kg_lbs.htm\nTITLE: converting kilograms and pounds\nELEMENTS (use the number in `el`):\n[0] link \"manuel's web\" near \"convert kilograms & pounds\" href=index.htm\n[1] link \"nursing calculators\" href=nrs_calculators.htm\n[2] link \"search\" href=search.htm\n[3] link \"site map\" href=sitemap.htm\n[4] textbox \"wt\" near \"enter weight\"\n[5] radio \"choice\" type=radio near \"convert to kilograms\" value=\"0\" checked\n[6] radio \"choice\" type=radio near \"convert to pounds\" value=\"1\" unchecked\n[7] button \"convert\" near \"enter weight\" value=\"convert\"\n[8] textbox \"answer\" near \"result\" value=\"answer appears here\"\n[9] button \"reset\" type=reset near \"enter weight\" value=\"reset\"\n[10] textbox \"show\" near \"solution\" value=\"solution to problem appears here\"\n[11] link \"home\" href=index.htm\n[12] link \"download nursing calculators\" href=nrs_download.htm\n[13] link \"my cocker spaniel\" href=gabbyspage.htm\nPAGE TEXT:\nconvert kilograms & pounds\nnursing calculators\tsearch\tsite map\nenter weight\t\nconvert to kilograms\t\nconvert to pounds\t\nresult\t\nsolution\nDirections\nEnter weight to be converted at top of calculator.  Select the radio button to convert into kilograms or pounds .  Press the \"convert\" button.  The result will appear at the bottom of  the calculator.\nFormula\nlbs / 2.2 = kilograms\nkg x  2.2 = pounds\nExamples\nA man weighing 70 kilograms weighs 154 pounds\n70 kg  x  2.2 = 154 lbs\nA woman weighing 110 pounds weighs 50 kilograms\n110 lbs / 2.2 = 50 kg\nReference\nMunday, L. D., & Curren, A. M. (1990). Math for meds: Dosages and solutions. (6th ed.). San Diego, CA: Wallcur Inc.\nmanuelsweb.com\n©2006 m. villanueva\n[ home ] [ download nursing calculators ] [ my cocker spaniel ] [ the lance missile ] [ nursing ] [ site map ] [ links ] [ guestbook ] [ e-mail me ]\n(6 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "1b556a3539b7857f",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 4,
+     "value": "95"
+    },
+    {
+     "verb": "check",
+     "el": 6
+    },
+    {
+     "verb": "click",
+     "el": 7
+    }
+   ]
+  },
+  "s": 1.5,
+  "chars": 2130,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"1b556a3539b7857f\",\"did\":[\"- fill textbox \\\"wt\\\" = \\\"95\\\" -> ok\",\"- check radio \\\"choice\\\" -> ok\",\"- click button \\\"convert\\\" -> ok\"]}\nURL: https://www.manuelsweb.com/kg_lbs.htm\nTITLE: converting kilograms and pounds\nELEMENTS (use the number in `el`):\n[0] link \"manuel's web\" near \"convert kilograms & pounds\" href=index.htm\n[1] link \"nursing calculators\" href=nrs_calculators.htm\n[2] link \"search\" href=search.htm\n[3] link \"site map\" href=sitemap.htm\n[4] textbox \"wt\" near \"enter weight\" value=\"95\"\n[5] radio \"choice\" type=radio near \"convert to kilograms\" value=\"0\" unchecked\n[6] radio \"choice\" type=radio near \"convert to pounds\" value=\"1\" checked\n[7] button \"convert\" near \"enter weight\" value=\"convert\"\n[8] textbox \"answer\" near \"result\" value=\"95 kg = 209 lbs\"\n[9] button \"reset\" type=reset near \"enter weight\" value=\"reset\"\n[10] textbox \"show\" near \"solution\" value=\"95 kilograms multiplied by 2.2 = 209 pounds.\"\n[11] link \"home\" href=index.htm\n[12] link \"download nursing calculators\" href=nrs_download.htm\n[13] link \"my cocker spaniel\" href=gabbyspage.htm\nPAGE TEXT:\nconvert kilograms & pounds\nnursing calculators\tsearch\tsite map\nenter weight\t\nconvert to kilograms\t\nconvert to pounds\t\nresult\t\nsolution\nDirections\nEnter weight to be converted at top of calculator.  Select the radio button to convert into kilograms or pounds .  Press the \"convert\" button.  The result will appear at the bottom of  the calculator.\nFormula\nlbs / 2.2 = kilograms\nkg x  2.2 = pounds\nExamples\nA man weighing 70 kilograms weighs 154 pounds\n70 kg  x  2.2 = 154 lbs\nA woman weighing 110 pounds weighs 50 kilograms\n110 lbs / 2.2 = 50 kg\nReference\nMunday, L. D., & Curren, A. M. (1990). Math for meds: Dosages and solutions. (6th ed.). San Diego, CA: Wallcur Inc.\nmanuelsweb.com\n©2006 m. villanueva\n[ home ] [ download nursing calculators ] [ my cocker spaniel ] [ the lance missile ] [ nursing ] [ site map ] [ links ] [ guestbook ] [ e-mail me ]\n(6 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"answer\": 95 kg = 209 lbs\nBox \"show\": 95 kilograms multiplied by 2.2 = 209 pounds."
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "1b556a3539b7857f",
+   "answer": "209 lbs",
+   "evidence": "95 kg = 209 lbs"
+  },
+  "s": 0.77,
+  "chars": 149,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"209 lbs\",\"evidence\":\"95 kg = 209 lbs\",\"url\":\"https://www.manuelsweb.com/kg_lbs.htm\",\"by\":\"you\",\"saved\":true}"
+ }
+]

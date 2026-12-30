@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the web safe version of #ff5733 on color-hex.com?",
+   "start_url": "https://www.color-hex.com/",
+   "values": {
+    "hex": "ff5733"
+   }
+  },
+  "s": 5.1,
+  "chars": 3657,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0aaf9c5f42949507\",\"saved_routes\":[{\"skill_id\":\"act_520da52049b7565f\",\"task\":\"Look up the color {color} on color-hex.com and find which web safe color it gives for it\",\"params\":[\"color\"],\"here\":false},{\"skill_id\":\"act_a82c19d977af653c\",\"task\":\"Look up the color {color} on color-hex.com and find which web safe color it gives for it.\",\"params\":[\"color\"],\"here\":false},{\"skill_id\":\"act_514a9dfe1b4589c3\",\"task\":\"Find the nearest web safe color for hex {hex} on color-hex.com\",\"params\":[\"hex\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.color-hex.com/\nTITLE: Color Hex Color Codes\nELEMENTS (use the number in `el`):\n[0] link \"Color Hex Logo\" href=/\n[1] textbox \"Color hex, name, RGB, HSL or HSV\" near \"Get Info\"\n[2] button \"▼\"\n[3] button \"Get Info\"\n[4] link \"Latest Palettes\" href=/color-palettes/\n[5] link \"Palettes\" href=/color-palettes/\n[6] link \"Colors\" href=/popular-colors.php\n[7] link \"Login\"\n[8] link \"#d65577\" href=/color/d65577\n[9] link \"#72c71f\" href=/color/72c71f\n[10] link \"#ee015d\"\n[11] link \"#ff4040\" href=/color/ff4040\n[12] link \"#ff768f\"\n[13] link \"#f4fbfe\"\n[14] link \"#fdfce8\"\n[58] link \"Color Hex on Facebook\" href=https://www.facebook.com/Colorhexcom\n[59] link \"Color Hex on Twitter\" href=https://twitter.com/ColorHex\n[60] link \"Color Hex on Instagram\" href=https://www.instagram.com/colorhexcom/\n[61] button \"×\" near \"Looks like your ad blocker is on.\"\n[62] button \"DISABLE\" near \"We rely on ads to keep creating quality content for you to e\"\n[63] button \"Continue without supporting us\"\n[67] button \"Accept All\" in frame \"sp_message_iframe_1546513\"\n[68] button \"Reject All\" in frame \"sp_message_iframe_1546513\"\n[69] button \"Manage My Choices\" in frame \"sp_message_iframe_1546513\"\nPAGE TEXT:\n▼\n Get Info\nLatest Palettes\nPalettes \nColors \nLogin\nColor Hex Color Codes\nColor-hex gives information about colors including color models (RGB,HSL,HSV and CMYK), Triadic colors, monochromatic colors and analogous colors calculated in color page. Color-hex.com also generates a simple css code for the selected color. Html element samples are also shown below the color detail page. Simply type the 6 digit color code in the box above and hit enter.\nUsers Latest Favorite Colors\nUnderstanding Hex Color Codes\nHex color codes are a fundamental part of digital design, web development, and graphic creation. They provide a standardized way to represent colors using a six-character code. These codes are widely used in HTML, CSS, and other design tools to ensure consistent color representation across different screens and devices.\nWhat Are Hex Color Codes?\nA hex color code is a six-digit combination of numbers and letters, preceded by a # symbol. Each pair of characters in the code represents the i\n…(further down)\nEach component ranges from 00 (minimum intensity) to FF (maximum intensity).\nHex codes are based on the RGB color model, which combines red, green, and blue light in various intensities to create a wide spectrum of colors.\nWhy Use Hex Codes?\nPrecision: Ensures exact color representation.\n…(further down)\nPersonalized advertising and content, advertising and content measurement, audience research, and services development\nSome of our partners process your data based on their legitimate interests. You can object or customise your choices under Manage My Choices. Your consent choices apply only to this website, and you can withdraw consent at any time via the “Privacy Preferences” link in the footer.\nAccept All\nReject All\n…(more text below)\n(46 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the nearest web safe color for hex ff5733 on color-hex.com",
+   "values": {
+    "hex": "ff5733"
+   },
+   "skill_id": "act_514a9dfe1b4589c3"
+  },
+  "s": 7.0,
+  "chars": 326,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"#ff6633\",\"evidence\":\"The process color (four color CMYK) of #ff5733 color hex is 0.00, 0.66, 0.80, 0.00. Web safe color of #ff5733 is #ff6633. Color #ff5733 contains mainly RED color.\",\"url\":\"https://www.color-hex.com/color/ff5733\",\"by\":\"saved route\",\"skill_id\":\"act_514a9dfe1b4589c3\"}"
+ }
+]

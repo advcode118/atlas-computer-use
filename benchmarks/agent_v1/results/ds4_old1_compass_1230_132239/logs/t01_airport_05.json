@@ -1,0 +1,48 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the airport KATL on AirNav and find its zip code.",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KATL"
+   },
+   "look": "zip"
+  },
+  "s": 7.08,
+  "chars": 1825,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e8f8168a6c0a4016\",\"saved_routes\":[{\"skill_id\":\"act_f6fe6b174ce74ed5\",\"task\":\"Look up airport {airport} on AirNav and find its surveyed elevation in feet\",\"params\":[\"airport\"]},{\"skill_id\":\"act_57a4e306c8412d5d\",\"task\":\"Find the field elevation in ft for {airport} airport on AirNav\",\"params\":[\"airport\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.airnav.com/airports/\nTITLE: AirNav: Airport Information\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/\n[1] link \"Everest Fuels\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[11] textbox \"Airport ID or name\" near \"Identifier, name or city:\"\n[12] button \"submit\" type=image near \"Identifier, name or city:\"\n[22] link \"Contact\"\nPAGE TEXT:\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n5098 users online  \nAirport Information\nIdentifier, name or city: \t\t\nExamples: \tKBOS\nBOS\nVAN NUYS\t\n\tBrowse by U.S. State\nBrowse by country/territory\nAdvanced Search\nIdentifier Changes\nCopyright © AirNav, LLC. All rights reserved.\tPrivacy Policy  Contact\n(No line says \"zip\".)\n(13 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e8f8168a6c0a4016",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "KATL"
+    },
+    {
+     "verb": "press",
+     "el": 11,
+     "value": "Enter"
+    }
+   ]
+  },
+  "s": 2.09,
+  "chars": 1129,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e8f8168a6c0a4016\",\"did\":[\"- fill textbox \\\"Airport ID or name\\\" = \\\"KATL\\\" -> ok\",\"- press textbox \\\"Airport ID or name\\\" = \\\"Enter\\\" -> ok\"]}\nURL: https://www.airnav.com/airport/KATL\nTITLE: AirNav: KATL - Hartsfield/Jackson Atlanta International Airport\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" href=/\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[155] textbox \"distance_from\" near \"From to KATL\"\n[156] button \"calculatedistance\" type=image near \"From to KATL\"\n[157] link \"www.atlanta-airport.com\" href=/airportlink?5YE3J\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KATL (Hartsfield/Jackson Atlanta International A\n…\nLINES THAT SAY \"zip\":\nFrom city: \t7 miles S of ATLANTA, GA\nTime zone: \tUTC -5 (UTC -4 during Daylight Saving Time)\nZip code: \t30337\nAirport Operations\nAirport use: \tOpen to the public\n(152 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e8f8168a6c0a4016",
+   "answer": "30337",
+   "evidence": "Zip code: \t30337"
+  },
+  "s": 0.41,
+  "chars": 145,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"30337\",\"evidence\":\"Zip code: 30337\",\"url\":\"https://www.airnav.com/airport/KATL\",\"by\":\"you\",\"saved\":true}"
+ }
+]

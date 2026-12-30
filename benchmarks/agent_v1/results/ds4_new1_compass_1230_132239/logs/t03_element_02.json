@@ -1,0 +1,57 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the technical data of copper on periodictable.com: its thermal conductivity in W/(m K)",
+   "start_url": "https://periodictable.com/",
+   "values": {
+    "element": "copper",
+    "property": "thermal conductivity"
+   }
+  },
+  "s": 4.96,
+  "chars": 1281,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"edccc234ece9645a\"}\nURL: https://periodictable.com/\nTITLE: The Photographic Periodic Table of the Elements\nELEMENTS (use the number in `el`):\n[0] link \"Newest samples\"\n[1] link \"What you'll find on this site\"\n[2] link \"My Popular Science Column\"\n[3] link \"Buy Posters, Card Decks and Books!\" href=https://home.theodoregray.com/products\n[4] link \"Banner\" href=https://home.theodoregray.com/products\n[5] link \"periodic table posters\" href=https://home.theodoregray.com/products\n[9] link \"Hydrogen\"\n[37] link \"Copper\" href=Elements/029/index.html\n[158] textbox \"q\" near \"Website created with Mathematica Sponsored by\"\n[159] button \"Search\" near \"Website created with Mathematica Sponsored by\" value=\"Search\"\nPAGE TEXT:\nClick any element below to see more.\nNewest samples 28 October, 2017\nWhat you'll find on this site\nMy Popular Science Column\nBuy Posters, Card Decks and Books!\t\t\nDon't miss the most\nBeautiful periodic table\nposters and card decks plus\nreal elements and displays\nfrom the creators of this site.\t\nAbout Us    Students    Teachers    Scientists    Stock Photo & Video    Samples & Displays    The Wooden Periodic Table Table\nWebsite created with Mathematica Sponsored by\n(150 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "edccc234ece9645a",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 37
+    }
+   ]
+  },
+  "s": 1.42,
+  "chars": 3334,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"edccc234ece9645a\",\"did\":[\"- click link \\\"Copper\\\" -> ok\"]}\nURL: https://periodictable.com/Elements/029/index.html\nTITLE: Pictures, stories, and facts about the element Copper in the Periodic Table\nELEMENTS (use the number in `el`):\n[0] link \"H\" near \"H Home Background Color: He\" href=../../Elements/001/index.html\n[1] link \"Home\"\n[2] link \"He\" near \"H Home Background Color: He\" href=../../Elements/002/index.html\n[3] link \"Li\" near \"Li Be Copper Pictures Page Black White Gray B C N O F Ne\" href=../../Elements/003/index.html\n[4] link \"Be\" near \"Li Be Copper Pictures Page Black White Gray B C N O F Ne\" href=../../Elements/004/index.html\n[5] link \"Copper Pictures Page\" near \"Li Be Copper Pictures Page Black White Gray B C N O F Ne\" href=../../Elements/029/pictures.html\n[17] link \"Copper Technical Data\" near \"Na Mg Copper Technical Data Al Si P S Cl Ar\" href=../../Elements/029/data.html\n[26] link \"Copper Isotope Data\" near \"K Ca Copper Isotope Data Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge \" href=../../Isotopes/029.63/index.html\n[125] link \"Copper\" href=../../Items/029.24/index.html\n[130] link \"Full technical data\" href=data.html\n[135] link \"Copper US Nickel coin\" href=../../Items/029.66/index.html\n[143] link \"Copper Copper ring\" href=../../Items/029.65/index.html\n[149] link \"Copper Linotype matrix\" href=../../Items/029.64/index.html\n[154] link \"other copper nodules\" href=../../Elements/029/index.html#sample6\nPAGE TEXT:\nH\t\t\t\tHome\tBackground Color:\t\t\t\t\t\t\tHe\nLi\tBe\t\t\tCopper Pictures Page\tBlack White Gray\t\tB\tC\tN\tO\tF\tNe\nNa\tMg\t\t\tCopper Technical Data\t\t\t\t\t\t\t\t\t\t\tAl\tSi\tP\tS\tCl\tAr\nK\tCa\t\t\tCopper Isotope Data\tSc\tTi\tV\tCr\tMn\tFe\tCo\tNi\tCu\tZn\tGa\tGe\tAs\tSe\tBr\tKr\nRb\tSr\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tY\tZr\tNb\tMo\tTc\tRu\tRh\tPd\tAg\tCd\tIn\tSn\tSb\tTe\tI\tXe\nCs\tBa\tLa\tCe\tPr\tNd\tPm\tSm\tEu\tGd\tTb\tDy\tHo\tEr\tTm\tYb\tLu\tHf\tTa\tW\tRe\tOs\tIr\tPt\tAu\tHg\tTl\tPb\tBi\tPo\tAt\tRn\nFr\tRa\tAc\tTh\tPa\tU\tNp\tPu\tAm\tCm\tBk\tCf\tEs\tFm\tMd\tNo\tLr\tRf\tDb\tSg\tBh\tHs\tMt\tDs\tRg\tCn\tNh\tFl\tMc\tLv\tTs\tOg\nCopper\nAtomic Weight\t \t63.546\nDensity\t \t8.96 g/cm3\nMelting Point\t \t1084.62 °C\nBoiling Point\t \t2562 °C\nFull technical data\nCopper is incredibly useful in industry for wiring, heat sinks and coins, and in brass and bronze alloys. But this sample is completely useless; it's simply a pretty hand-hammered ball, pleasant to hold and behold.\nScroll down to see examples of Copper.\nClick here to buy a book, photographic periodic table poster, card deck, or 3D print based on the images you see here!\nLarger | Spin | 3D\tUS \n…(further down)\nBecause the thermal conductivity of metals is typically goes up with higher purity, and because this is obviously a good-quality heat sink, I'm going to assume the copper in it is fairly pure.\nSource: Dudley Fox\nContributor: Dudley Fox\n…(further down)\nLarger Sample from the RGB Set.\nThe Red Green and Blue company in England sells a very nice element collection in several versions. Max Whitby, the director of the company, very kindly donated a complete set to the periodic table table.\n…(further down)\nCopper, like gold, occurs fairly pure in nature, in lumps. Reader Jim O'Brien writes:\nAs a woodworker and a resident of Michigan's \"Copper Country\", I find your Wooden Periodic Table most intriguing. Thanks for all your work in developing and posting the website.\n…(more text below)\n(146 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "edccc234ece9645a",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 17
+    }
+   ]
+  },
+  "s": 0.86,
+  "chars": 3316,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"edccc234ece9645a\",\"did\":[\"- click link \\\"Copper Technical Data\\\" -> ok\"]}\nURL: https://periodictable.com/Elements/029/data.html\nTITLE: Technical data for the element Copper in the Periodic Table\nELEMENTS (use the number in `el`):\n[0] link \"H\" near \"H Home Background Color: He\" href=../../Elements/001/data.html\n[1] link \"Home\"\n[2] link \"He\" near \"H Home Background Color: He\" href=../../Elements/002/data.html\n[3] link \"Li\" near \"Li Be Copper Main Page Black White Gray B C N O F Ne\" href=../../Elements/003/data.html\n[4] link \"Be\" near \"Li Be Copper Main Page Black White Gray B C N O F Ne\" href=../../Elements/004/data.html\n[5] link \"Copper Main Page\" near \"Li Be Copper Main Page Black White Gray B C N O F Ne\" href=../../Elements/029/index.html\n[17] link \"Copper Pictures Page\" near \"Na Mg Copper Pictures Page Al Si P S Cl Ar\" href=../../Elements/029/pictures.html\n[26] link \"Copper Isotope Data\" near \"K Ca Copper Isotope Data Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge \" href=../../Isotopes/029.63/index.html\n[145] link \"Thermal Conductivity\" near \"Thermal Conductivity 400 W/(m K)\" href=../../Properties/A/ThermalConductivity.html\n[146] link \"Thermal Expansion\" near \"Thermal Expansion 0.0000165 K-1\" href=../../Properties/A/ThermalExpansion.html\n[157] link \"Thermal Conductivity\" near \"Thermal Conductivity 400 W/(m K)\" href=../../Properties/A/ThermalConductivity.html\nPAGE TEXT:\nH\t\t\t\tHome\tBackground Color:\t\t\t\t\t\t\tHe\nLi\tBe\t\t\tCopper Main Page\tBlack White Gray\t\tB\tC\tN\tO\tF\tNe\nNa\tMg\t\t\tCopper Pictures Page\t\t\t\t\t\t\t\t\t\t\tAl\tSi\tP\tS\tCl\tAr\nK\tCa\t\t\tCopper Isotope Data\tSc\tTi\tV\tCr\tMn\tFe\tCo\tNi\tCu\tZn\tGa\tGe\tAs\tSe\tBr\tKr\nRb\tSr\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tY\tZr\tNb\tMo\tTc\tRu\tRh\tPd\tAg\tCd\tIn\tSn\tSb\tTe\tI\tXe\nCs\tBa\tLa\tCe\tPr\tNd\tPm\tSm\tEu\tGd\tTb\tDy\tHo\tEr\tTm\tYb\tLu\tHf\tTa\tW\tRe\tOs\tIr\tPt\tAu\tHg\tTl\tPb\tBi\tPo\tAt\tRn\nFr\tRa\tAc\tTh\tPa\tU\tNp\tPu\tAm\tCm\tBk\tCf\tEs\tFm\tMd\tNo\tLr\tRf\tDb\tSg\tBh\tHs\tMt\tDs\tRg\tCn\tNh\tFl\tMc\tLv\tTs\tOg\nTechnical data for Copper\nClick any property name to see plots of that property for all the elements.\nOverview\nName\tCopper\nSymbol\tCu\nAtomic Number\t29\nAtomic Weight\t63.546\nDensity\t8.96 g/cm3\nMelting Point\t1084.62 °C\nBoiling Point\t2562 °C\nThermal properties\nPhase\tSolid\nMelting Point\t1084.62 °C\nBoiling Point\t2562 °C\nAbsolute Melting Point\t1357.77 K\nAbsolute Boiling Point\t2835 K\nCritical Pressure\tN/A\nCritical Temperature\tN/A\nHeat of Fusion\t13.1 kJ/mol\nHeat of Vaporization\t300 kJ/mol\nSpecific Heat\t384.4 J/(kg K)[note]\nAdi\n…(further down)\nNeel Point N/A\nThermal Conductivity 400 W/(m K)\nThermal Expansion 0.0000165 K-1\nBulk physical properties\n…(further down)\nSpeed of Sound 3570 m/s\nThermal Conductivity 400 W/(m K)\nThermal Expansion 0.0000165 K-1\nReactivity\n…(further down)\nGroup 11\nPeriod 4\nSeries Transition Metal\nElectron Configuration [Ar]4s13d10\nColor Copper\nDiscovery\n8000 BC\n…(further down)\nElectrical Type Conductor\nElectrical Conductivity 5.9×107 S/m\nResistivity 1.7×10-8 m Ω\nSuperconducting Point N/A\n…(further down)\n65Cu 30.83%\nNotes on the properties of Copper:\nSpecific Heat: Value given for solid phase.\nUp to date, curated data provided by Mathematica's ElementData function from Wolfram Research, Inc.\nClick here to buy a book, photographic periodic table poster, card deck, or 3D print based on the images you see here!\n…(more text below)\n(149 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "edccc234ece9645a",
+   "answer": "400 W/(m K)",
+   "evidence": "Thermal Conductivity 400 W/(m K)"
+  },
+  "s": 0.24,
+  "chars": 181,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"400 W/(m K)\",\"evidence\":\"Thermal Conductivity 400 W/(m K)\",\"url\":\"https://periodictable.com/Elements/029/data.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

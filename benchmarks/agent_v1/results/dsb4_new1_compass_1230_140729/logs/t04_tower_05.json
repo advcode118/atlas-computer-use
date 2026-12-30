@@ -1,0 +1,142 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the building Taipei 101 on skyscrapercenter.com: how tall is it in metres to the architectural top?",
+   "start_url": "https://www.skyscrapercenter.com/",
+   "values": {
+    "building": "Taipei 101"
+   },
+   "look": "Taipei 101 | architectural top"
+  },
+  "s": 4.93,
+  "chars": 2405,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a536832330bb0f68\",\"saved_routes\":[{\"skill_id\":\"act_dd4acf003539f8de\",\"task\":\"Find the number of floors above ground of the {building} on skyscrapercenter.com\",\"params\":[\"building\"],\"here\":false},{\"skill_id\":\"act_9439486284f662f8\",\"task\":\"Look up the building {building} on skyscrapercenter.com and find how many floors it has above ground\",\"params\":[\"building\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.skyscrapercenter.com/\nTITLE: The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] img \"Shanghai Skyline\"\n[10] link \"Building Details\" near \"Building Data\" href=/explore-data\n[11] link \"View Data\" near \"Building Data\" href=/explore-data\n[12] link \"Tallest Buildings\" near \"Discover the tallest structures on the planet— organized by \" href=/buildings\n[13] link \"View Data\" near \"Tallest Buildings\" href=/buildings\n[14] img \"Building Criteria\" near \"Building Criteria & Standards\"\n[15] link \"View Criteria\" near \"Building Criteria & Standards\" href=/criteria\n[16] link \"Burj Khalifa\" href=/building/burj-khalifa/3\n[38] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nExplore the World of Skyscrapers\nIndexing millions of data points across thousands of individual skyscrapers, this interactive database from the Council on Vertical Urbanism allows both professional and non-professional users to access all official information on these modern marvels of engineering.\nBuilding Data\nAccess detailed information on thousands of individual skyscrapers around the world, and even create custom lists, graphs, and maps.\nView Data\nTallest Buildings\nDiscover the tallest structures on the planet— organized by city, country, region, function, material, and more.\nView Data\nBuilding Criteria & Standards\nLearn about the Council for Vertical Urbanism's process for determining official building heights and rankings.\nView Criteria\nIconic Skyscrapers\nExplore stunning architectural marvels worldwide.\nDUBAI\nBurj Khalifa\nSAN PEDRO GARZA GARCÍA\nTorre KOI\nMUMBAI\nResidence Antilia\nDOHA\nLusail Plaza Tower 3\nBrowse by location\nIf you'd rather explore skyscraper\n…(more text below)\n(No line says \"Taipei 101 | architectural top\".)\n(27 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a536832330bb0f68",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 38
+    }
+   ]
+  },
+  "s": 1.85,
+  "chars": 494,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a536832330bb0f68\",\"did\":[\"- click button \\\"Allow cookies\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/\nTITLE: The Skyscraper Center\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [16] link \"Burj Khalifa\" href=/building/burj-khalifa/3\n- [38] button \"Allow cookies\"\nafter: (No line says \"Taipei 101 | architectural top\".)\n- (27 more elements/text omitted; use look or steps=[])\n+ (26 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a536832330bb0f68",
+   "steps": [
+    {
+     "verb": "see",
+     "el": -1,
+     "value": ""
+    }
+   ]
+  },
+  "s": 0.27,
+  "chars": 339,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a536832330bb0f68\",\"picture\":\"1280x898 of the 1280x1600 window, from 0,0; for what is below it give the value \\\"0,898,1280x702\\\"; 3 images of this page could not be loaded any more, so a blank place or another picture may be wrong (act_start with picture=true loads them from the start)\"}\n[image]"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a536832330bb0f68",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 4
+    }
+   ]
+  },
+  "s": 3.43,
+  "chars": 1740,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a536832330bb0f68\",\"did\":[\"- click link \\\"Buildings\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/buildings\nTITLE: The 100 Tallest Completed Buildings in the World in 2026 - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[11] combobox \"status\" near \"Completed\" value=\"Completed\" options=[\"Completed\", \"Under Construction\", \"Proposed\", \"Future\", \"Demolished\"]\n[12] combobox \"material\" near \"All Materials\" value=\"All Materials\" options=[\"All Materials\", \"Composite\", \"Mixed-Material\", \"All-Concrete\", \"All-Steel\", \"Timber\"]\n[13] combobox \"function\" near \"All Functions\" value=\"All Functions\" options=[\"All Functions\", \"All-Residential\", \"All-Office\", \"All-Hotel\", \"Mixed-Use\"]\n[14] combobox \"location\" value=\"the World\" options=[\"the World\", \"Argentina\", \"Buenos Aires\", \"Australia\", \"Brisbane\", \"Gold Coast\"] (107 in all)\n[15] combobox \"year\" value=\"2026\" options=[\"2026\", \"2025\", \"2024\", \"2023\", \"2022\", \"2021\"] (142 in all)\n[41] link \"TAIPEI 101\" href=/building/taipei-101/117\n[42] link \"Taipei\"\n[45] link \"International Commerce Centre\" href=/building/international-commerce-centre/137\n[53] link \"Vincom Landmark 81\" href=/building/vincom-landmark-81/18192\n[85] link \"Marina 101\" href=/building/marina-101/207\n[95] link \"Zijin Financial Building\" href=/building/zijin-financial-building/24137\n[139] link \"Empire State Building\" href=/building/empire-state-building/261\nPAGE TEXT:\nBuildings\nCompanies\nTallest Buildings\nUse the filters below to create a tallest buildings list. To create detailed lists\n…\nLINES THAT SAY \"Taipei 101 | architectural top\":\nOffice\n11\nTAIPEI 101\nTaipei\n2004\n(146 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a536832330bb0f68",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 41
+    }
+   ]
+  },
+  "s": 2.14,
+  "chars": 1592,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a536832330bb0f68\",\"did\":[\"- click link \\\"TAIPEI 101\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/taipei-101/117\nTITLE: TAIPEI 101 - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] tab \"News\" near \"Overview\"\n[12] link \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)taipeifinancial.jpg\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)ta\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)taipeifinancial.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/tp101.jpg'></a></small>\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tp101.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-main_(c)tai\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main_(c)taipeifinancial.jpg\n[26] button \"Previous\" near \"1997\" disabled\n[27] button \"1997 Proposed 1999 Construction Start 2004 Completed 2009 Retrofit Start 2011 Re\"\n[28] button \"Next\" near \"Previous\"\nPAGE TEXT:\nBuildings\nCompanies\n11\nGLOBAL\nHEIGHT RANK\nTAIPEI 101\nTaipei\nOverview\nAbout\nNews\n© Taipei Financial Center Corporation / \n…\nLINES THAT SAY \"Taipei 101 | architectural top\":\nGLOBAL\nHEIGHT RANK\nTAIPEI 101\nTaipei\nOverview\n(48 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a536832330bb0f68",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Architectural"
+    }
+   ]
+  },
+  "s": 0.04,
+  "chars": 115,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a536832330bb0f68\"}\n508 m / 1,667 ft\n2\nArchitectural:\n508 m / 1,667 ft\n3"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a536832330bb0f68",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "HEIGHT"
+    }
+   ]
+  },
+  "s": 0.03,
+  "chars": 173,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a536832330bb0f68\"}\n[22] img \"TAIPEI 101\" near \"HEIGHT\"\n11\nGLOBAL\nHEIGHT RANK\nTAIPEI 101\nTaipei\n…\nFACTS\n METRICS\n HEIGHT\n1\nTo Tip:"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a536832330bb0f68",
+   "steps": [
+    {
+     "verb": "scroll",
+     "el": -1,
+     "value": "Architectural"
+    }
+   ]
+  },
+  "s": 0.44,
+  "chars": 284,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a536832330bb0f68\",\"did\":[\"- scroll = \\\"Architectural\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/taipei-101/117\nTITLE: TAIPEI 101 - The Skyscraper Center\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "a536832330bb0f68",
+   "answer": "508 m",
+   "evidence": "Architectural: 508 m / 1,667 ft",
+   "params": [
+    {
+     "name": "building",
+     "value": "Taipei 101"
+    }
+   ]
+  },
+  "s": 0.28,
+  "chars": 182,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"508 m\",\"evidence\":\"Architectural: 508 m / 1,667 ft\",\"url\":\"https://www.skyscrapercenter.com/building/taipei-101/117\",\"by\":\"you\",\"saved\":true}"
+ }
+]

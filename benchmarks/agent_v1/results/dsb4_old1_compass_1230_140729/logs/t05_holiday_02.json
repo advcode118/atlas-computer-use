@@ -1,0 +1,44 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up Italy's 2026 holidays on officeholidays.com and find which day of the week Republic Day falls on.",
+   "start_url": "https://www.officeholidays.com/countries/",
+   "values": {
+    "country": "Italy",
+    "year": "2026",
+    "holiday": "Republic Day"
+   },
+   "look": "Republic Day"
+  },
+  "s": 5.12,
+  "chars": 3278,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"dcca40a4100d12bc\",\"saved_routes\":[{\"skill_id\":\"act_c07ff9fe18a2dcd2\",\"task\":\"Look up {country}'s holidays in {year} and find which day of the week {holiday} is on.\",\"params\":[\"country\",\"holiday\",\"year\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.officeholidays.com/countries/\nTITLE: Countries | Office Holidays\nELEMENTS (use the number in `el`):\n[0] button \"partners\" in dialog\n[1] button \"MORE OPTIONS\" in dialog\n[2] button \"DISAGREE\" in dialog\n[3] button \"AGREE\" near \"MORE OPTIONS\" in dialog\n[4] link \"Login\"\n[5] link \"\" near \"Login\" href=https://www.facebook.com/officeholidays\n[10] textbox \"q\"\n[15] link \"UPCOMING\" href=/upcoming/week\n[16] link \"MORE\"\n[18] link \"Afghanistan\"\n[19] link \"Albania\"\n[20] link \"Algeria\"\n[57] link \"Central African Republic\"\n[62] link \"Comoros\"\n[70] link \"Czech Republic\"\n[74] link \"Dominican Republic\"\n[115] link \"Italy\"\n[151] link \"There is a Day for That!\" near \"Holiday Definitions\" href=//www.thereisadayforthat.com/\n[152] img \"facebook sharing button\" near \"1k\"\n[153] img \"twitter sharing button\" near \"1k\"\n[154] img \"whatsapp sharing button\" near \"1k\"\n[155] img \"print sharing button\" near \"1k\"\n[156] img \"pinterest sharing button\" near \"1k\"\n[157] img \"email sharing button\" near \"1k\"\n[158] img \"arrow_left sharing button\" near \"1k\"\nPAGE TEXT:\nPicture \"NEWSLETTER\": Office Holidays\nWe value your privacy\nWe and our partners store and/or access information on a device, such as cookies and process personal data, such as unique identifiers and standard information sent by a device for personalised advertising and content, advertising and content measurement, audience research and services development. With your permission we and our partners may use precise geolocation data and identification through device scanning. You may click to consent to our and our 1762 partners’ processing as described above. Alternatively you may click to refuse to consent or access more detailed information and change your preferences before consenting. Please note that some processing of your personal data may not require your consent, but you have a right to object to such processing. Your preferences will apply to this website only. You can change your preferences or withdraw your consent at any time by returning to this site and clicking the \"Priva\n…(further down)\nCayman Islands\nCentral African Republic\nChad\nChile\n…(further down)\nColombia\nComoros\nCongo\nCook Islands\n…(further down)\nCyprus\nCzech Republic\nDenmark\nDjibouti\nDominica\nDominican Republic\nDR Congo\nEast Timor\n…(further down)\nIsrael\nItaly\nIvory Coast\nJamaica\n…(further down)\nZimbabwe\nOffice Holidays provides calendars with dates and information on public holidays and bank holidays in key countries around the world.\nAbout Us\nNEWSLETTER\nSign up to receive a weekly email update on forthcoming public holidays around the world in your inbox every Friday.\nSign up\nUSEFUL LINKS\nHoliday Definitions\nThere is a Day for That!\nTime Zones\n…(further down)\nCookie Policy\n© Copyright 2026 by Office Holidays Ltd. All rights reserved.\n1k\nShares\n…(more text below)\n(No line says \"Republic Day\".)\n(134 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "dcca40a4100d12bc",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 115
+    }
+   ]
+  },
+  "s": 4.19,
+  "chars": 2233,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"dcca40a4100d12bc\",\"did\":[\"- click button \\\"DISAGREE\\\" -> ok (it lay over the page)\",\"- click link \\\"Italy\\\" -> ok\"]}\nURL: https://www.officeholidays.com/countries/italy\nTITLE: Public Holidays in Italy in 2026 | Office Holidays\nELEMENTS (use the number in `el`):\n[7] textbox \"q\"\n[13] link \"MORE\"\n[16] combobox \"year\" near \"Change year\" value=\"Change year\" options=[\"2026\"] (10 in all)\n[17] combobox \"region\" near \"Change year\" value=\"Select a City\" options=[\"Select a City\", \"Bari\", \"Bologna\", \"Florence\", \"Genoa\", \"Milan\"] (13 in all)\n[21] link \"New Year's Day is a public holiday in all countries that observe the Gregorian c\" href=/holidays/italy/international-new-years-day\n[22] link \"New Year's Day Jan 1, is in 2 days. New Year's Day is a public holiday in all co\" href=/holidays/italy/international-new-years-day\n[24] link \"La Befana Jan 6, is in 7 days. On the night before Epiphany, Befana visits Itali\" href=/holidays/italy/la-befana\n[25] link \"Easter Sunday is the most important date in the Christian church. In the bible, \" href=/holidays/italy/easter-sunday\n[94] button \"National Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[95] button \"Regional Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[96] button \"Not a Public Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[97] button \"Government Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[101] link \"Holiday Definitions\" near \"There is a Day for That!\" href=/about/definitions\nPAGE TEXT:\nPicture \"Thursday, Date\": 2026-01-01\nPicture \"Tuesday, Date\": 2026-01-06\nPicture \"Thursday, Date\": 2026-03-19\nPicture \"S\n…\nLINES THAT SAY \"Republic Day\":\nFriday\tMay 01\tLabour Day\tLa Festa dei Lavoratori\tPublic Holiday\t\nSunday\tMay 10\tMother's Day\tfesta della mamma\tNot A Public Holiday\t2nd Sunday in May.\nTuesday\tJun 02\tRepublic Day\tFesta della Repubblica\tPublic Holiday\t\nWednesday\tJun 24\tFeast of St. John the Baptist\tJani\tRegional Holiday\tFlorence, Genoa, Turin Only\nMonday\tJun 29\tSaint Peter and Saint Paul\tLa Festa di San Pietro e Paolo\tRegional Holiday\tRome\n(103 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "dcca40a4100d12bc",
+   "answer": "Tuesday",
+   "evidence": "Tuesday\tJun 02\tRepublic Day\tFesta della Repubblica\tPublic Holiday"
+  },
+  "s": 0.31,
+  "chars": 208,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Tuesday\",\"evidence\":\"Tuesday Jun 02 Republic Day Festa della Repubblica Public Holiday\",\"url\":\"https://www.officeholidays.com/countries/italy\",\"by\":\"you\",\"saved\":true}"
+ }
+]

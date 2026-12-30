@@ -1,0 +1,96 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20B9 on codepoints.net: in which Unicode version was it added?",
+   "start_url": "https://codepoints.net/U+20B9",
+   "values": {
+    "codepoint": "U+20B9"
+   },
+   "look": "Unicode version | added"
+  },
+  "s": 28.84,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20B9 on codepoints.net: in which Unicode version was it added?",
+   "start_url": "https://codepoints.net/search?q=20B9",
+   "values": {
+    "codepoint": "U+20B9"
+   },
+   "look": "Unicode version | added"
+  },
+  "s": 11.78,
+  "chars": 1936,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e0e9026ae72963df\"}\nURL: https://codepoints.net/search?q=20B9\nTITLE: 5 Codepoints Found – Codepoints\nELEMENTS (use the number in `el`):\n[9] textbox \"Free search:\" near \"Any information about the character, that doesn’t fit the ca\" value=\"20B9\"\n[10] textbox \"Name:\" near \"The Unicode name (or parts) of the character\"\n[11] button \"(0/30)\" near \"Age\"\n[12] button \"(0/338)\" near \"Block\"\n[14] button \"(0/23)\" near \"Bidirectional Category\"\n[15] button \"(0/215)\" near \"Combining Class\"\n[16] button \"(0/18)\" near \"Decomposition Type\"\n[17] button \"(0/4)\" near \"Numeric Type\"\n[18] button \"(0/44)\" near \"Line Break\"\n[19] button \"(0/6)\" near \"East Asian Width\"\n[20] button \"(0/203)\" near \"Script\"\n[21] button \"(0/15)\" near \"Sentence Break\"\n[22] button \"(0/19)\" near \"Word Break\"\n[23] button \"Bidi Mirrored\"\n[24] button \"Bidi Control\"\n[25] button \"Composition Exclusion\"\n[26] button \"Full Composition Exclusion\"\n[27] button \"Expands On NFC\"\n[28] button \"Expands On NFD\"\n[29] button \"Expands On NFKC\"\n[30] button \"Expands On NFKD\"\n[31] button \"Join Control\"\n[32] button \"Uppercase\"\n[33] button \"Lowercase\"\n[34] button \"Other Uppercase\"\n[35] button \"Other Lowercase\"\n[36] button \"Case Ignorable\"\n[37] button \"Cased\"\n[38] button \"Changes When Casefolded\"\n[52] button \"Dash\"\n[83] button \"Noncharacter Code Point\"\nPAGE TEXT:\nHome\n: go to the homepage\nAll Planes\nRandom\n5 Codepoints Found\nSearch for code points:\nFree search:\nAny information abou\n…\nLINES THAT SAY \"Unicode version | added\":\nClick “search” to start the search.\nOn code point detail pages you can click the values in the property description to be guided to a search page that shows code points with the same property.\nThis is Codepoints.net, a site dedicated to all things characters, letters and Unicode. Currently displaying Unicode version 16.0.0. Read more about this site.\nMastodon\nBlog\n(69 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e0e9026ae72963df",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "20B9"
+    }
+   ]
+  },
+  "s": 0.08,
+  "chars": 221,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e0e9026ae72963df\"}\n[9] textbox \"Free search:\" near \"Any information about the character, that doesn’t fit the ca\" value=\"20B9\"\nBox \"Free search:\": 20B9\nHome\n: go to the homepage"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e0e9026ae72963df",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://codepoints.net/U+20B9"
+    }
+   ]
+  },
+  "s": 10.58,
+  "chars": 1988,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e0e9026ae72963df\",\"did\":[\"- goto = \\\"https://codepoints.net/U+20B9\\\" -> ok\"]}\nURL: https://codepoints.net/U+20B9\nTITLE: U+20B9 INDIAN RUPEE SIGN: ₹ – Unicode – Codepoints\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"U20B9\" rect=(186,181,104x179)\nELEMENTS (use the number in `el`):\n[8] button \"copy to clipboard\"\n[10] button \"embed this codepoint\"\n[16] button \"remove from favorites\" near \"Nº\"\n[19] button \"show more\"\n[20] link \"Unicode website\" near \"Reference rendering on Unicode.org\" href=https://util.unicode.org/UnicodeJsps/character.jsp?a=20B9\n[21] link \"Reference rendering on Unicode.org\" near \"Unicode website\" href=https://www.unicode.org/cgi-bin/refglyph?24-20B9\n[30] button \"show definition\" near \"Unicode Name (na)\"\n[32] button \"show definition\" near \"Unicode 1 Name (na1)\"\n[120] button \"show definition\" near \"Noncharacter Code Point (NChar)\"\nPAGE TEXT:\nPicture \"Source: Noto Sans\": Glyph for U+20B9\nHome\n: go to the homepage\nTenge Sign\nCurrency Symbols\nTurkish Lira Sign\nSo\n…\nLINES THAT SAY \"Unicode version | added\":\n share this codepoint\nembed this codepoint\nU+20B9 was added in Unicode version 6.0 in 2010. It belongs to the block  Currency Symbols in the  Basic Multilingual Plane.\nThis character is a Currency Symbol and is commonly used, that is, in no specific script.\nThe glyph is not a composition. It has no designated width in East Asian texts. In bidirectional text it is written as end of a European number, e.g., a currency symbol, from left to right. When changing direction it is not mirrored. U+20B9 prohibits a line break after it, if it is followed by a number.\n…\nVertical Orientation (vo)\t\nR\nThis is Codepoints.net, a site dedicated to all things characters, letters and Unicode. Currently displaying Unicode version 16.0.0. Read more about this site.\nMastodon\nBlog\n(151 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e0e9026ae72963df",
+   "answer": "Unicode version 6.0 (2010)",
+   "evidence": "U+20B9 was added in Unicode version 6.0 in 2010. It belongs to the block  Currency Symbols in the  Basic Multilingual Plane.",
+   "params": [
+    {
+     "name": "codepoint",
+     "value": "U+20B9"
+    }
+   ]
+  },
+  "s": 0.1,
+  "chars": 369,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"e0e9026ae72963df\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://codepoints.net/U+20B9\nTITLE: U+20B9 INDIAN RUPEE SIGN: ₹ – Unicode – Codepoints\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e0e9026ae72963df",
+   "answer": "6.0",
+   "evidence": "U+20B9 was added in Unicode version 6.0 in 2010. It belongs to the block  Currency Symbols in the  Basic Multilingual Plane.",
+   "params": [
+    {
+     "name": "codepoint",
+     "value": "U+20B9"
+    }
+   ]
+  },
+  "s": 0.18,
+  "chars": 244,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"6.0\",\"evidence\":\"U+20B9 was added in Unicode version 6.0 in 2010. It belongs to the block Currency Symbols in the Basic Multilingual Plane.\",\"url\":\"https://codepoints.net/U+20B9\",\"by\":\"you\",\"saved\":true}"
+ }
+]

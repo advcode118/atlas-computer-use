@@ -1,0 +1,37 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate the BSA using the Mosteller formula for 58 kg and 160 cm on halls.md BSA calculator",
+   "start_url": "https://www.halls.md/body-surface-area/bsa.htm",
+   "values": {
+    "weight": "58",
+    "height": "160"
+   }
+  },
+  "s": 5.78,
+  "chars": 4808,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"162f3363a768b0ff\",\"saved_steps\":{\"for\":\"Use the body surface area calculator at https://www.halls.md/body-surface-area/bsa.htm to find the body surface area in square metres by the Mosteller formula for a weight of {weight} kilograms and a height of {height} cm. Two decimals.\",\"done_with\":{\"height\":\"160\",\"weight\":\"58\"},\"its_answer\":\"1.61\",\"on_the_line\":\"Box \\\"Body surface area\\\": 1.61\"},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.halls.md/body-surface-area-calculator.html\nTITLE: Body Surface Area (BSA) Calculator for Medication Doses\nELEMENTS (use the number in `el`):\n[0] button \"Test Dark Mode\"\n[1] textbox \"Weight\" near \"pounds\" value=\"58\"\n[2] combobox \"Units\" near \"pounds\" value=\"kilograms\" options=[\"pounds\", \"kilograms\"]\n[3] combobox \"feet\" near \"1'\" value=\"5'\" options=[\"1'\", \"2'\", \"3'\", \"4'\", \"5'\", \"6'\"] (7 in all)\n[4] combobox \"inches\" near \"1'\" value=\"3\\\"\" options=[\"0\\\"\", \"1\\\"\", \"2\\\"\", \"3\\\"\", \"4\\\"\", \"5\\\"\"] (12 in all)\n[5] textbox \"or total height\" near \"Weight\" value=\"160\"\n[6] combobox \"Units\" near \"inches\" value=\"cm\" options=[\"inches\", \"cm\"]\n[7] combobox \"Formula\" near \"Mosteller\" value=\"Mosteller\" options=[\"Mosteller\", \"DuBois\", \"Haycock\", \"Gehan & George\", \"Boyd\"]\n[8] button \"Calculate BSA\" near \"Formula\"\n[9] textbox \"Body surface area\" near \"Body Surface Area = m2\" value=\"1.61\"\n[10] link \"the BSA formulas and their origin\" near \"The formula only changes the result slightly. See the BSA fo\" href=formula-body-surface-area-bsa.html\n[11] textbox \"Age\" near \"Age group\" value=\"35\"\n[12] combobox \"Age group\" near \"70 + years\" value=\"30 - 39 yrs\" options=[\"70 + years\", \"60 - 69 yrs\", \"50 - 59 yrs\", \"40 - 49 yrs\", \"30 - 39 yrs\", \"20 - 29 yrs\"] (27 in all)\n[13] combobox \"I am a\" near \"Man\" value=\"Woman\" options=[\"Man\", \"Woman\"]\n[14] button \"Go\" near \"Age\"\n[15] textbox \"Body description\" near \"Body description:\" value=\"in Normal Range\"\n[16] textbox \"BSA (m2)\" near \"Dose (per m2)\" value=\"1.61\"\n[17] textbox \"Dose (per m2)\" near \"BSA (m2)\"\n[18] button \"Calculate dose\" near \"BSA (m2)\"\n[19] textbox \"Dose\" near \"BSA (m2)\"\n[20] button \"Print results\"\n[21] textbox \"Height percentile\" near \"Height percentile:\" value=\"31st percentile\"\n[22] textbox \"Weight percentile by age\" near \"Weight percentile (same age):\" value=\"40th percentile\"\n[27] button \"Save my unit preferences\" near \"Other formulas\"\n[29] link \"Body Mass Index (BMI) calculator\" near \"Ideal Weight calculator\" href=body-mass-index-calculator.html\n[30] link \"Ideal Weight calculator\" near \"Body Mass Index (BMI) calculator\" href=ideal-weight-calculator.html\n[31] link \"Detailed Breast Cancer Risk calculator\" near \"Body Mass Index (BMI) calculator\" href=breast-cancer-risk-calculator.html\n[43] link \"steve@halls.md\" href=mailto:steve@halls.md\nPAGE TEXT:\nBox \"Weight percentile by height\": 24th percentile\nBox \"Body mass index\": 22.7\nBox \"Lean body weight\": 44 kg\nBox \"Ideal body weight\": 54 kg\nPicture \"The Talking Moose, mascot since 1999.\": The Talking Moose, the halls.md mascot from 1999\n Test Dark Mode\nBody Surface Area Calculator for Medication Doses\n Dr. Steven B Halls\n|\nOnline since 1999\nThe first calculator I ever put on the web. It works out body surface area (BSA) in square metres from a height and weight, and then multiplies that by a dose per square metre to give a medication dose.\nBody surface area (BSA) is used in medicine to work out doses of drugs (and other treatments) that are scaled to body size rather than to weight alone. Enter your numbers below and the calculator does the arithmetic for you.\n1\nEnter height and weight\nWeight\nUnits\npounds\nkilograms\nHeight (feet and inches)\nor total height\nUnits\ninches\ncm\nFormula\nCalculate BSA\nBody Surface Area =  m2\nThe formula only changes the result slightly. See the BSA formulas an\n…(further down)\nSafety check: age and gender\nSet your age and gender, then calculate again. This is only used to describe the result and to sanity-check the numbers.\nAge\nAge group\n…(further down)\nDose (per m2)\nCalculate dose\nDose\nPrint results\n…(further down)\nA bigger issue is the lack of a single standard. The Mosteller formula is gaining support as a common standard because it is much simpler: it can be memorised and worked out on a hand-held calculator. That is why it is the default here.\nIf you entered a very large or very small weight or height, the calculator may show an error message or adjust a value. That was a deliberate safety check from 1999. It is one of the things I would tidy up if I rebuilt this page from scratch.\nA little history\n…(further down)\nOTHER FAMOUS WEB AND SOFTWARE CONTRIBUTIONS AUTHORED BY DR. HALLS:\n…(more text below)\n(17 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "162f3363a768b0ff",
+   "answer": "1.61",
+   "evidence": "Box \"Body surface area\": 1.61",
+   "params": [
+    {
+     "name": "weight",
+     "value": "58"
+    },
+    {
+     "name": "height",
+     "value": "160"
+    }
+   ]
+  },
+  "s": 0.2,
+  "chars": 179,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1.61\",\"evidence\":\"Box \\\"Body surface area\\\": 1.61\",\"url\":\"https://www.halls.md/body-surface-area-calculator.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

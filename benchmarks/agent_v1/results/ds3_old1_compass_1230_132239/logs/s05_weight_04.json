@@ -1,0 +1,15 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 55 kg to lbs",
+   "start_url": "https://www.manuelsweb.com/kg_lbs.htm",
+   "values": {
+    "kg": "55"
+   }
+  },
+  "s": 5.52,
+  "chars": 415,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"121 lbs\",\"answers\":\"Convert 55 kilograms to pounds using the converter on manuelsweb.com/kg_lbs.htm\",\"evidence\":\"Box \\\"answer\\\": 55 kg = 121 lbs\",\"url\":\"https://www.manuelsweb.com/kg_lbs.htm\",\"by\":\"saved route\",\"skill_id\":\"act_7148c20e74bca7c3\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

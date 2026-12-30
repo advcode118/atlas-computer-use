@@ -1,0 +1,20 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the first calculator on the page: how many grams are needed for 3 liters of a 0.2 molar solution with a formula weight of 180?",
+   "start_url": "https://www.graphpad.com/quickcalcs/molarityform/",
+   "values": {
+    "volume": "3",
+    "volume_unit": "liters",
+    "concentration": "0.2",
+    "concentration_unit": "molar",
+    "formula_weight": "180"
+   },
+   "look": "grams"
+  },
+  "s": 6.0,
+  "chars": 203,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"108 grams\",\"evidence\":\"Box \\\"Results\\\": 108 grams\",\"url\":\"https://www.graphpad.com/quickcalcs/molarityform/\",\"by\":\"saved route\",\"skill_id\":\"act_a9ebaa20e1c992ce\"}"
+ }
+]

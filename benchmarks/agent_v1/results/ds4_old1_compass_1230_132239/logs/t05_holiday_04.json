@@ -1,0 +1,33 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What weekday is Switzerland's 2026 National Day? Find it on officeholidays.com.",
+   "start_url": "https://www.officeholidays.com/countries/",
+   "values": {
+    "country": "switzerland",
+    "year": "2026",
+    "holiday": "National Day"
+   },
+   "look": "National Day | weekday"
+  },
+  "s": 4.15,
+  "chars": 2994,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"69582658017c9e80\",\"saved_routes\":[{\"skill_id\":\"act_59ac7bd917ad5d35\",\"task\":\"What weekday does {holiday} fall on in {country} in {year}, by https://www.officeholidays.com/countries/\",\"params\":[\"country\",\"holiday\",\"year\"],\"here\":false},{\"skill_id\":\"act_14528b02a5a1e100\",\"task\":\"Look up {country}'s holidays in {year} and find on which day of the week {holiday} falls\",\"params\":[\"country\",\"holiday\",\"year\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.officeholidays.com/countries/\nTITLE: Countries | Office Holidays\nELEMENTS (use the number in `el`):\n[0] button \"partners\" in dialog\n[1] button \"MORE OPTIONS\" in dialog\n[2] button \"DISAGREE\" in dialog\n[3] button \"AGREE\" near \"MORE OPTIONS\" in dialog\n[4] link \"Login\"\n[5] link \"\" near \"Login\" href=https://www.facebook.com/officeholidays\n[10] textbox \"q\"\n[15] link \"UPCOMING\" href=/upcoming/week\n[16] link \"MORE\"\n[18] link \"Afghanistan\"\n[19] link \"Albania\"\n[20] link \"Algeria\"\n[62] link \"Comoros\"\n[151] link \"Switzerland\"\n[152] link \"There is a Day for That!\" near \"Holiday Definitions\" href=//www.thereisadayforthat.com/\n[153] img \"facebook sharing button\" near \"1k\"\n[154] img \"twitter sharing button\" near \"1k\"\n[155] img \"whatsapp sharing button\" near \"1k\"\n[156] img \"print sharing button\" near \"1k\"\n[157] img \"messenger sharing button\" near \"1k\"\n[158] img \"arrow_left sharing button\" near \"1k\"\nPAGE TEXT:\nPicture \"NEWSLETTER\": Office Holidays\nWe value your privacy\nWe and our partners store and/or access information on a device, such as cookies and process personal data, such as unique identifiers and standard information sent by a device for personalised advertising and content, advertising and content measurement, audience research and services development. With your permission we and our partners may use precise geolocation data and identification through device scanning. You may click to consent to our and our 1762 partners’ processing as described above. Alternatively you may click to refuse to consent or access more detailed information and change your preferences before consenting. Please note that some processing of your personal data may not require your consent, but you have a right to object to such processing. Your preferences will apply to this website only. You can change your preferences or withdraw your consent at any time by returning to this site and clicking the \"Priva\n…(further down)\nColombia\nComoros\nCongo\nCook Islands\n…(further down)\nSweden\nSwitzerland\nSyria\nTaiwan\n…(further down)\nZimbabwe\nOffice Holidays provides calendars with dates and information on public holidays and bank holidays in key countries around the world.\nAbout Us\nNEWSLETTER\n…(further down)\nCookie Policy\n© Copyright 2026 by Office Holidays Ltd. All rights reserved.\n1k\nShares\n…(more text below)\n(No line says \"National Day | weekday\".)\n(138 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What weekday does National Day fall on in Switzerland in 2026, by https://www.officeholidays.com/countries/",
+   "skill_id": "act_59ac7bd917ad5d35",
+   "values": {
+    "country": "switzerland",
+    "holiday": "National Day",
+    "year": "2026"
+   }
+  },
+  "s": 5.71,
+  "chars": 183,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Sunday\",\"evidence\":\"Sunday\",\"url\":\"https://www.officeholidays.com/countries/switzerland\",\"by\":\"saved route\",\"skill_id\":\"act_59ac7bd917ad5d35\"}"
+ }
+]

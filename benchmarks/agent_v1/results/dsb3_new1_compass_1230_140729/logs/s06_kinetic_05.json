@@ -1,0 +1,90 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the kinetic energy calculator to find the mass in kg that has a kinetic energy of 400 joules at a velocity of 5 m/s.",
+   "start_url": "https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy",
+   "values": {
+    "kinetic_energy": "400",
+    "velocity": "5",
+    "energy_unit": "joules",
+    "velocity_unit": "m/s"
+   },
+   "look": "mass | kg"
+  },
+  "s": 5.28,
+  "chars": 3413,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"793231acbc4800fc\",\"saved_routes\":[{\"skill_id\":\"act_9c64bd07ccf509ae\",\"task\":\"Use the kinetic energy calculator to find the kinetic energy in joules of a mass of {mass} kg at a velocity of {velocity} m/s\",\"params\":[\"mass\",\"velocity\"],\"here\":false},{\"skill_id\":\"act_23abbaba4a38d840\",\"task\":\"Calculate the kinetic energy in joules of an object of mass {mass} kg moving at {velocity} m/s\",\"params\":[\"mass\",\"velocity\"],\"here\":false},{\"skill_id\":\"act_900e38b6adc7d3c4\",\"task\":\"Calculate the kinetic energy of a {mass} kg sledge moving at {velocity} metres per second using the kinetic energy calculator on the page.\",\"params\":[\"mass\",\"velocity\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy\nTITLE: Kinetic Energy calculator and formula\nELEMENTS (use the number in `el`):\n[1] link \"Calculator\"\n[4] radio \"Kinetic energy (Joule)\" type=radio near \"Mass (kilogram)\" value=\"E\" checked\n[5] radio \"Mass (kilogram)\" type=radio near \"Kinetic energy (Joule)\" value=\"M\" unchecked\n[6] radio \"Velocity (m/s)\" type=radio near \"Kinetic energy (Joule)\" value=\"V\" unchecked\n[7] textbox \"Kinetic energy E\" near \"What should be calculated?\" value=\"10\"\n[8] textbox \"Mass m\" near \"kg\" value=\"2.5\"\n[9] textbox \"Velocity v\" near \"m/s\" value=\"9.81\"\n[10] combobox \"Decimal places\" near \"10\" value=\"2\" options=[\"0\", \"1\", \"2\", \"3\", \"4\", \"6\"] (8 in all)\n[11] button \"Calculate\"\n[12] button \"Clear entries\"\n[13] button \"Yes\" near \"Is this page helpful? Yes No\"\n[14] button \"No\" near \"Is this page helpful? Yes No\"\n[15] textbox \"Feedback_Text\" near \"Sorry about that\"\n[16] button \"Send\" near \"Sorry about that\"\n[28] link \"Energy Density\"\n[29] link \"Kinetic Energy\"\n[30] link \"Specific Energy\"\n[33] link \"Angular Velocity\"\nPAGE TEXT:\nCalculator\nKinetic Energy\nOnline calculator and formulas for calculating kinetic energy\nKinetic Energy Calculator\nCalcul\n…\nLINES THAT SAY \"mass | kg\":\nBox \"Kinetic energy E\": 10\nBox \"Mass m\": 2.5\nBox \"Velocity v\": 9.81\nRedcrab Home\n…\nKinetic Energy Calculator\nCalculate energy of motion\nCalculates the kinetic energy from mass and velocity. The kinetic energy depends quadratically on velocity.\nWhat should be calculated?\nKinetic energy (Joule)\nMass (kilogram)\nVelocity (m/s)\nKinetic energy E\nJ\nMass m\nkg\nVelocity v\nm/s\n…\nResult\nEnergy:\nMass:\nVelocity:\nExample Calculation\nExample: Moving Car\nProblem:\nA car with a mass of 1500 kg is traveling at a speed of 60 km/h (16.67 m/s). What kinetic energy does the car have?\nGiven:\nMass m = 1500 kg\nVelocity v = 60 km/h = 16.67 m/s\nFind: Kinetic energy E\nSolution:\n\\[E = \\frac{1}{2} \\times m \\times v^2\\]\n\\[E = \\frac{1}{2} \\times 1500 \\text{ kg} \\times (16{.}67 \\text{ m/s})^2\\]\n\\[E = \\frac{1}{2} \\times 1500 \\times 277{.}9 = 208{,}425 \\text{ J} ≈ 208{.}4 \\text{ kJ}\\]\nPractical Applications\n…\n180 km/h: 36 × E₁\nFormulas for kinetic energy\nThe kinetic energy or energy of motion is the energy that an object contains due to its motion. It depends on the mass and velocity of the moving body and increases quadratically with velocity.\nCalculate kinetic energy\nBasic formula for kinetic energy from mass and velocity.\n\\[\\displaystyle E = \\frac{1}{2} \\times m \\times v^2\\]\nE = Energy [J], m = Mass [kg], v = Velocity [m/s]\n(27 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "793231acbc4800fc",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 5
+    },
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "400"
+    },
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "5"
+    },
+    {
+     "verb": "click",
+     "el": 11
+    }
+   ]
+  },
+  "s": 22.54,
+  "chars": 758,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"793231acbc4800fc\",\"did\":[\"- click radio \\\"Mass (kilogram)\\\" -> ok\",\"- fill textbox \\\"Kinetic energy E\\\" = \\\"400\\\" -> ok\",\"- fill textbox \\\"Velocity v\\\" = \\\"5\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.redcrab-software.com/RechnerPhysik/Kinetic_Energy_Calculator\nTITLE: \nELEMENTS (use the number in `el`):\nPAGE TEXT:\n{\"energy\":\"400&nbsp;J\",\"eExpo\":\"\",\"mass\":\"32&nbsp;kg\",\"mExpo\":\"k\",\"velocity\":\"5&nbsp;m/s\",\"vExpo\":\"\",\"request\":\"M\",\"erro\n…\nLINES THAT SAY \"mass | kg\":\n{\"energy\":\"400&nbsp;J\",\"eExpo\":\"\",\"mass\":\"32&nbsp;kg\",\"mExpo\":\"k\",\"velocity\":\"5&nbsp;m/s\",\"vExpo\":\"\",\"request\":\"M\",\"error\":\"\",\"digits\":\"2\",\"format\":\"en-US\",\"language\":\"en\"}\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "793231acbc4800fc",
+   "answer": "32 kg",
+   "evidence": "{\"energy\":\"400&nbsp;J\",\"eExpo\":\"\",\"mass\":\"32&nbsp;kg\",\"mExpo\":\"k\",\"velocity\":\"5&nbsp;m/s\"",
+   "params": [
+    {
+     "name": "kinetic_energy",
+     "value": "400"
+    },
+    {
+     "name": "velocity",
+     "value": "5"
+    }
+   ]
+  },
+  "s": 0.04,
+  "chars": 362,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"793231acbc4800fc\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.redcrab-software.com/RechnerPhysik/Kinetic_Energy_Calculator\nTITLE: \n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "793231acbc4800fc",
+   "answer": "32&nbsp;kg",
+   "evidence": "{\"energy\":\"400&nbsp;J\",\"eExpo\":\"\",\"mass\":\"32&nbsp;kg\",\"mExpo\":\"k\",\"velocity\":\"5&nbsp;m/s\",\"vExpo\":\"\",\"request\":\"M\",\"error\":\"\",\"digits\":\"2\",\"format\":\"en-US\",\"language\":\"en\"}",
+   "params": [
+    {
+     "name": "kinetic_energy",
+     "value": "400"
+    },
+    {
+     "name": "velocity",
+     "value": "5"
+    }
+   ]
+  },
+  "s": 0.23,
+  "chars": 388,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"32&nbsp;kg\",\"evidence\":\"{\\\"energy\\\":\\\"400&nbsp;J\\\",\\\"eExpo\\\":\\\"\\\",\\\"mass\\\":\\\"32&nbsp;kg\\\",\\\"mExpo\\\":\\\"k\\\",\\\"velocity\\\":\\\"5&nbsp;m/s\\\",\\\"vExpo\\\":\\\"\\\",\\\"request\\\":\\\"M\\\",\\\"error\\\":\\\"\\\",\\\"digits\\\":\\\"2\\\",\\\"format\\\":\\\"en-US\\\",\\\"language\\\":\\\"en\\\"}\",\"url\":\"https://www.redcrab-software.com/RechnerPhysik/Kinetic_Energy_Calculator\",\"by\":\"you\",\"saved\":true}"
+ }
+]

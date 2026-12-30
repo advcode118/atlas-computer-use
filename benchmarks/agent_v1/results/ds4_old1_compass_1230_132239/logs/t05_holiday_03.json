@@ -1,0 +1,48 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What weekday does Canada Day fall on in Canada in 2026, by https://www.officeholidays.com/countries/",
+   "start_url": "https://www.officeholidays.com/countries/",
+   "values": {
+    "country": "Canada",
+    "holiday": "Canada Day",
+    "year": "2026"
+   },
+   "look": "Canada Day"
+  },
+  "s": 3.33,
+  "chars": 2493,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"84b21f9ac4919531\",\"saved_routes\":[{\"skill_id\":\"act_14528b02a5a1e100\",\"task\":\"Look up {country}'s holidays in {year} and find on which day of the week {holiday} falls\",\"params\":[\"country\",\"holiday\",\"year\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.officeholidays.com/countries/\nTITLE: Countries | Office Holidays\nELEMENTS (use the number in `el`):\n[0] button \"partners\" in dialog\n[1] button \"MORE OPTIONS\" in dialog\n[2] button \"DISAGREE\" in dialog\n[3] button \"AGREE\" near \"MORE OPTIONS\" in dialog\n[4] link \"Login\"\n[5] link \"\" near \"Login\" href=https://www.facebook.com/officeholidays\n[10] textbox \"q\"\n[16] link \"MORE\"\n[18] link \"Afghanistan\"\n[19] link \"Albania\"\n[20] link \"Algeria\"\n[54] link \"Canada\"\n[152] link \"There is a Day for That!\" near \"Holiday Definitions\" href=//www.thereisadayforthat.com/\n[153] img \"facebook sharing button\" near \"1k\"\n[154] img \"twitter sharing button\" near \"1k\"\n[155] img \"whatsapp sharing button\" near \"1k\"\n[156] img \"print sharing button\" near \"1k\"\n[157] img \"messenger sharing button\" near \"1k\"\n[158] img \"arrow_left sharing button\" near \"1k\"\nPAGE TEXT:\nWe value your privacy\nWe and our partners store and/or access information on a device, such as cookies and process personal data, such as unique identifiers and standard information sent by a device for personalised advertising and content, advertising and content measurement, audience research and services development. With your permission we and our partners may use precise geolocation data and identification through device scanning. You may click to consent to our and our 1762 partners’ processing as described above. Alternatively you may click to refuse to consent or access more detailed information and change your preferences before consenting. Please note that some processing of your personal data may not require your consent, but you have a right to object to such processing. Your preferences will apply to this website only. You can change your preferences or withdraw your consent at any time by returning to this site and clicking the \"Privacy\" button at the bottom of the webpag\n…(further down)\nCameroon\nCanada\nCape Verde\nCayman Islands\n…(further down)\nCookie Policy\n© Copyright 2026 by Office Holidays Ltd. All rights reserved.\n1k\nShares\n…(more text below)\n(No line says \"Canada Day\".)\n(140 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "84b21f9ac4919531",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 2
+    },
+    {
+     "verb": "click",
+     "el": 54
+    }
+   ]
+  },
+  "s": 2.66,
+  "chars": 2203,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"84b21f9ac4919531\",\"did\":[\"- click button \\\"DISAGREE\\\" -> ok\",\"- click link \\\"Canada\\\" -> ok\"]}\nURL: https://www.officeholidays.com/countries/canada\nTITLE: Statutory Holidays in Canada in 2026 | Office Holidays\nELEMENTS (use the number in `el`):\n[7] textbox \"q\"\n[13] link \"MORE\"\n[16] combobox \"year\" near \"Change year\" value=\"Change year\" options=[\"2026\"] (10 in all)\n[17] combobox \"region\" near \"Change year\" value=\"Select a Province\" options=[\"Select a Province\", \"Alberta\", \"British Columbia\", \"Manitoba\", \"New Brunswick\", \"Newfoundland and Labrador\"] (14 in all)\n[21] link \"New Year's Day is a public holiday in all countries that observe the Gregorian c\" href=/holidays/canada/international-new-years-day\n[22] link \"New Year's Day Jan 1, is in 2 days. New Year's Day is a public holiday in all co\" href=/holidays/canada/international-new-years-day\n[23] link \"A provincial statutory holiday observed on the third Monday in February in most \" near \"Family Day\" href=/holidays/canada/family-day\n[24] link \"Family Day Feb 15, is in 47 days. A provincial statutory holiday observed on the\" href=/holidays/canada/family-day\n[107] button \"National Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[108] button \"Regional Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[109] button \"Not a Public Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[110] button \"Government Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[114] link \"Holiday Definitions\" near \"There is a Day for That!\" href=/about/definitions\nPAGE TEXT:\nPicture \"Thursday, Date\": 2026-01-01\nPicture \"Monday, Date\": 2026-02-16\nPicture \"Monday, Date\": 2026-03-16\nPicture \"Frid\n…\nLINES THAT SAY \"Canada Day\":\nMonday\tJun 22\tJune Day\tRegional Holiday\tNewfoundland and Labrador\nWednesday\tJun 24\tThe National Holiday of Quebec\tRegional Holiday\tQuebec\nWednesday\tJul 01\tCanada Day\tStatutory Holiday\tNational Day\nThursday\tJul 09\tNunavut Day\tRegional Holiday\tNunavut\nMonday\tJul 13\tOrangeman's Day\tGovernment Holiday\tNewfoundland and Labrador\n(115 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "84b21f9ac4919531",
+   "answer": "Wednesday",
+   "evidence": "Wednesday\tJul 01\tCanada Day\tStatutory Holiday\tNational Day"
+  },
+  "s": 0.33,
+  "chars": 204,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Wednesday\",\"evidence\":\"Wednesday Jul 01 Canada Day Statutory Holiday National Day\",\"url\":\"https://www.officeholidays.com/countries/canada\",\"by\":\"you\",\"saved\":true}"
+ }
+]

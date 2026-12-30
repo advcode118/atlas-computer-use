@@ -1,0 +1,57 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the kinetic energy calculator to find the mass in kg that has a kinetic energy of 400 joules at a velocity of 5 m/s.",
+   "start_url": "https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy",
+   "values": {
+    "kinetic_energy": "400",
+    "velocity": "5"
+   },
+   "look": "mass | kg"
+  },
+  "s": 2.73,
+  "chars": 3005,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0f8be8d39d982860\",\"saved_routes\":[{\"skill_id\":\"act_98c409d04168c387\",\"task\":\"Use the kinetic energy calculator to find the kinetic energy in joules of a mass of {mass} kg at a velocity of {velocity} m/s\",\"params\":[\"mass\",\"velocity\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy\nTITLE: Kinetic Energy calculator and formula\nELEMENTS (use the number in `el`):\n[1] link \"Calculator\"\n[4] radio \"Kinetic energy (Joule)\" type=radio near \"Mass (kilogram)\" value=\"E\" checked\n[5] radio \"Mass (kilogram)\" type=radio near \"Kinetic energy (Joule)\" value=\"M\" unchecked\n[6] radio \"Velocity (m/s)\" type=radio near \"Kinetic energy (Joule)\" value=\"V\" unchecked\n[7] textbox \"Kinetic energy E\" near \"What should be calculated?\" value=\"10\"\n[8] textbox \"Mass m\" near \"kg\" value=\"2.5\"\n[9] textbox \"Velocity v\" near \"m/s\" value=\"9.81\"\n[10] combobox \"Decimal places\" near \"10\" value=\"2\" options=[\"0\", \"1\", \"2\", \"3\", \"4\", \"6\"] (8 in all)\n[11] button \"Calculate\"\n[12] button \"Clear entries\"\n[13] button \"Yes\" near \"Is this page helpful? Yes No\"\n[14] button \"No\" near \"Is this page helpful? Yes No\"\n[15] textbox \"Feedback_Text\" near \"Sorry about that\"\n[16] button \"Send\" near \"Sorry about that\"\n[28] link \"Energy Density\"\n[29] link \"Kinetic Energy\"\n[30] link \"Specific Energy\"\n[33] link \"Angular Velocity\"\nPAGE TEXT:\nCalculator\nKinetic Energy\nOnline calculator and formulas for calculating kinetic energy\nKinetic Energy Calculator\nCalcul\n…\nLINES THAT SAY \"mass | kg\":\nBox \"Kinetic energy E\": 10\nBox \"Mass m\": 2.5\nBox \"Velocity v\": 9.81\nRedcrab Home\n…\nKinetic Energy Calculator\nCalculate energy of motion\nCalculates the kinetic energy from mass and velocity. The kinetic energy depends quadratically on velocity.\nWhat should be calculated?\nKinetic energy (Joule)\nMass (kilogram)\nVelocity (m/s)\nKinetic energy E\nJ\nMass m\nkg\nVelocity v\nm/s\n…\nResult\nEnergy:\nMass:\nVelocity:\nExample Calculation\nExample: Moving Car\nProblem:\nA car with a mass of 1500 kg is traveling at a speed of 60 km/h (16.67 m/s). What kinetic energy does the car have?\nGiven:\nMass m = 1500 kg\nVelocity v = 60 km/h = 16.67 m/s\nFind: Kinetic energy E\nSolution:\n\\[E = \\frac{1}{2} \\times m \\times v^2\\]\n\\[E = \\frac{1}{2} \\times 1500 \\text{ kg} \\times (16{.}67 \\text{ m/s})^2\\]\n\\[E = \\frac{1}{2} \\times 1500 \\times 277{.}9 = 208{,}425 \\text{ J} ≈ 208{.}4 \\text{ kJ}\\]\nPractical Applications\n…\n180 km/h: 36 × E₁\nFormulas for kinetic energy\nThe kinetic energy or energy of motion is the energy that an object contains due to its motion. It depends on the mass and velocity of the moving body and increases quadratically with velocity.\nCalculate kinetic energy\nBasic formula for kinetic energy from mass and velocity.\n\\[\\displaystyle E = \\frac{1}{2} \\times m \\times v^2\\]\nE = Energy [J], m = Mass [kg], v = Velocity [m/s]\n(27 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "0f8be8d39d982860",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 5
+    },
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "400"
+    },
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "5"
+    },
+    {
+     "verb": "click",
+     "el": 11
+    }
+   ]
+  },
+  "s": 2.56,
+  "chars": 3487,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0f8be8d39d982860\",\"did\":[\"- click radio \\\"Mass (kilogram)\\\" -> ok\",\"- fill textbox \\\"Kinetic energy E\\\" = \\\"400\\\" -> ok\",\"- fill textbox \\\"Velocity v\\\" = \\\"5\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy\nTITLE: Kinetic Energy calculator and formula\nELEMENTS (use the number in `el`):\n[3] link \"Calculator\"\n[6] radio \"Kinetic energy (Joule)\" type=radio near \"Mass (kilogram)\" value=\"E\" unchecked\n[7] radio \"Mass (kilogram)\" type=radio near \"Kinetic energy (Joule)\" value=\"M\" checked\n[8] radio \"Velocity (m/s)\" type=radio near \"Kinetic energy (Joule)\" value=\"V\" unchecked\n[9] textbox \"Kinetic energy E\" near \"What should be calculated?\" value=\"400\"\n[10] textbox \"Velocity v\" near \"m/s\" value=\"5\"\n[11] combobox \"Decimal places\" near \"10\" value=\"2\" options=[\"0\", \"1\", \"2\", \"3\", \"4\", \"6\"] (8 in all)\n[12] button \"Calculate\"\n[13] button \"Clear entries\"\n[14] presentation \"E = 1 2 × m × v 2 𝐸 = 1 2 × 𝑚 × 𝑣 2\"\n[15] presentation \"E = 1 2 × 1500 kg × ( 16 . 67 m/s ) 2 𝐸 = 1 2 × 1500 kg × ( 16 . 67 m/s ) 2\"\n[16] presentation \"E = 1 2 × 1500 × 277 . 9 = 208,425 J ≈ 208 . 4 kJ 𝐸 = 1 2 × 1500 × 277 . 9 = 20\"\n[17] presentation \"E = 1 2 × m × v 2 𝐸 = 1 2 × 𝑚 × 𝑣 2\"\n[18] presentation \"m = 2 × E v 2 𝑚 = 2 × 𝐸 𝑣 2\"\n[19] presentation \"v = √ 2 × E m 𝑣 = 2 × 𝐸 𝑚\"\n[20] button \"Yes\"\n[21] button \"No\"\n[33] link \"Energy Density\"\n[34] link \"Kinetic Energy\"\n[35] link \"Specific Energy\"\n[38] link \"Angular Velocity\"\nPAGE TEXT:\nAgree\nThis site uses cookies. By clicking a link on this page, you agree to this condition. More info\nCalculator\nKinetic\n…\nLINES THAT SAY \"mass | kg\":\nKinetic Energy Calculator\nCalculate energy of motion\nCalculates the kinetic energy from mass and velocity. The kinetic energy depends quadratically on velocity.\nWhat should be calculated?\nKinetic energy (Joule)\nMass (kilogram)\nVelocity (m/s)\nKinetic energy E\n…\nClear entries\nResult\nMass: 32 kg\nExample Calculation\nExample: Moving Car\nProblem:\nA car with a mass of 1500 kg is traveling at a speed of 60 km/h (16.67 m/s). What kinetic energy does the car have?\nGiven:\nMass m = 1500 kg\nVelocity v = 60 km/h = 16.67 m/s\nFind: Kinetic energy E\n…\n×\n1500\n kg\n×\n(\n…\n×\n1500\n kg\n×\n(\n…\n180 km/h: 36 × E₁\nFormulas for kinetic energy\nThe kinetic energy or energy of motion is the energy that an object contains due to its motion. It depends on the mass and velocity of the moving body and increases quadratically with velocity.\nCalculate kinetic energy\nBasic formula for kinetic energy from mass and velocity.\nE\n=\n…\n𝑣\n2\nE = Energy [J], m = Mass [kg], v = Velocity [m/s]\nCalculate mass\nRearrangement to calculate mass from known energy.\nm\n=\n…\n𝑣\n2\nMass from energy and velocity\nCalculate velocity\nRearrangement to calculate velocity from known energy.\n…\n𝐸\n𝑚\nVelocity from energy and mass\nImportant Notes\nKinetic energy increases quadratically with velocity\nDouble velocity means four times the kinetic energy\nImportant for traffic safety: braking distance increases quadratically with velocity\nSI unit: Joule (J) = kg × m²/s²\nDetailed description of kinetic energy\nDefinition and Significance\n(29 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nCentrifugal Force • Efficiency • Inclined plan • kW - hp converter • PS - hp converter • Power Force Displacement and Time • Pressure, Force and Area • Torque • Weight Force • Work, Force and Displace\n© 2026 - Redcrab Software\nm= 2×E v2\nv= √ 2×E m\nE= 1 2 ×m×v2"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "0f8be8d39d982860",
+   "answer": "32 kg",
+   "evidence": "Mass: 32 kg"
+  },
+  "s": 0.23,
+  "chars": 175,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"32 kg\",\"evidence\":\"Mass: 32 kg\",\"url\":\"https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy\",\"by\":\"you\",\"saved\":true}"
+ }
+]

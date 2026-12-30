@@ -1,0 +1,111 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the Ohms law calculator to find the voltage for a current of 3 A through a resistance of 16 ohms.",
+   "start_url": "https://www.endmemo.com/physics/ohmslaw.php",
+   "values": {
+    "current": "3",
+    "resistance": "16"
+   }
+  },
+  "s": 2.33,
+  "chars": 4249,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"af83c1048ca5a572\",\"saved_routes\":[{\"skill_id\":\"act_8fca36e40d72e2dd\",\"task\":\"Use the Ohm's law calculator to find the resistance in ohms for a current of {current} A at a voltage of {voltage} V\",\"params\":[\"current\",\"voltage\"],\"here\":false},{\"skill_id\":\"act_0c848e1b045adf75\",\"task\":\"Look at the Ohm's law calculator at endmemo and list the fields it has\",\"params\":[],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.endmemo.com/physics/ohmslaw.php\nTITLE: Ohm's Law Calculator -- EndMemo\nELEMENTS (use the number in `el`):\n[0] link \"ENDMEMO\"\n[1] textbox \"q\" type=search near \"ENDMEMO\"\n[2] button \"Search\" near \"ENDMEMO\" value=\"Search\"\n[3] link \"Home\" near \"Physics\" href=../index.php\n[4] link \"Physics\"\n[5] textbox \"a\" near \"Current (I):\"\n[6] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[7] textbox \"f\" near \"Voltage (V):\"\n[8] combobox \"fsel\" near \"mV\" value=\"V\" options=[\"V\", \"mV\", \"kV\", \"uV\"]\n[9] textbox \"m\" near \"Resistance (R):\"\n[10] combobox \"msel\" near \"Ohm (Ω)\" value=\"Ohm (Ω)\" options=[\"Ohm (Ω)\", \"milliOhm (mΩ)\", \"kiloOhm (kΩ)\", \"microOhm (uΩ)\", \"megaOhm (MΩ)\"]\n[11] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[12] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[13] textbox \"a\" near \"Current (I):\"\n[14] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[15] textbox \"f\" near \"Voltage (V):\"\n[16] combobox \"fsel\" near \"mV\" value=\"V\" options=[\"V\", \"mV\", \"kV\", \"uV\"]\n[17] textbox \"m\" near \"Power (P):\"\n[18] combobox \"msel\" near \"J (N.m)\" value=\"J (N.m)\" options=[\"J (N.m)\", \"kJ\", \"Watt Hours\", \"kW Hours\"]\n[19] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[20] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[21] textbox \"a\" near \"Current (I):\"\n[22] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[23] textbox \"f\" near \"Resistance (R):\"\n[24] combobox \"fsel\" near \"Ohm (Ω)\" value=\"Ohm (Ω)\" options=[\"Ohm (Ω)\", \"milliOhm (mΩ)\", \"kiloOhm (kΩ)\", \"microOhm (uΩ)\", \"megaOhm (MΩ)\"]\n[25] textbox \"m\" near \"Power (P):\"\n[26] combobox \"msel\" near \"J (N.m)\" value=\"J (N.m)\" options=[\"J (N.m)\", \"kJ\", \"Watt Hours\", \"kW Hours\"]\n[27] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[28] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[29] button \"Metal\" near \"Resistivity (Ω . m) at 20 °C\"\n[30] button \"Resistivity (Ω . m) at 20 °C\"\n[31] button \"Temperature coefficient [K-1]\"\n[32] button \"Silver\" near \"1.59 × 10-8\"\n[33] button \"1.59 × 10-8\"\n[34] button \"0.0038\" near \"Silver\"\n[35] button \"Copper\" near \"1.68 × 10-8\"\n[36] button \"1.68 × 10-8\"\n[37] button \"0.0039\" near \"Copper\"\n[38] button \"Gold\" near \"2.44 × 10-8\"\n[39] button \"2.44 × 10-8\"\n[40] button \"0.0034\" near \"Gold\"\n[41] button \"Aluminium\" near \"2.82 × 10-8\"\n[42] button \"2.82 × 10-8\"\n[43] button \"0.0039\" near \"Aluminium\"\n[89] link \"Home\" href=/index.php\n[91] link \"Biology\"\n[93] link \"Geometry, Trigonometry\"\n[97] link \"Chemistry\"\n[99] link \"Mathmatics\"\n[101] link \"Medical\"\n[103] link \"Algebra\"\n[105] link \"Unit Conversions\"\n[107] link \"Logarithm\"\n[116] link \"Terms of Use\" href=/terms.php\nPAGE TEXT:\nENDMEMO\nHome\n»\nPhysics\n»\nOhm's Law Calculator\nCurrent (I):\nVoltage (V):\nV\nmV\nkV\nuV\nResistance (R):\nOhm's Law Calculator with Power\nCurrent (I):\nVoltage (V):\nV\nmV\nkV\nuV\nPower (P):\nJ (N.m)\nkJ\nWatt Hours\nkW Hours\nOhm's Law Calculator with Current, Resistance and Power\nCurrent (I):\nResistance (R):\nPower (P):\nJ (N.m)\nkJ\nWatt Hours\nkW Hours\nOhm's Law states that the current through a conductor between two points is directly proportional to its resistance. Since current can be measured by power and voltage, Ohm's Law shows the relationship between the voltage (V), current (I), power (P) and resistance (R).\nOhm's Law formula is:\n  V = I * R\nOther two useful formulas:\n  P = I * V\n  P = I2 * R\nWhere:\n  V: Voltage, in Volts (V)\n  R: Resistance, in ohms (Ω)\n  I: Current, in Amps (A)\n  P: Power, in J\nMetal Resistivity Table\n»\tLogarithm\n»\tLinear Equations\n»\tQuadratic Equation\n»\tPermutation\n»\tCombination\nendmemo.com © 2026\nTerms of Use | Privacy | Home\n(65 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "af83c1048ca5a572",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 5,
+     "value": "3"
+    },
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "16"
+    },
+    {
+     "verb": "click",
+     "el": 11
+    }
+   ]
+  },
+  "s": 1.0,
+  "chars": 812,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"af83c1048ca5a572\",\"did\":[\"- fill textbox \\\"a\\\" = \\\"3\\\" -> ok\",\"- fill textbox \\\"m\\\" = \\\"16\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.endmemo.com/physics/ohmslaw.php\nTITLE: Ohm's Law Calculator -- EndMemo\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [4] link \"Physics\"\n- [5] textbox \"a\" near \"Current (I):\"\n+ [5] textbox \"a\" near \"Current (I):\" value=\"3\"\nafter: [6] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n- [7] textbox \"f\" near \"Voltage (V):\"\n+ [7] textbox \"f\" near \"Voltage (V):\" value=\"48\"\nafter: [8] combobox \"fsel\" near \"mV\" value=\"V\" options=[\"V\", \"mV\", \"kV\", \"uV\"]\n- [9] textbox \"m\" near \"Resistance (R):\"\n+ [9] textbox \"m\" near \"Resistance (R):\" value=\"16\"\nNEW ON THE PAGE:\nBox \"f\": 48"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "af83c1048ca5a572",
+   "answer": "48 V",
+   "evidence": "Box \"f\": 48"
+  },
+  "s": 0.07,
+  "chars": 364,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"af83c1048ca5a572\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.endmemo.com/physics/ohmslaw.php\nTITLE: Ohm's Law Calculator -- EndMemo\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "af83c1048ca5a572",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "48"
+    }
+   ]
+  },
+  "s": 0.03,
+  "chars": 221,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"af83c1048ca5a572\"}\n[7] textbox \"f\" near \"Voltage (V):\" value=\"48\"\n[84] button \"-0.048\" near \"Germanium\"\nBox \"f\": 48\nENDMEMO\nHome\n…\nGermanium\n4.6 × 10-1\n-0.048\nSilicon\n6.40 × 102"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "af83c1048ca5a572",
+   "answer": "48 V",
+   "evidence": "[7] textbox \"f\" near \"Voltage (V):\" value=\"48\""
+  },
+  "s": 0.05,
+  "chars": 329,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"af83c1048ca5a572\",\"error\":\"not proven: the line '[7] textbox \\\"f\\\" near \\\"Voltage (V):\\\" value=\\\"48\\\"' is not on the page\"}\nURL: https://www.endmemo.com/physics/ohmslaw.php\nTITLE: Ohm's Law Calculator -- EndMemo\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "af83c1048ca5a572",
+   "steps": []
+  },
+  "s": 0.03,
+  "chars": 7564,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"af83c1048ca5a572\",\"did\":[]}\nURL: https://www.endmemo.com/physics/ohmslaw.php\nTITLE: Ohm's Law Calculator -- EndMemo\nELEMENTS (use the number in `el`):\n[0] link \"ENDMEMO\" href=/index.php\n[1] textbox \"q\" type=search near \"ENDMEMO\"\n[2] button \"Search\" near \"ENDMEMO\" value=\"Search\"\n[3] link \"Home\" near \"Physics\" href=../index.php\n[4] link \"Physics\" near \"Home\" href=/physics/\n[5] textbox \"a\" near \"Current (I):\" value=\"3\"\n[6] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[7] textbox \"f\" near \"Voltage (V):\" value=\"48\"\n[8] combobox \"fsel\" near \"mV\" value=\"V\" options=[\"V\", \"mV\", \"kV\", \"uV\"]\n[9] textbox \"m\" near \"Resistance (R):\" value=\"16\"\n[10] combobox \"msel\" near \"Ohm (Ω)\" value=\"Ohm (Ω)\" options=[\"Ohm (Ω)\", \"milliOhm (mΩ)\", \"kiloOhm (kΩ)\", \"microOhm (uΩ)\", \"megaOhm (MΩ)\"]\n[11] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[12] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[13] textbox \"a\" near \"Current (I):\"\n[14] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[15] textbox \"f\" near \"Voltage (V):\"\n[16] combobox \"fsel\" near \"mV\" value=\"V\" options=[\"V\", \"mV\", \"kV\", \"uV\"]\n[17] textbox \"m\" near \"Power (P):\"\n[18] combobox \"msel\" near \"J (N.m)\" value=\"J (N.m)\" options=[\"J (N.m)\", \"kJ\", \"Watt Hours\", \"kW Hours\"]\n[19] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[20] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[21] textbox \"a\" near \"Current (I):\"\n[22] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[23] textbox \"f\" near \"Resistance (R):\"\n[24] combobox \"fsel\" near \"Ohm (Ω)\" value=\"Ohm (Ω)\" options=[\"Ohm (Ω)\", \"milliOhm (mΩ)\", \"kiloOhm (kΩ)\", \"microOhm (uΩ)\", \"megaOhm (MΩ)\"]\n[25] textbox \"m\" near \"Power (P):\"\n[26] combobox \"msel\" near \"J (N.m)\" value=\"J (N.m)\" options=[\"J (N.m)\", \"kJ\", \"Watt Hours\", \"kW Hours\"]\n[27] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[28] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[29] button \"Metal\" near \"Resistivity (Ω . m) at 20 °C\"\n[30] button \"Resistivity (Ω . m) at 20 °C\" near \"Metal\"\n[31] button \"Temperature coefficient [K-1]\" near \"Metal\"\n[32] button \"Silver\" near \"1.59 × 10-8\"\n[33] button \"1.59 × 10-8\" near \"Silver\"\n[34] button \"0.0038\" near \"Silver\"\n[35] button \"Copper\" near \"1.68 × 10-8\"\n[36] button \"1.68 × 10-8\" near \"Copper\"\n[37] button \"0.0039\" near \"Copper\"\n[38] button \"Gold\" near \"2.44 × 10-8\"\n[39] button \"2.44 × 10-8\" near \"Gold\"\n[40] button \"0.0034\" near \"Gold\"\n[41] button \"Aluminium\" near \"2.82 × 10-8\"\n[42] button \"2.82 × 10-8\" near \"Aluminium\"\n[43] button \"0.0039\" near \"Aluminium\"\n[44] button \"Calcium\" near \"3.36 × 10-8\"\n[45] button \"3.36 × 10-8\" near \"Calcium\"\n[46] button \"Tungsten\" near \"5.60 × 10-8\"\n[47] button \"5.60 × 10-8\" near \"Tungsten\"\n[48] button \"0.0045\" near \"Tungsten\"\n[49] button \"Zinc\" near \"5.90 × 10-8\"\n[50] button \"5.90 × 10-8\" near \"Zinc\"\n[51] button \"0.0037\" near \"Zinc\"\n[52] button \"Nickel\" near \"6.99 × 10-8\"\n[53] button \"6.99 × 10-8\" near \"Nickel\"\n[54] button \"0.006\" near \"Nickel\"\n[55] button \"Iron\" near \"1.0 × 10-7\"\n[56] button \"1.0 × 10-7\" near \"Iron\"\n[57] button \"0.005\" near \"Iron\"\n[58] button \"Platinum\" near \"1.06 × 10-7\"\n[59] button \"1.06 × 10-7\" near \"Platinum\"\n[60] button \"0.00392\" near \"Platinum\"\n[61] button \"Tin\" near \"1.09 × 10-7\"\n[62] button \"1.09 × 10-7\" near \"Tin\"\n[63] button \"0.0045\" near \"Tin\"\n[64] button \"Lead\" near \"2.2 × 10-7\"\n[65] button \"2.2 × 10-7\" near \"Lead\"\n[66] button \"0.0039\" near \"Lead\"\n[67] button \"Manganin\" near \"4.82 × 10-7\"\n[68] button \"4.82 × 10-7\" near \"Manganin\"\n[69] button \"0.000002\" near \"Manganin\"\n[70] button \"Constantan\" near \"4.9 × 10-7\"\n[71] button \"4.9 × 10-7\" near \"Constantan\"\n[72] button \"0.000008\" near \"Constantan\"\n[73] button \"Mercury\" near \"9.8 × 10-7\"\n[74] button \"9.8 × 10-7\" near \"Mercury\"\n[75] button \"0.0009\" near \"Mercury\"\n[76] button \"Nichrome\" near \"1.10 × 10-6\"\n[77] button \"1.10 × 10-6\" near \"Nichrome\"\n[78] button \"0.0004\" near \"Nichrome\"\n[79] button \"Carbon\" near \"3.5 × 10-5\"\n[80] button \"3.5 × 10-5\" near \"Carbon\"\n[81] button \"-0.0005\" near \"Carbon\"\n[82] button \"Germanium\" near \"4.6 × 10-1\"\n[83] button \"4.6 × 10-1\" near \"Germanium\"\n[84] button \"-0.048\" near \"Germanium\"\n[85] button \"Silicon\" near \"6.40 × 102\"\n[86] button \"6.40 × 102\" near \"Silicon\"\n[87] button \"-0.075\" near \"Silicon\"\n[88] button \"Home\"\n[89] link \"Home\" href=/index.php\n[90] button \"Biology\" near \"Geometry, Trigonometry\"\n[91] link \"Biology\" href=/bio/\n[92] button \"Geometry, Trigonometry\" near \"Biology\"\n[93] link \"Geometry, Trigonometry\" href=/geometry/\n[94] button \"Physics\" near \"Biology\"\n[95] link \"Physics\" near \"Biology\" href=/physics/\n[96] button \"Chemistry\" near \"Biology\"\n[97] link \"Chemistry\" href=/chem/\n[98] button \"Mathmatics\" near \"Biology\"\n[99] link \"Mathmatics\" href=/math/\n[100] button \"Medical\" near \"Biology\"\n[101] link \"Medical\"\n[102] button \"Algebra\" near \"Biology\"\n[103] link \"Algebra\"\n[104] button \"Unit Conversions\" near \"Biology\"\n[105] link \"Unit Conversions\" href=/convert/homepage.php\n[106] button \"Logarithm\" near \"» Logarithm\"\n[107] link \"Logarithm\" href=/algebra/log.php\n[108] button \"Linear Equations\" near \"» Linear Equations\"\n[109] link \"Linear Equations\" href=/algebra/xyvalues.php\n[110] button \"Quadratic Equation\" near \"» Quadratic Equation\"\n[111] link \"Quadratic Equation\" href=/math/quadratic.php\n[112] button \"Permutation\" near \"» Permutation\"\n[113] link \"Permutation\" href=/math/permutation.php\n[114] button \"Combination\" near \"» Combination\"\n[115] link \"Combination\" href=/math/combination.php\n[116] link \"Terms of Use\" href=/terms.php\n[117] link \"Privacy\" href=/privacy.php\n[118] link \"Home\" near \"endmemo.com © 2026\" href=/\nPAGE TEXT:\nBox \"f\": 48\nENDMEMO\nHome\n»\nPhysics\n»\nOhm's Law Calculator\n\n\nCurrent (I):\nA\nmA\nkA\nuA\nboit\nVoltage (V):\nV\nmV\nkV\nuV\nResistance (R):\nOhm (Ω)\nmilliOhm (mΩ)\nkiloOhm (kΩ)\nmicroOhm (uΩ)\nmegaOhm (MΩ)\n \n\n\nOhm's Law Calculator with Power\n\n\nCurrent (I):\nA\nmA\nkA\nuA\nboit\nVoltage (V):\nV\nmV\nkV\nuV\nPower (P):\nJ (N.m)\nkJ\nWatt Hours\nkW Hours\n \n\n\nOhm's Law Calculator with Current, Resistance and Power\n\n\nCurrent (I):\nA\nmA\nkA\nuA\nboit\nResistance (R):\nOhm (Ω)\nmilliOhm (mΩ)\nkiloOhm (kΩ)\nmicroOhm (uΩ)\nmegaOhm (MΩ)\nPower (P):\nJ (N.m)\nkJ\nWatt Hours\nkW Hours\n \n\n\n\n\n\nOhm's Law states that the current through a conductor between two points is directly proportional to its resistance. Since current can be measured by power and voltage, Ohm's Law shows the relationship between the voltage (V), current (I), power (P) and resistance (R).\n\nOhm's Law formula is:\n  V = I * R\nOther two useful formulas:\n  P = I * V\n  P = I2 * R\nWhere:\n  V: Voltage, in Volts (V)\n  R: Resistance, in ohms (Ω)\n  I: Current, in Amps (A)\n  P: Power, in J\n\n\n\n\nMetal Resistivity Table\n\n\nMetal\nResistivity (Ω . m) at 20 °C\nTemperature coefficient [K-1]\nSilver\n1.59 × 10-8\n0.0038\nCopper\n1.68 × 10-8\n0.0039\nGold\n2.44 × 10-8\n0.0034\nAluminium\n2.82 × 10-8\n0.0039\nCalcium\n3.36 × 10-8\nTungsten\n5.60 × 10-8\n0.0045\nZinc\n5.90 × 10-8\n0.0037\nNickel\n6.99 × 10-8\n0.006\nIron\n1.0 × 10-7\n0.005\nPlatinum\n1.06 × 10-7\n0.00392\nTin\n1.09 × 10-7\n0.0045\nLead\n2.2 × 10-7\n0.0039\nManganin\n4.82 × 10-7\n0.000002\nConstantan\n4.9 × 10-7\n0.000008\nMercury\n9.8 × 10-7\n0.0009\nNichrome\n1.10 × 10-6\n0.0004\nCarbon\n3.5 × 10-5\n-0.0005\nGermanium\n4.6 × 10-1\n-0.048\nSilicon\n6.40 × 102\n-0.075\n\tHome\n\n\tBiology\n\n\tGeometry, Trigonometry\n\n\tPhysics\n\n\tChemistry\n\n\tMathmatics\n\n\tMedical\n\n\tAlgebra\n\n\tUnit Conversions\n\n\n»\tLogarithm\n»\tLinear Equations\n»\tQuadratic Equation\n»\tPermutation\n»\tCombination\n\nendmemo.com © 2026\nTerms of Use | Privacy | Home"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "af83c1048ca5a572",
+   "answer": "48 V",
+   "evidence": "Box \"f\": 48"
+  },
+  "s": 0.05,
+  "chars": 3949,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"af83c1048ca5a572\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.endmemo.com/physics/ohmslaw.php\nTITLE: Ohm's Law Calculator -- EndMemo\nELEMENTS (use the number in `el`):\n[0] link \"ENDMEMO\"\n[1] textbox \"q\" type=search near \"ENDMEMO\"\n[2] button \"Search\" near \"ENDMEMO\" value=\"Search\"\n[3] link \"Home\" near \"Physics\" href=../index.php\n[4] link \"Physics\"\n[5] textbox \"a\" near \"Current (I):\" value=\"3\"\n[6] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[7] textbox \"f\" near \"Voltage (V):\" value=\"48\"\n[8] combobox \"fsel\" near \"mV\" value=\"V\" options=[\"V\", \"mV\", \"kV\", \"uV\"]\n[9] textbox \"m\" near \"Resistance (R):\" value=\"16\"\n[10] combobox \"msel\" near \"Ohm (Ω)\" value=\"Ohm (Ω)\" options=[\"Ohm (Ω)\", \"milliOhm (mΩ)\", \"kiloOhm (kΩ)\", \"microOhm (uΩ)\", \"megaOhm (MΩ)\"]\n[11] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[12] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[13] textbox \"a\" near \"Current (I):\"\n[14] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[15] textbox \"f\" near \"Voltage (V):\"\n[16] combobox \"fsel\" near \"mV\" value=\"V\" options=[\"V\", \"mV\", \"kV\", \"uV\"]\n[17] textbox \"m\" near \"Power (P):\"\n[18] combobox \"msel\" near \"J (N.m)\" value=\"J (N.m)\" options=[\"J (N.m)\", \"kJ\", \"Watt Hours\", \"kW Hours\"]\n[19] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[20] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[21] textbox \"a\" near \"Current (I):\"\n[22] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[23] textbox \"f\" near \"Resistance (R):\"\n[24] combobox \"fsel\" near \"Ohm (Ω)\" value=\"Ohm (Ω)\" options=[\"Ohm (Ω)\", \"milliOhm (mΩ)\", \"kiloOhm (kΩ)\", \"microOhm (uΩ)\", \"megaOhm (MΩ)\"]\n[25] textbox \"m\" near \"Power (P):\"\n[26] combobox \"msel\" near \"J (N.m)\" value=\"J (N.m)\" options=[\"J (N.m)\", \"kJ\", \"Watt Hours\", \"kW Hours\"]\n[27] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[28] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[29] button \"Metal\" near \"Resistivity (Ω . m) at 20 °C\"\n[30] button \"Resistivity (Ω . m) at 20 °C\"\n[31] button \"Temperature coefficient [K-1]\"\n[32] button \"Silver\" near \"1.59 × 10-8\"\n[33] button \"1.59 × 10-8\"\n[34] button \"0.0038\" near \"Silver\"\n[35] button \"Copper\" near \"1.68 × 10-8\"\n[36] button \"1.68 × 10-8\"\n[37] button \"0.0039\" near \"Copper\"\n[38] button \"Gold\" near \"2.44 × 10-8\"\n[39] button \"2.44 × 10-8\"\n[40] button \"0.0034\" near \"Gold\"\n[41] button \"Aluminium\" near \"2.82 × 10-8\"\n[42] button \"2.82 × 10-8\"\n[43] button \"0.0039\" near \"Aluminium\"\n[89] link \"Home\" href=/index.php\n[91] link \"Biology\"\n[93] link \"Geometry, Trigonometry\"\n[97] link \"Chemistry\"\n[99] link \"Mathmatics\"\n[101] link \"Medical\"\n[103] link \"Algebra\"\n[105] link \"Unit Conversions\"\n[107] link \"Logarithm\"\n[116] link \"Terms of Use\" href=/terms.php\nPAGE TEXT:\nENDMEMO\nHome\n»\nPhysics\n»\nOhm's Law Calculator\nCurrent (I):\nVoltage (V):\nV\nmV\nkV\nuV\nResistance (R):\nOhm's Law Calculator with Power\nCurrent (I):\nVoltage (V):\nV\nmV\nkV\nuV\nPower (P):\nJ (N.m)\nkJ\nWatt Hours\nkW Hours\nOhm's Law Calculator with Current, Resistance and Power\nCurrent (I):\nResistance (R):\nPower (P):\nJ (N.m)\nkJ\nWatt Hours\nkW Hours\nOhm's Law states that the current through a conductor between two points is directly proportional to its resistance. Since current can be measured by power and voltage, Ohm's Law shows the relationship between the voltage (V), current (I), power (P) and resistance (R).\nOhm's Law formula is:\n  V = I * R\nOther two useful formulas:\n  P = I * V\n  P = I2 * R\nWhere:\n  V: Voltage, in Volts (V)\n  R: Resistance, in ohms (Ω)\n  I: Current, in Amps (A)\n  P: Power, in J\nMetal Resistivity Table\n»\tLogarithm\n»\tLinear Equations\n»\tQuadratic Equation\n»\tPermutation\n»\tCombination\nendmemo.com © 2026\nTerms of Use | Privacy | Home\n(65 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "af83c1048ca5a572",
+   "answer": "48",
+   "evidence": "Box \"f\": 48"
+  },
+  "s": 0.15,
+  "chars": 148,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"48\",\"evidence\":\"Box \\\"f\\\": 48\",\"url\":\"https://www.endmemo.com/physics/ohmslaw.php\",\"by\":\"you\",\"saved\":true}"
+ }
+]

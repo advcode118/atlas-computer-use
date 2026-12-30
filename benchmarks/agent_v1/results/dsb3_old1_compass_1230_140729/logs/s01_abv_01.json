@@ -1,0 +1,52 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the ABV calculator with original gravity 1.055 and final gravity 1.012; what is the ABV by the easy method, in percent?",
+   "start_url": "https://www.brewunited.com/abv_calculator.php",
+   "values": {
+    "original_gravity": "1.055",
+    "final_gravity": "1.012"
+   }
+  },
+  "s": 4.3,
+  "chars": 3493,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"46d08593510bae74\"}\nURL: https://www.brewunited.com/abv_calculator.php\nTITLE: Homebrew Dad's Alcohol by Volume Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Log in\" href=/login.php\n[1] link \"Register\" href=/join.php\n[2] link \"Forum\" href=forumindex.php\n[3] link \"Blog Archives\" href=archives.php\n[4] link \"Articles\" href=articles.php\n[5] link \"Recipes\" href=recipes.php\n[6] link \"Utilities\" href=utilities.php\n[9] link \"Contact\"\n[13] link \"Homebrew Dad's Alcohol by Volume Calculator\"\n[14] textbox \"og\" near \"Original gravity:\" value=\"1.055\"\n[15] textbox \"fg\" near \"Original gravity:\" value=\"1.015\"\n[16] button \"Calculate ABV%\" near \"Original gravity:\" value=\"Calculate ABV%\"\n[24] link \"Priming Sugar Calculator\" near \"Online Yeast Starter Calculator\" href=priming_sugar_calculator.php\n[25] link \"Online Yeast Starter Calculator\" near \"Priming Sugar Calculator\" href=yeast_calculator.php\n[26] link \"Downloadable Yeast Starter Calculator\" near \"Priming Sugar Calculator\" href=downloadable_yeast_calculator.php\n[27] link \"Beer Calorie Calculator\" near \"Priming Sugar Calculator\" href=beer_calorie_calculator.php\n[28] link \"Gravity/Temperature Correction Tool\" near \"Priming Sugar Calculator\" href=gravity_adjustment_tool.php\n[29] link \"Alcohol by Volume Calculator\" near \"Priming Sugar Calculator\" href=abv_calculator.php\n[30] link \"Dilution/Boiloff Calculator\" near \"Priming Sugar Calculator\" href=dilution_boiloff_calculator.php\nPAGE TEXT:\na community of homebrewing - by homebrewers\n[ Log in ] [ Register ]\nLooking for homebrewing gift ideas? Check out our previous gift guides here or here!\nAlso, if you enjoy BrewUnited, please consider doing your Amazon shopping via our affiliate link!\nHomebrew Dad's Alcohol by Volume Calculator\nIt never hurts to have\nanother hydrometer on hand!\nThe most accurate ABV calculator on the internet.\nOriginal gravity: \nFinal gravity: \nThe amount of alcohol in your beer is determined by measuring your original gravity prior to fermentation, then your final gravity after fermentation is complete. Unless you add other fermentables (most often, fruit or additional sugars) after you take your original gravity reading - which have to be accounted for on their own - you can simply use these two number to calculate the amount of alcohol by volume. This is due to the fact that alcohol is less dense than water; therefore, as your wort ferments (and the sugars are converted to alcohol), the density of th\n…(further down)\nThe basic formula used by most homebrewers is pretty simple: ABV = (OG - FG) * 131.25.\nABV = alcohol by volume, OG = original gravity, and FG = final gravity. So, using this formula with a beer having an OG of 1.055 and a FG of 1.015, your ABV would be 5.25%.\n…(further down)\nABV = (ABW * (FG / .794) )\n…(further down)\nCredit for the math goes to Dr. Michael Hall, in his article entitled \"Brew by the Numbers - Add up What's in Your Beer\" (Zymurgy, summer 1995). Special thanks also go out to BYO magazine, Beersmith, and assorted internet blogs that I used for fact checking and confirming formula content.\n…(further down)\nSupport BrewUnited - Thanks!\nUseful Utilities\nPriming Sugar Calculator\nOnline Yeast Starter Calculator\nDownloadable Yeast Starter Calculator\nBeer Calorie Calculator\nGravity/Temperature Correction Tool\nAlcohol by Volume Calculator\nDilution/Boiloff Calculator\nGrain Database\nHop Database\n…(more text below)\n(47 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "46d08593510bae74",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 14,
+     "value": "1.055"
+    },
+    {
+     "verb": "fill",
+     "el": 15,
+     "value": "1.012"
+    },
+    {
+     "verb": "click",
+     "el": 16
+    }
+   ]
+  },
+  "s": 2.29,
+  "chars": 3776,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"46d08593510bae74\",\"did\":[\"- fill textbox \\\"og\\\" = \\\"1.055\\\" -> ok\",\"- fill textbox \\\"fg\\\" = \\\"1.012\\\" -> ok\",\"- click button \\\"Calculate ABV%\\\" -> ok\"]}\nURL: https://www.brewunited.com/abv_calculator.php\nTITLE: Homebrew Dad's Alcohol by Volume Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Log in\" href=/login.php\n[1] link \"Register\" href=/join.php\n[2] link \"Forum\" href=forumindex.php\n[3] link \"Blog Archives\" href=archives.php\n[4] link \"Articles\" href=articles.php\n[5] link \"Recipes\" href=recipes.php\n[6] link \"Utilities\" href=utilities.php\n[9] link \"Contact\"\n[13] link \"Homebrew Dad's Alcohol by Volume Calculator\"\n[14] textbox \"og\" near \"Your results\" value=\"1.055\"\n[15] textbox \"fg\" near \"Your results\" value=\"1.012\"\n[16] button \"Calculate ABV%\" value=\"Calculate ABV%\"\n[24] link \"Priming Sugar Calculator\" near \"Online Yeast Starter Calculator\" href=priming_sugar_calculator.php\n[25] link \"Online Yeast Starter Calculator\" near \"Priming Sugar Calculator\" href=yeast_calculator.php\n[26] link \"Downloadable Yeast Starter Calculator\" near \"Priming Sugar Calculator\" href=downloadable_yeast_calculator.php\n[27] link \"Beer Calorie Calculator\" near \"Priming Sugar Calculator\" href=beer_calorie_calculator.php\n[28] link \"Gravity/Temperature Correction Tool\" near \"Priming Sugar Calculator\" href=gravity_adjustment_tool.php\n[29] link \"Alcohol by Volume Calculator\" near \"Priming Sugar Calculator\" href=abv_calculator.php\n[30] link \"Dilution/Boiloff Calculator\" near \"Priming Sugar Calculator\" href=dilution_boiloff_calculator.php\nPAGE TEXT:\na community of homebrewing - by homebrewers\n[ Log in ] [ Register ]\nLooking for homebrewing gift ideas? Check out our previous gift guides here or here!\nAlso, if you enjoy BrewUnited, please consider doing your Amazon shopping via our affiliate link!\nHomebrew Dad's Alcohol by Volume Calculator\nIt never hurts to have\nanother hydrometer on hand!\nThe most accurate ABV calculator on the internet.\nYour results\nABV (easy method): 5.64%\nABV (accurate method): 5.64%\nOriginal gravity: \nFinal gravity: \nThe amount of alcohol in your beer is determined by measuring your original gravity prior to fermentation, then your final gravity after fermentation is complete. Unless you add other fermentables (most often, fruit or additional sugars) after you take your original gravity reading - which have to be accounted for on their own - you can simply use these two number to calculate the amount of alcohol by volume. This is due to the fact that alcohol is less dense than water; therefore, as your wort fe\n…(further down)\nThe basic formula used by most homebrewers is pretty simple: ABV = (OG - FG) * 131.25.\nABV = alcohol by volume, OG = original gravity, and FG = final gravity. So, using this formula with a beer having an OG of 1.055 and a FG of 1.015, your ABV would be 5.25%.\n…(further down)\nABV = (ABW * (FG / .794) )\n…(further down)\nCredit for the math goes to Dr. Michael Hall, in his article entitled \"Brew by the Numbers - Add up What's in Your Beer\" (Zymurgy, summer 1995). Special thanks also go out to BYO magazine, Beersmith, and assorted internet blogs that I used for fact checking and confirming formula content.\n…(further down)\nSupport BrewUnited - Thanks!\nUseful Utilities\nPriming Sugar Calculator\nOnline Yeast Starter Calculator\nDownloadable Yeast Starter Calculator\nBeer Calorie Calculator\nGravity/Temperature Correction Tool\nAlcohol by Volume Calculator\nDilution/Boiloff Calculator\nGrain Database\nHop Database\n…(more text below)\n(46 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nRandom Articles\nBrew in 90 Minutes - Modified Parti-gyle\nLiquid Yeast Storage Medium - Beer vs. Water\nDelicious Spent Grain Bread\nHow I Harvest Yeast for Future Brews"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "46d08593510bae74",
+   "answer": "5.64%",
+   "evidence": "ABV (easy method): 5.64%"
+  },
+  "s": 0.32,
+  "chars": 164,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"5.64%\",\"evidence\":\"ABV (easy method): 5.64%\",\"url\":\"https://www.brewunited.com/abv_calculator.php\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 64 F to Celsius on the temperature converter",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "values": {
+    "value": "64",
+    "from": "Fahrenheit",
+    "to": "Celsius"
+   },
+   "look": "Celsius"
+  },
+  "s": 2.17,
+  "chars": 1380,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5da3d0e76c70291a\",\"saved_routes\":[{\"skill_id\":\"act_fbd79f9a205a3994\",\"task\":\"Convert {value} degrees {from} to Celsius using the temperature converter\",\"params\":[\"from\",\"value\"],\"here\":false},{\"skill_id\":\"act_86ed7cf24f325eef\",\"task\":\"Use the temperature converter to convert {value} degrees {from} to degrees Celsius, two decimals.\",\"params\":[\"from\",\"value\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\nELEMENTS (use the number in `el`):\n[1] button \"English\"\n[2] textbox \"F\" near \"Fahrenheit\"\n[3] button \"Convert\" near \"Fahrenheit\"\n[4] textbox \"C\" near \"Celsius\"\n[5] button \"Convert\" near \"Celsius\"\n[6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" checked\n[9] link \"More Converters\" near \"Formula Conversion Table More Converters\" href=../index.html\nPAGE TEXT:\nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Co\n…\nLINES THAT SAY \"Celsius\":\n English \nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Convert\n rounded results\n(3 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the temperature converter to convert 64 degrees Fahrenheit to degrees Celsius, two decimals.",
+   "skill_id": "act_86ed7cf24f325eef",
+   "values": {
+    "value": "64",
+    "from": "Fahrenheit"
+   }
+  },
+  "s": 4.9,
+  "chars": 184,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"17.78\",\"evidence\":\"Box \\\"C\\\": 17.78\",\"url\":\"https://www.albireo.ch/temperatureconverter/\",\"by\":\"saved route\",\"skill_id\":\"act_86ed7cf24f325eef\"}"
+ }
+]

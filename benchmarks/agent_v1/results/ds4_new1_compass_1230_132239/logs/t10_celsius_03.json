@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 350 degrees Fahrenheit to Celsius on https://www.albireo.ch/temperatureconverter/",
+   "values": {
+    "value": "350",
+    "unit": "Fahrenheit"
+   },
+   "start_url": "https://www.albireo.ch/temperatureconverter/"
+  },
+  "s": 4.38,
+  "chars": 1218,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"ae2c0feab0bcbb39\",\"saved_steps\":{\"for\":\"Use the converter at https://www.albireo.ch/temperatureconverter/: how many degrees Celsius are {value} degrees {from}? Two decimals.\",\"done_with\":{\"value\":\"350\",\"from\":\"Fahrenheit\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\nELEMENTS (use the number in `el`):\n[1] button \"English\"\n[2] textbox \"F\" near \"Fahrenheit\" value=\"350\"\n[3] button \"Convert\" near \"Fahrenheit\"\n[4] textbox \"C\" near \"Celsius\" value=\"176.67\"\n[5] button \"Convert\" near \"Celsius\"\n[6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" unchecked\n[9] link \"More Converters\" near \"Formula Conversion Table More Converters\" href=../index.html\nPAGE TEXT:\nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Convert\nrounded results\nFormula Conversion Table More Converters\n© Copyright 1998 - 2020 Ch. Schlup / info@albireo.ch\n(3 more elements/text omitted; use look or steps=[])"
+ }
+]

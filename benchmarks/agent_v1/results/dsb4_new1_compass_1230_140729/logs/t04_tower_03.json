@@ -1,0 +1,39 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "How many storeys above ground does the Chrysler Building have, going by skyscrapercenter.com?",
+   "start_url": "https://www.skyscrapercenter.com/",
+   "values": {
+    "building": "Chrysler Building"
+   }
+  },
+  "s": 5.82,
+  "chars": 2394,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"79c27948b9f5aeb2\",\"saved_routes\":[{\"skill_id\":\"act_97e5b4f946fc35f3\",\"task\":\"Look up the building {building} on skyscrapercenter.com: how many floors does it have above ground?\",\"params\":[\"building\"],\"here\":false},{\"skill_id\":\"act_9439486284f662f8\",\"task\":\"Look up the building {building} on skyscrapercenter.com and find how many floors it has above ground\",\"params\":[\"building\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.skyscrapercenter.com/\nTITLE: The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] img \"Shanghai Skyline\"\n[10] link \"Building Details\" near \"Building Data\" href=/explore-data\n[11] link \"View Data\" near \"Building Data\" href=/explore-data\n[12] link \"Tallest Buildings\" href=/buildings\n[13] link \"View Data\" near \"Tallest Buildings\" href=/buildings\n[14] img \"Building Criteria\" near \"Building Criteria & Standards\"\n[15] link \"View Criteria\" near \"Building Criteria & Standards\" href=/criteria\n[16] link \"VIA 57 WEST\" href=/building/via-57-west/11584\n[22] link \"Comcast Technology Center\" href=/building/comcast-technology-center/16192\n[38] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nExplore the World of Skyscrapers\nIndexing millions of data points across thousands of individual skyscrapers, this interactive database from the Council on Vertical Urbanism allows both professional and non-professional users to access all official information on these modern marvels of engineering.\nBuilding Data\nAccess detailed information on thousands of individual skyscrapers around the world, and even create custom lists, graphs, and maps.\nView Data\nTallest Buildings\nDiscover the tallest structures on the planet— organized by city, country, region, function, material, and more.\nView Data\nBuilding Criteria & Standards\nLearn about the Council for Vertical Urbanism's process for determining official building heights and rankings.\nView Criteria\nIconic Skyscrapers\nExplore stunning architectural marvels worldwide.\nNEW YORK CITY\nVIA 57 WEST\nDUBAI\nMuseum of The Future\nLONDON\n8 Bishopsgate\nPHILADELPHIA\nComcast Technology Center\nBrowse by location\nIf you'd rather explore \n…(more text below)\n(26 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the building Chrysler Building on skyscrapercenter.com: how many floors does it have above ground?",
+   "values": {
+    "building": "Chrysler Building"
+   },
+   "skill_id": "act_97e5b4f946fc35f3"
+  },
+  "s": 34.28,
+  "chars": 3210,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f8d1255139c95069\",\"hint\":\"A saved route for a task like this already did 10 step(s) on this page:\\n  1. click link \\\"{building}\\\"\\n  2. wait = \\\"5\\\"\\n  3. goto = \\\"https://www.skyscrapercenter.com/building/chrysler-building/451\\\"\\n  4. wait = \\\"5\\\"\\n  5. wait = \\\"5\\\"\\n  6. goto = \\\"https://www.skyscrapercenter.com/building/chrysler-building/451\\\"\\n  7. goto = \\\"https://www.skyscrapercenter.com/search?q=Chrysler Building\\\"\\n  8. click link \\\"{building}\\\"\\nAll its steps passed, but the result it expected is not on the page.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.skyscrapercenter.com/building/chrysler-building/422\nTITLE: Chrysler Building - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] link \"<small> <a href='//images.skyscrapercenter.com/building/chryslerbldg-3b.jpg'></a\" href=//images.skyscrapercenter.com/building/chryslerbldg-3b.jpg\n[12] link \"<small> <a href='//images.skyscrapercenter.com/building/ny004.jpg'></a></small>\" href=//images.skyscrapercenter.com/building/ny004.jpg\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/chryslerbuilding_ext-loo\" href=//images.skyscrapercenter.com/building/chryslerbuilding_ext-lookingup_(c)stevenhenry.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/425lexington_ext-overall\" href=//images.skyscrapercenter.com/building/425lexington_ext-overall_(c)rainerviertlbock.jpg\n[17] link \"CVU DRAWING\"\n[18] link \"FACTS\"\n[19] img \"Login\" near \"METRICS\"\n[20] img \"Chrysler Building\" near \"HEIGHT\"\n[21] link \"BY LOCATION\"\n[22] img \"Login\" near \"BY FUNCTION\"\n[23] img \"Login\" near \"BY MATERIAL\"\n[24] link \"CVU MEMBER COMPANIES INVOLVED\" near \"ALL COMPANIES INVOLVED\"\n[26] link \"Tishman Speyer Properties\" href=/company/2062\n[27] link \"Abu Dhabi Investment Council\" href=/company/5608\n[29] link \"Dow Corning Corporation\" href=/company/5528\n[31] link \"A New York City Art Deco Staple is Getting A New Observation Deck\"\n[43] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\n173\nGLOBAL\nHEIGHT RANK\nChrysler Building\nNew York City\nOverview\nAbout\nCVU DRAWING\nFACTS\n METRICS\n HEIGHT\n1\nTo Tip:\n318.9 m / 1,046 ft\n2\nArchitectural:\n318.9 m / 1,046 ft\n3\nOccupied:\n252.3 m / 828 ft\n1\n2\n3\n   FLOORS\nAbove Ground\n77\nRankings\nBY LOCATION\nBY FUNCTION\nBY MATERIAL\n#\n173\nTallest in the World\n#\n21\nTallest in North America\n#\n20\nTallest in United States\n#\n12\nTallest in New York City\nConstruction Schedule\n1928\nConstruction Start\n1930\nCompleted\n2026\nRetrofit Start\nCVU MEMBER COMPANIES INVOLVED\nALL COMPANIES INVOLVED\nOriginal Companies Involved\nOwner\nCurrent\nTishman Speyer Properties\nPast\nAbu Dhabi Investment Council\nMaterial Supplier \nElevator\nOtis Elevator Company\nSealants\nDow Corning Corporation\nRetrofit Companies Involved\nDeveloper\nTishman Speyer Properties\nGlobal News\n28 May 2020\nA New York City Art Deco Staple is Getting A New Observation Deck\nIt’s the Chrysler Building’s time to shine. The Art Deco skyscraper, built in 1928, is getting a brand-new observa\n…(more text below)\n(24 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "f8d1255139c95069",
+   "answer": "77",
+   "evidence": "FLOORS Above Ground 77"
+  },
+  "s": 1.99,
+  "chars": 177,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"77\",\"evidence\":\"FLOORS Above Ground 77\",\"url\":\"https://www.skyscrapercenter.com/building/chrysler-building/422\",\"by\":\"you\",\"saved\":true}"
+ }
+]

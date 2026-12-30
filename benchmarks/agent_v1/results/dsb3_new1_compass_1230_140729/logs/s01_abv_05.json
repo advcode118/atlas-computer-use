@@ -1,0 +1,53 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the ABV calculator with original gravity 1.100 and final gravity 1.015; what is the ABV by the accurate method, in percent, to two decimals?",
+   "start_url": "https://www.brewunited.com/abv_calculator.php",
+   "values": {
+    "original_gravity": "1.100",
+    "final_gravity": "1.015"
+   },
+   "look": "accurate ABV"
+  },
+  "s": 8.11,
+  "chars": 2162,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d3f320512b130ddb\",\"saved_routes\":[{\"skill_id\":\"act_56c83bf46881403d\",\"task\":\"Use the ABV calculator with original gravity {original_gravity} and final gravity {final_gravity}; what is the ABV by the easy method, in percent, two decimals?\",\"params\":[\"final_gravity\",\"original_gravity\"],\"here\":false},{\"skill_id\":\"act_0bb5e2983e95acf1\",\"task\":\"Use the easy ABV calculator method on brewunited.com with original gravity {og} and final gravity {fg} to find percent alcohol by volume.\",\"params\":[\"fg\",\"og\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.brewunited.com/abv_calculator.php\nTITLE: Homebrew Dad's Alcohol by Volume Calculator\nELEMENTS (use the number in `el`):\n[13] link \"Homebrew Dad's Alcohol by Volume Calculator\"\n[14] textbox \"og\" near \"Original gravity:\" value=\"1.055\"\n[15] textbox \"fg\" near \"Original gravity:\" value=\"1.015\"\n[16] button \"Calculate ABV%\" near \"Original gravity:\" value=\"Calculate ABV%\"\n[24] link \"Priming Sugar Calculator\" near \"Online Yeast Starter Calculator\" href=priming_sugar_calculator.php\n[25] link \"Online Yeast Starter Calculator\" near \"Priming Sugar Calculator\" href=yeast_calculator.php\n[26] link \"Downloadable Yeast Starter Calculator\" near \"Priming Sugar Calculator\" href=downloadable_yeast_calculator.php\n[27] link \"Beer Calorie Calculator\" near \"Priming Sugar Calculator\" href=beer_calorie_calculator.php\n[28] link \"Gravity/Temperature Correction Tool\" near \"Priming Sugar Calculator\" href=gravity_adjustment_tool.php\n[29] link \"Alcohol by Volume Calculator\" near \"Priming Sugar Calculator\" href=abv_calculator.php\n[30] link \"Dilution/Boiloff Calculator\" near \"Priming Sugar Calculator\" href=dilution_boiloff_calculator.php\nPAGE TEXT:\na community of homebrewing - by homebrewers\n[ Log in ] [ Register ]\nLooking for homebrewing gift ideas? Check out our pr\n…\nLINES THAT SAY \"accurate ABV\":\nIt never hurts to have\nanother hydrometer on hand!\nThe most accurate ABV calculator on the internet.\nOriginal gravity: \nFinal gravity: \n(54 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "d3f320512b130ddb",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 14,
+     "value": "1.100"
+    },
+    {
+     "verb": "fill",
+     "el": 15,
+     "value": "1.015"
+    },
+    {
+     "verb": "click",
+     "el": 16
+    }
+   ]
+  },
+  "s": 3.25,
+  "chars": 1866,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"d3f320512b130ddb\",\"did\":[\"- fill textbox \\\"og\\\" = \\\"1.100\\\" -> ok\",\"- fill textbox \\\"fg\\\" = \\\"1.015\\\" -> ok\",\"- click button \\\"Calculate ABV%\\\" -> ok\"]}\nURL: https://www.brewunited.com/abv_calculator.php\nTITLE: Homebrew Dad's Alcohol by Volume Calculator\nELEMENTS (use the number in `el`):\n[13] link \"Homebrew Dad's Alcohol by Volume Calculator\"\n[14] textbox \"og\" near \"Your results\" value=\"1.100\"\n[15] textbox \"fg\" near \"Your results\" value=\"1.015\"\n[16] button \"Calculate ABV%\" value=\"Calculate ABV%\"\n[24] link \"Priming Sugar Calculator\" near \"Online Yeast Starter Calculator\" href=priming_sugar_calculator.php\n[25] link \"Online Yeast Starter Calculator\" near \"Priming Sugar Calculator\" href=yeast_calculator.php\n[26] link \"Downloadable Yeast Starter Calculator\" near \"Priming Sugar Calculator\" href=downloadable_yeast_calculator.php\n[27] link \"Beer Calorie Calculator\" near \"Priming Sugar Calculator\" href=beer_calorie_calculator.php\n[28] link \"Gravity/Temperature Correction Tool\" near \"Priming Sugar Calculator\" href=gravity_adjustment_tool.php\n[29] link \"Alcohol by Volume Calculator\" near \"Priming Sugar Calculator\" href=abv_calculator.php\n[30] link \"Dilution/Boiloff Calculator\" near \"Priming Sugar Calculator\" href=dilution_boiloff_calculator.php\nPAGE TEXT:\na community of homebrewing - by homebrewers\n[ Log in ] [ Register ]\nLooking for homebrewing gift ideas? Check out our pr\n…\nLINES THAT SAY \"accurate ABV\":\nIt never hurts to have\nanother hydrometer on hand!\nThe most accurate ABV calculator on the internet.\nYour results\nABV (easy method): 11.16%\n(55 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nABV (easy method): 11.16%\nABV (accurate method): 11.29%\nBru'n Water Primer\nDecoction Mashing: Taste the Magic\nDIY Universal Heating Element\nReviewing the Lavatools Javelin Digital Thermometer"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "d3f320512b130ddb",
+   "answer": "11.29%",
+   "evidence": "ABV (accurate method): 11.29%"
+  },
+  "s": 0.31,
+  "chars": 170,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"11.29%\",\"evidence\":\"ABV (accurate method): 11.29%\",\"url\":\"https://www.brewunited.com/abv_calculator.php\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Which weekday is Switzerland's National Day in 2026? Swiss National Day is on 1 August 2026.",
+   "start_url": "https://www.officeholidays.com/countries/switzerland",
+   "values": {
+    "country": "switzerland",
+    "year": "2026",
+    "holiday": "National Day"
+   },
+   "look": "National Day"
+  },
+  "s": 5.38,
+  "chars": 2538,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"95d513fcca505a76\",\"saved_routes\":[{\"skill_id\":\"act_7c3bd67153282b1a\",\"task\":\"Look up {country}'s holidays in {year} and find on which day of the week {holiday} falls.\",\"params\":[\"country\",\"holiday\",\"year\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.officeholidays.com/countries/switzerland\nTITLE: National Holidays in Switzerland in 2026 | Office Holidays\nELEMENTS (use the number in `el`):\n[0] button \"partners\" in dialog\n[1] button \"MORE OPTIONS\" in dialog\n[2] button \"DISAGREE\" in dialog\n[3] button \"AGREE\" near \"MORE OPTIONS\" in dialog\n[10] textbox \"q\"\n[16] link \"MORE\"\n[19] combobox \"year\" near \"Change year\" value=\"Change year\" options=[\"2026\"] (10 in all)\n[20] combobox \"region\" near \"Change year\" value=\"Select a Canton\" options=[\"Select a Canton\", \"Aargau\", \"Appenzell Ausserrhoden\", \"Appenzell Innerrhoden\", \"Basel-Landschaft\", \"Basel-Stadt\"] (27 in all)\n[25] link \"Restoration Day Dec 31, is tomorrow. Geneva only. Marks the restoration of the G\" href=/holidays/switzerland/geneva/switzerland-restoration-day\n[26] link \"The last day of the year in the Gregorian calendar is usually celebrated with pa\" href=/holidays/switzerland/glarus/new-years-eve\n[27] link \"New Year's Eve Dec 31, is tomorrow. The last day of the year in the Gregorian ca\" href=/holidays/switzerland/glarus/new-years-eve\n[28] link \"New Year's Day is a public holiday in all countries that observe the Gregorian c\" href=/holidays/switzerland/international-new-years-day\n[107] button \"National Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[108] button \"Regional Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[109] button \"Not a Public Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[110] button \"Government Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\nPAGE TEXT:\nPicture \"Thursday, Date\": 2026-01-01\nPicture \"Friday, Date\": 2026-01-02\nPicture \"Tuesday, Date\": 2026-01-06\nPicture \"Sun\n…\nLINES THAT SAY \"National Day\":\nTuesday\tJun 23\tFête d'Indépendance\tRegional Holiday\tJura\nMonday\tJun 29\tSaint Peter and Saint Paul\tRegional Holiday\tGraubünden, Ticino only\nSaturday\tAug 01\tNational Day\tNational Holiday\t\nSaturday\tAug 15\tAssumption Day\tRegional Holiday\tHoliday in 13 cantons\nSaturday\tAug 15\tAssumption Day\tRegional Holiday\tSeveral cantons\n(112 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "95d513fcca505a76",
+   "answer": "Saturday",
+   "evidence": "Saturday\tAug 01\tNational Day\tNational Holiday"
+  },
+  "s": 0.34,
+  "chars": 195,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Saturday\",\"evidence\":\"Saturday Aug 01 National Day National Holiday\",\"url\":\"https://www.officeholidays.com/countries/switzerland\",\"by\":\"you\",\"saved\":true}"
+ }
+]

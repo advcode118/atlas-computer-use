@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate the LC resonance frequency for an inductance of 820 nH and a capacitance of 22 pF using the LC Resonance Calculator.",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "values": {
+    "inductance": "820 nH",
+    "capacitance": "22 pF"
+   }
+  },
+  "s": 4.96,
+  "chars": 461,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"37.5\",\"answers\":\"Use the LC resonance calculator to find the resonant frequency in MHz for capacitance 22 pF and inductance 820 nH\",\"evidence\":\"Box \\\"F\\\": 37.5\",\"url\":\"https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\",\"by\":\"saved route\",\"skill_id\":\"act_0937672b02dbf299\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

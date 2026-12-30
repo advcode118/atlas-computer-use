@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the thermal conductivity of silver in W/(m K) on periodictable.com?",
+   "start_url": "https://periodictable.com/",
+   "values": {
+    "element": "silver",
+    "property": "thermal conductivity",
+    "unit": "W/(m K)"
+   },
+   "look": "silver thermal conductivity"
+  },
+  "s": 9.22,
+  "chars": 443,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"430 W/(m K)\",\"answers\":\"Find the technical data of silver on periodictable.com: its thermal conductivity in W/(m K)\",\"evidence\":\"Thermal Conductivity 430 W/(m K)\",\"url\":\"https://periodictable.com/Elements/047/data.html\",\"by\":\"saved route\",\"skill_id\":\"act_26fc87b946e5b3dc\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

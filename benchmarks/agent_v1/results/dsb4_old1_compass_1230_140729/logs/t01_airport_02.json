@@ -1,0 +1,66 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up airport KDEN on AirNav and find its surveyed elevation in feet",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KDEN"
+   },
+   "look": "surveyed elevation | elevation"
+  },
+  "s": 45.47,
+  "chars": 65,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"the page stopped reacting\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up airport KDEN on AirNav and find its surveyed elevation in feet",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KDEN"
+   },
+   "look": "surveyed elevation | elevation"
+  },
+  "s": 42.94,
+  "chars": 65,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"the page stopped reacting\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up airport KDEN on AirNav and find its surveyed elevation in feet",
+   "start_url": "https://www.airnav.com/airport/KDEN",
+   "values": {
+    "airport": "KDEN"
+   },
+   "look": "surveyed elevation | elevation"
+  },
+  "s": 47.69,
+  "chars": 5028,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7c13de21b8c373cd\",\"hint\":\"A saved route for a task like this already did 5 step(s) on this page:\\n  1. fill textbox \\\"Airport ID or name\\\" = \\\"KDEN\\\"\\n  2. click button \\\"submit\\\"\\n  3. wait = \\\"5\\\"\\n  4. goto = \\\"https://www.airnav.com/airport/KDEN\\\"\\n  5. wait = \\\"5\\\"\\nIts next step (goto = \\\"https://www.airnav.com/airport/{airport}/\\\") failed its check: no_change.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.airnav.com/airport/KDEN/\nTITLE: AirNav: KDEN - Denver International Airport\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" href=/\n[1] link \"Duncan Aviation - Near you to keep you flying\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=http://my.airnav.com/my\n[22] link \"1\" near \"2 pages: [1] [2] (510KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077AALLE.PDF\n[23] link \"2\" near \"2 pages: [1] [2] (510KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077AALLE_C.PDF\n[25] link \"1\" near \"2 pages: [1] [2] (450KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077CLASH.PDF\n[26] link \"2\" near \"2 pages: [1] [2] (450KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077CLASH_C.PDF\n[29] link \"1\" near \"2 pages: [1] [2] (438KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077FLATI.PDF\n[30] link \"2\" near \"2 pages: [1] [2] (438KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077FLATI_C.PDF\n[32] link \"1\" near \"2 pages: [1] [2] (300KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077LANDR.PDF\n[33] link \"2\" near \"2 pages: [1] [2] (300KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077LANDR_C.PDF\n[34] link \"1\" near \"2 pages: [1] [2] (314KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077LARKS.PDF\n[35] link \"2\" near \"2 pages: [1] [2] (314KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077LARKS_C.PDF\n[36] link \"1\" near \"2 pages: [1] [2] (454KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077LAWGR.PDF\n[37] link \"2\" near \"2 pages: [1] [2] (454KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077LAWGR_C.PDF\n[39] link \"1\" near \"2 pages: [1] [2] (483KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077LONGZ.PDF\n[40] link \"2\" near \"2 pages: [1] [2] (483KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/09077LONGZ_C.PDF\n[137] link \"Loc\"\n[138] link \"Ops\"\n[148] img \"Area around KDEN (Denver International Airport)\"\n[152] img \"Aerial photo of KDEN (Denver International Airport)\" near \"WARNING: Photo may not be current or correct\"\n[154] img \"Diagram of KDEN (Denver International Airport)\"\n[156] textbox \"distance_from\" near \"From to KDEN\"\n[157] button \"calculatedistance\" type=image near \"From to KDEN\"\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KDEN (Denver International Airport)\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n4276 users online  \nKDEN\tDenver International Airport\nDenver, Colorado, USA\t\nGOING TO DENVER?\nReserve a Hotel Room\nWhere will you pickup your Hertz vehicle?\n• Hertz location serving airline terminal\n• Hertz location serving airline terminal\nFAA INFORMATION EFFECTIVE 24 DECEMBER 2026\nLocation\nFAA Identifier: \tDEN\nLat/Long: \t39-51-42.0000N 104-40-23.4000W\n39-51.700000N 104-40.390000W\n39.8616667,-104.6731667\n(estimated)\nElevation: \t5433.8 ft. / 1656.2 m (surveyed)\nVariation: \t08E (2015)\nFrom city: \t16 miles NE of DENVER, CO\nTime zone: \tUTC -7 (UTC -6 during Daylight Saving Time)\nZip code: \t80249\nAirport Operations\nAirport use: \tOpen to the public\nActivation date: \t08/1993\nControl tower: \tyes\nARTCC: \tDENVER CENTER\nFSS: \tDENVER FLIGHT SERVICE STATION\nNOTAMs facility: \tDEN (NOTAM-D service available)\nAtte\n…(further down)\nLongitude: 104-41.765010W 104-41.795277W\nElevation: 5321.8 ft. 5327.0 ft.\nTraffic pattern: left left\n…(further down)\nFlying to Denver International Airport? Find the distance to fly.\nFrom to KDEN\nSunrise and sunset\nTimes for 30-Dec-2026\n…(further down)\nMETAR\nKDEN\n2nm SE 301353Z 20009KT 10SM BKN220 M01/M16 A2988 RMK AO2 SLP126 T10111161\nKCFO\n…(further down)\nTAF\nKDEN\n2nm SE 301120Z 3012/3118 20010KT P6SM FEW220 FM302100 VRB06KT P6SM SCT220 FM310300 22009KT P6SM SCT220\nKBKF\n…(further down)\nClick for the latest NOTAMs\nNOTAMs are issued by the DoD/FAA and will open in a separate window not controlled by AirNav.\nFBO, Fuel Providers, and Aircraft Ground Support\nBusiness Name\n…(further down)\nwww.flydenver.com\nCopyright © AirNav, LLC. All rights reserved. Privacy Policy Contact\nPicture \"More info about Signature Aviation\": independent\n…(more text below)\n(130 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7c13de21b8c373cd",
+   "answer": "5433.8 ft (surveyed)",
+   "evidence": "Elevation: \t5433.8 ft. / 1656.2 m (surveyed)"
+  },
+  "s": 0.22,
+  "chars": 2334,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"7c13de21b8c373cd\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.airnav.com/airport/KDEN/\nTITLE: AirNav: KDEN - Denver International Airport\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" href=/\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=http://my.airnav.com/my\n[156] textbox \"distance_from\" near \"From to KDEN\"\n[157] button \"calculatedistance\" type=image near \"From to KDEN\"\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KDEN (Denver International Airport)\nAirports Nav\n…\nLINES THAT SAY \"surveyed elevation | elevation\":\n39.8616667,-104.6731667\n(estimated)\nElevation: \t5433.8 ft. / 1656.2 m (surveyed)\nVariation: \t08E (2015)\nFrom city: \t16 miles NE of DENVER, CO\n…\nLatitude: \t39-53.747817N\t\t39-51.113210N\nLongitude: \t104-41.765010W\t\t104-41.795277W\nElevation: \t5321.8 ft.\t\t5327.0 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t173 magnetic, 181 true\t\t353 magnetic, 001 true\n…\nLatitude: \t39-50.456703N\t\t39-50.439445N\nLongitude: \t104-43.599383W\t\t104-41.036187W\nElevation: \t5350.2 ft.\t\t5355.0 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t082 magnetic, 090 true\t\t263 magnetic, 271 true\n…\nLatitude: \t39-52.653348N\t\t39-52.634615N\nLongitude: \t104-39.733778W\t\t104-37.169132W\nElevation: \t5354.3 ft.\t\t5294.4 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t083 magnetic, 091 true\t\t263 magnetic, 271 true\n…\nLatitude: \t39-53.822168N\t\t39-51.846238N\nLongitude: \t104-41.208330W\t\t104-41.231303W\nElevation: \t5349.9 ft.\t\t5353.7 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t173 magnetic, 181 true\t\t353 magnetic, 001 true\n…\nLatitude: \t39-51.897145N\t\t39-49.921178N\nLongitude: \t104-38.478265W\t\t104-38.502590W\nElevation: \t5328.1 ft.\t\t5370.0 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t173 magnetic, 181 true\t\t353 magnetic, 001 true\n…\nLatitude: \t39-51.674702N\t\t39-49.698770N\nLongitude: \t104-39.609268W\t\t104-39.633068W\nElevation: \t5377.9 ft.\t\t5433.8 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t173 magnetic, 181 true\t\t353 magnetic, 001 true\n(153 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7c13de21b8c373cd",
+   "answer": "5433.8 ft",
+   "evidence": "Elevation: 5433.8 ft. / 1656.2 m (surveyed)"
+  },
+  "s": 0.71,
+  "chars": 178,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"5433.8 ft\",\"evidence\":\"Elevation: 5433.8 ft. / 1656.2 m (surveyed)\",\"url\":\"https://www.airnav.com/airport/KDEN/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

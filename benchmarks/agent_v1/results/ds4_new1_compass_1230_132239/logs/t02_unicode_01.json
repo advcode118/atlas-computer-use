@@ -1,0 +1,282 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and find in which Unicode version it was added",
+   "start_url": "https://codepoints.net/U+20AC",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added"
+  },
+  "s": 29.34,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and find in which Unicode version it was added",
+   "start_url": "https://codepoints.net/",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added"
+  },
+  "s": 25.15,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC (euro sign) on codepoints.net and find in which Unicode version it was added",
+   "start_url": "https://codepoints.net/search?q=U%2B20AC",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added"
+  },
+  "s": 25.26,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and find in which Unicode version it was added",
+   "start_url": "https://codepoints.net/U+20AC",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added"
+  },
+  "s": 25.21,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and find in which Unicode version it was added",
+   "values": {
+    "codepoint": "U+20AC"
+   }
+  },
+  "s": 0.01,
+  "chars": 76,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"an action task needs a start address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and find in which Unicode version it was added",
+   "start_url": "https://codepoints.net/search?q=20AC",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added"
+  },
+  "s": 25.21,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and find in which Unicode version it was added",
+   "start_url": "https://codepoints.net/U+20AC",
+   "values": {
+    "codepoint": "U+20AC"
+   }
+  },
+  "s": 25.21,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and find in which Unicode version it was added",
+   "start_url": "http://codepoints.net/U+20AC",
+   "values": {
+    "codepoint": "U+20AC"
+   }
+  },
+  "s": 25.16,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and find in which Unicode version it was added",
+   "start_url": "https://codepoints.net/",
+   "values": {
+    "codepoint": "U+20AC"
+   }
+  },
+  "s": 25.26,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and find in which Unicode version it was added",
+   "start_url": "https://www.bing.com/search?q=codepoints.net+U%2B20AC+%22Unicode+version%22+added",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "U+20AC | Unicode"
+  },
+  "s": 2.63,
+  "chars": 856,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"44d97f0c24522566\"}\nURL: https://www.bing.com/search?q=codepoints.net+U%2B20AC+%22Unicode+version%22+added\nTITLE: codepoints.net U+20AC \"Unicode version\" added - Search\nELEMENTS (use the number in `el`):\n[0] button \"Skip to content\"\n[1] button \"Accessibility Feedback\"\n[3] button \"Create images\"\n[4] textbox \"Enter your search here – Search suggestions will show as you type\" type=search near \"Skip to content\" value=\"codepoints.net U+20AC \\\"Unicode version\\\" added\"\n[5] button \"Search using an image\"\n[6] button \"Search\"\n[7] button \"Microsoft Rewards\"\nPAGE TEXT:\n\n…\nLINES THAT SAY \"U+20AC | Unicode\":\nBox \"Enter your search here – Search suggestions will show as you type\": codepoints.net U+20AC \"Unicode version\" added\nSkip to content\nAccessibility Feedback\n(12 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "44d97f0c24522566",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "U+20AC | codepoints | Unicode version | added"
+    }
+   ]
+  },
+  "s": 0.02,
+  "chars": 391,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"44d97f0c24522566\"}\n[4] textbox \"Enter your search here – Search suggestions will show as you type\" type=search near \"Skip to content\" value=\"codepoints.net U+20AC \\\"Unicode version\\\" added\"\nBox \"Enter your search here – Search suggestions will show as you type\": codepoints.net U+20AC \"Unicode version\" added\nSkip to content\nAccessibility Feedback"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "44d97f0c24522566",
+   "steps": [
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "3"
+    },
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Unicode"
+    }
+   ]
+  },
+  "s": 3.78,
+  "chars": 923,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"44d97f0c24522566\",\"did\":[\"- wait = \\\"3\\\" -> ok\"]}\nURL: https://www.bing.com/search?q=codepoints.net+U%2B20AC+%22Unicode+version%22+added&rdr=1&rdrig=985B5172A02A4C368313F236DDB87EC5\nTITLE: codepoints.net U+20AC \"Unicode version\" added - Search\nELEMENTS (use the number in `el`):\n[0] button \"Skip to content\"\n[1] button \"Accessibility Feedback\"\n[3] button \"Create images\"\n[4] textbox \"Enter your search here – Search suggestions will show as you type\" type=search near \"Skip to content\" value=\"codepoints.net U+20AC \\\"Unicode version\\\" added\"\n[5] button \"Search using an image\"\n[6] button \"Search\"\n[7] button \"Microsoft Rewards\"\nPAGE TEXT:\n\n…\nLINES THAT SAY \"Unicode\":\nBox \"Enter your search here – Search suggestions will show as you type\": codepoints.net U+20AC \"Unicode version\" added\nSkip to content\nAccessibility Feedback\n(12 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "44d97f0c24522566",
+   "steps": []
+  },
+  "s": 0.02,
+  "chars": 2121,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"44d97f0c24522566\",\"did\":[]}\nURL: https://www.bing.com/search?q=codepoints.net+U%2B20AC+%22Unicode+version%22+added&rdr=1&rdrig=985B5172A02A4C368313F236DDB87EC5\nTITLE: codepoints.net U+20AC \"Unicode version\" added - Search\nELEMENTS (use the number in `el`):\n[0] button \"Skip to content\" near \"Accessibility Feedback\" href=#\n[1] button \"Accessibility Feedback\" near \"Skip to content\" href=#\n[2] link \"\" near \"Skip to content\" href=/?FORM=Z9FD1\n[3] button \"Create images\" near \"Skip to content\"\n[4] textbox \"Enter your search here – Search suggestions will show as you type\" type=search near \"Skip to content\" value=\"codepoints.net U+20AC \\\"Unicode version\\\" added\"\n[5] button \"Search using an image\" near \"Skip to content\"\n[6] button \"Search\" near \"Skip to content\"\n[7] button \"Microsoft Rewards\" near \"Rewards\" href=javascript:void(0)\n[8] link \"Profile Picture\" href=javascript:void(0)\n[9] link \"AI Mode\" href=/copilotsearch?q=codepoints.net+U%2b20AC+%22Unicode+version%22+added&FORM=CSSCOP\n[10] link \"All\" href=/?scope=web&FORM=HDRSC1\n[11] link \"Web\" href=/ck/a?!&&p=78938e5b6c14de9841501829ae1ce64124abc675f57facebba6e5b2dec9d3f6bJmltd\n[12] link \"Images\" href=/ck/a?!&&p=92f04bb790bd20ddf04ef2e71fa616187ca10256204bf4d938a4aca69974fa3cJmltd\n[13] link \"Videos\" href=/ck/a?!&&p=02c15c1a28959dcb8603cc9dd3c03f0488864476f9bec9e02ac0cc45e6064b65Jmltd\n[14] link \"Maps\" href=/ck/a?!&&p=53c8301cb64a3d48742b80747da6b0a54289b2cf8a51a55447dd28d751e7b6aaJmltd\n[15] link \"News\" href=/ck/a?!&&p=0130d4c4ccc42156b1f50c6eee11c4f28797de7e505648ff074ea7c7e412d0d0Jmltd\n[16] button \"More\" near \"AI ModeAllWebImagesVideosMapsNews\" href=javascript:void(0);\n[17] link \"Privacy\" href=/ck/a?!&&p=98ccc89ffb8537ac9ebe6898fd3e81a836456b476b089413c75efd99b82ba496Jmltd\n[18] link \"Terms\" href=/ck/a?!&&p=765090d5cf0939414685ed0f60b1eec82e610f4ac218e4b543bd0e122e9e405dJmltd\nPAGE TEXT:\nBox \"Enter your search here – Search suggestions will show as you type\": codepoints.net U+20AC \"Unicode version\" added\nSkip to content\nAccessibility Feedback\nRewards\nAI ModeAllWebImagesVideosMapsNews\nMore\nPrivacy\nTerms"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "44d97f0c24522566",
+   "steps": [
+    {
+     "verb": "see",
+     "el": -1,
+     "value": ""
+    }
+   ]
+  },
+  "s": 1.33,
+  "chars": 340,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"44d97f0c24522566\",\"picture\":\"1280x898 of the 1280x1600 window, from 0,0; for what is below it give the value \\\"0,898,1280x702\\\"; 13 images of this page could not be loaded any more, so a blank place or another picture may be wrong (act_start with picture=true loads them from the start)\"}\n[image]"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and find in which Unicode version it was added",
+   "start_url": "https://html.duckduckgo.com/html/?q=codepoints.net+U%2B20AC+unicode+version+added",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "U+20AC | Unicode"
+  },
+  "s": 2.14,
+  "chars": 479,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"bb1584832a2854b0\"}\nURL: https://html.duckduckgo.com/html/?q=codepoints.net+U%2B20AC+unicode+version+added\nTITLE: \nELEMENTS (use the number in `el`):\n[0] link \"email us\" href=mailto:error-lite+84f2@duckduckgo.com?subject=Error getting results\nPAGE TEXT:\nIf this persists, please email us.\nOur support email address includes an anonymized error code that helps us understand the context of your search.\n(No line says \"U+20AC | Unicode\".)"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and find in which Unicode version it was added",
+   "start_url": "https://web.archive.org/web/2025/https://codepoints.net/U+20AC",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added"
+  },
+  "s": 8.01,
+  "chars": 2490,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4b5944eafaca39ad\"}\nURL: https://web.archive.org/web/20250817181126/https://codepoints.net/U+20AC\nTITLE: U+20AC EURO SIGN: € – Unicode – Codepoints\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"U20AC\" rect=(172,509,134x183)\nELEMENTS (use the number in `el`):\n[8] button \"copy to clipboard\"\n[10] button \"embed this codepoint\"\n[17] button \"remove from favorites\" near \"Nº\"\n[20] button \"show more\"\n[22] link \"Unicode website\" near \"Reference rendering on Unicode.org\" href=https://util.unicode.org/UnicodeJsps/character.jsp?a=20AC\n[23] link \"Reference rendering on Unicode.org\" near \"Unicode website\" href=https://www.unicode.org/cgi-bin/refglyph?24-20AC\n[32] button \"show definition\" near \"Unicode Name (na)\"\n[34] button \"show definition\" near \"Unicode 1 Name (na1)\"\n[122] button \"show definition\" near \"Noncharacter Code Point (NChar)\"\n[160] button \"Close banner\" in frame \"donato-if\"\n[161] textbox \"Custom: $\" near \"$10\" in frame \"donato-if\"\n[162] checkbox \"I'll generously add $0.60 to cover fees.\" type=checkbox near \"Make this monthly\" value=\"on\" unchecked in frame \"donato-if\"\n[163] checkbox \"Make this monthly\" type=checkbox near \"I'll generously add $0.60 to cover fees.\" value=\"on\" unchecked in frame \"donato-if\"\n[164] button \"Continue\" in frame \"donato-if\"\nPAGE TEXT:\nPicture \"Source: Noto Sans\": Glyph for U+20AC\nHome\n: go to the homepage\nDong Sign\nCurrency Symbols\nKip Sign\nSource: Noto\n…\nLINES THAT SAY \"Unicode version | added\":\n share this codepoint\nembed this codepoint\nU+20AC was added in Unicode version 2.1 in 1998. It belongs to the block  Currency Symbols in the  Basic Multilingual Plane.\nThis character is a Currency Symbol and is commonly used, that is, in no specific script.\nThe glyph is not a composition. Its width in East Asian texts is determined by its context. It can be displayed wide or narrow. In bidirectional text it is written as end of a European number, e.g., a currency symbol, from left to right. When changing direction it is not mirrored. U+20AC prohibits a line break after it, if it is followed by a number. The glyph can be confused with one other glyph.\n…\nVertical Orientation (vo)\t\nR\nThis is Codepoints.net, a site dedicated to all things characters, letters and Unicode. Currently displaying Unicode version 16.0.0. Read more about this site.\nMastodon\nBlog\n(152 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20AC on codepoints.net and find in which Unicode version it was added",
+   "start_url": "https://codepoints.net/U+20AC",
+   "values": {
+    "codepoint": "U+20AC"
+   },
+   "look": "Unicode version | added"
+  },
+  "s": 26.18,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "4b5944eafaca39ad",
+   "answer": "Unicode version 2.1 (1998)",
+   "evidence": "U+20AC was added in Unicode version 2.1 in 1998. It belongs to the block  Currency Symbols in the  Basic Multilingual Plane."
+  },
+  "s": 0.34,
+  "chars": 404,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"4b5944eafaca39ad\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://web.archive.org/web/20250817181126/https://codepoints.net/U+20AC\nTITLE: U+20AC EURO SIGN: € – Unicode – Codepoints\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_close",
+  "args": {
+   "session_id": "44d97f0c24522566"
+  },
+  "s": 0.08,
+  "chars": 25,
+  "text": "{\"ok\":true,\"closed\":true}"
+ },
+ {
+  "tool": "act_close",
+  "args": {
+   "session_id": "bb1584832a2854b0"
+  },
+  "s": 0.04,
+  "chars": 25,
+  "text": "{\"ok\":true,\"closed\":true}"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "4b5944eafaca39ad",
+   "answer": "Unicode version 2.1",
+   "evidence": "U+20AC was added in Unicode version 2.1 in 1998. It belongs to the block  Currency Symbols in the  Basic Multilingual Plane."
+  },
+  "s": 0.57,
+  "chars": 303,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Unicode version 2.1\",\"evidence\":\"U+20AC was added in Unicode version 2.1 in 1998. It belongs to the block Currency Symbols in the Basic Multilingual Plane.\",\"url\":\"https://web.archive.org/web/20250817181126/https://codepoints.net/U+20AC\",\"by\":\"you\",\"saved\":true}"
+ }
+]

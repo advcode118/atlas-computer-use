@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator at https://www.manuelsweb.com/kg_lbs.htm: how many pounds are 80 kilograms?",
+   "start_url": "https://www.manuelsweb.com/kg_lbs.htm",
+   "values": {
+    "kilograms": "80"
+   },
+   "look": "pounds | result | 80"
+  },
+  "s": 5.3,
+  "chars": 194,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"176 lbs\",\"evidence\":\"Box \\\"answer\\\": 80 kg = 176 lbs\",\"url\":\"https://www.manuelsweb.com/kg_lbs.htm\",\"by\":\"saved route\",\"skill_id\":\"act_2a0af0221320ba81\"}"
+ }
+]

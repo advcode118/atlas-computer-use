@@ -1,0 +1,54 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the building Taipei 101 on skyscrapercenter.com: how tall is it in metres to the architectural top?",
+   "start_url": "https://www.skyscrapercenter.com/",
+   "values": {
+    "building": "Taipei 101"
+   },
+   "look": "Taipei 101"
+  },
+  "s": 3.17,
+  "chars": 2213,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9c91689330f71698\",\"saved_routes\":[{\"skill_id\":\"act_0c1086f6ae7d1613\",\"task\":\"Find the {building} on skyscrapercenter.com and how many floors it has above ground\",\"params\":[\"building\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.skyscrapercenter.com/\nTITLE: The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] img \"Shanghai Skyline\"\n[10] link \"Building Details\" near \"Building Data\" href=/explore-data\n[11] link \"View Data\" near \"Building Data\" href=/explore-data\n[12] link \"Tallest Buildings\" near \"Discover the tallest structures on the planet— organized by \" href=/buildings\n[13] link \"View Data\" near \"Tallest Buildings\" href=/buildings\n[14] img \"Building Criteria\" near \"Building Criteria & Standards\"\n[15] link \"View Criteria\" near \"Building Criteria & Standards\" href=/criteria\n[16] link \"Al Hamra Tower\" href=/building/al-hamra-tower/208\n[38] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nExplore the World of Skyscrapers\nIndexing millions of data points across thousands of individual skyscrapers, this interactive database from the Council on Vertical Urbanism allows both professional and non-professional users to access all official information on these modern marvels of engineering.\nBuilding Data\nAccess detailed information on thousands of individual skyscrapers around the world, and even create custom lists, graphs, and maps.\nView Data\nTallest Buildings\nDiscover the tallest structures on the planet— organized by city, country, region, function, material, and more.\nView Data\nBuilding Criteria & Standards\nLearn about the Council for Vertical Urbanism's process for determining official building heights and rankings.\nView Criteria\nIconic Skyscrapers\nExplore stunning architectural marvels worldwide.\nKUWAIT CITY\nAl Hamra Tower\nSEOUL\nShinsegae International\nTEL AVIV\n6 Remez Tower\nHO CHI MINH CITY\nBitexco Financial Tower\nBrowse by location\nIf you'd rather \n…(more text below)\n(No line says \"Taipei 101\".)\n(27 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the {building} on skyscrapercenter.com and its height in metres to the architectural top",
+   "values": {
+    "building": "Taipei 101"
+   },
+   "skill_id": "act_0c1086f6ae7d1613"
+  },
+  "s": 6.28,
+  "chars": 181,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"101\",\"evidence\":\"101\",\"url\":\"https://www.skyscrapercenter.com/building/taipei-101/117\",\"by\":\"saved route\",\"skill_id\":\"act_0c1086f6ae7d1613\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "On the Taipei 101 building page, find the height in metres to the architectural top",
+   "start_url": "https://www.skyscrapercenter.com/building/taipei-101/117",
+   "values": {
+    "building": "Taipei 101"
+   },
+   "look": "architectural top"
+  },
+  "s": 1.97,
+  "chars": 3281,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9fd0e3da297696f8\",\"saved_routes\":[{\"skill_id\":\"act_0c1086f6ae7d1613\",\"task\":\"Find the {building} on skyscrapercenter.com and how many floors it has above ground\",\"params\":[\"building\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.skyscrapercenter.com/building/taipei-101/117\nTITLE: TAIPEI 101 - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] tab \"News\" near \"Overview\"\n[12] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)ta\" href=//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)taipeifinancial.jpg\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/tp101.jpg'></a></small>\" href=//images.skyscrapercenter.com/building/tp101.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-main_(c)tai\" href=//images.skyscrapercenter.com/building/tapei101_ext-main_(c)taipeifinancial.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-mainup_(c)t\" href=//images.skyscrapercenter.com/building/tapei101_ext-mainup_(c)taipeifinancial.jpg\n[18] link \"CVU DRAWING\"\n[19] link \"FACTS\"\n[20] img \"Login\" near \"METRICS\"\n[21] img \"TAIPEI 101\" near \"HEIGHT\"\n[22] link \"BY LOCATION\"\n[23] img \"Login\" near \"BY FUNCTION\"\n[24] img \"Login\" near \"BY MATERIAL\"\n[25] link \"CVU MEMBER COMPANIES INVOLVED\"\n[26] link \"ALL COMPANIES INVOLVED\"\n[27] link \"Taipei Financial Center Corporation\" href=/company/542\n[28] link \"C.Y. Lee & Partners Architects/Planners\"\n[29] link \"Evergreen Consulting Engineering\"\n[30] link \"Thornton Tomasetti\"\n[35] link \"Lerch Bates\"\n[55] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\n11\nGLOBAL\nHEIGHT RANK\nTAIPEI 101\nTaipei\n METRICS\n HEIGHT\n1\nTo Tip:\n508 m / 1,667 ft\n2\nArchitectural:\n508 m / 1,667 ft\n3\nOccupied:\n438 m / 1,437 ft\n1\n2\n3\n   FLOORS\nAbove Ground\n101\nBelow Ground\n5\nRankings\nBY LOCATION\nBY FUNCTION\nBY MATERIAL\n#\n11\nTallest in the World\n#\n8\nTallest in Asia\n#\n1\nTallest in Taiwan\n#\n1\nTallest in Taipei\nConstruction Schedule\n1997\nProposed\n1999\nConstruction Start\n2004\nCompleted\n2009\nRetrofit Start\n2011\nRetrofit End\nCVU MEMBER COMPANIES INVOLVED\nALL COMPANIES INVOLVED\nOwner/Developer\nTaipei Financial Center Corporation\nArchitect\nDesign \nC.Y. Lee & Partners Architects/Planners\nStructural Engineer\nDesign \nEvergreen Consulting Engineering; Thornton Tomasetti\nProject Manager \nTurner International LLC\nContractor\nMain Contractor \nSamsung C&T Corporation\nOther Consultant \nBuilding Monitoring\nKinemetrics Inc.\nDamping\nMotioneering\nVertical Transportation\nLerch Bates\nWind\nRWDI\nMaterial Supplier \nCladding\nPermasteelisa Group\nConstruction Hoists\nAlimak Hek\nFaçade M\n…(further down)\nCTBUH In The Media: The Future of Skyscrapers: A Mile High, Slimmer Than Ever and Made from Wood\nHistory does not want for dizzying fantasies of tall buildings. From the Tower of Babel onwards, humanity has dreamed of ever-more wondrous skyscrapers, whether we...\nSee more\nLearn more about the Council on Vertical Urbanism\n…(more text below)\n(No line says \"architectural top\".)\n(33 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "9fd0e3da297696f8",
+   "answer": "508 m",
+   "evidence": "Architectural: 508 m / 1,667 ft"
+  },
+  "s": 0.18,
+  "chars": 182,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"508 m\",\"evidence\":\"Architectural: 508 m / 1,667 ft\",\"url\":\"https://www.skyscrapercenter.com/building/taipei-101/117\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,47 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up airport KATL on airnav.com and find its zip code",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KATL"
+   },
+   "look": "zip"
+  },
+  "s": 6.97,
+  "chars": 1970,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f4808ccaa0cf5fa3\",\"saved_routes\":[{\"skill_id\":\"act_9a5bb87cf4562b9a\",\"task\":\"Look up the airport {airport} on AirNav and find its surveyed elevation in feet.\",\"params\":[\"airport\"]},{\"skill_id\":\"act_5e7a08d34b37647e\",\"task\":\"Find the field elevation in feet for {airport} airport\",\"params\":[\"airport\"]},{\"skill_id\":\"act_45b8a80fcbdc0829\",\"task\":\"Find the elevation in feet above sea level of {name} ({airport}) on AirNav\",\"params\":[\"airport\",\"name\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.airnav.com/airports/\nTITLE: AirNav: Airport Information\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/\n[1] link \"Everest Fuels\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[11] textbox \"Airport ID or name\" near \"Identifier, name or city:\"\n[12] button \"submit\" type=image near \"Identifier, name or city:\"\n[22] link \"Contact\"\nPAGE TEXT:\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n5098 users online  \nAirport Information\nIdentifier, name or city: \t\t\nExamples: \tKBOS\nBOS\nVAN NUYS\t\n\tBrowse by U.S. State\nBrowse by country/territory\nAdvanced Search\nIdentifier Changes\nCopyright © AirNav, LLC. All rights reserved.\tPrivacy Policy  Contact\n(No line says \"zip\".)\n(13 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "f4808ccaa0cf5fa3",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "KATL"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 3.79,
+  "chars": 1121,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f4808ccaa0cf5fa3\",\"did\":[\"- fill textbox \\\"Airport ID or name\\\" = \\\"KATL\\\" -> ok\",\"- click button \\\"submit\\\" -> ok\"]}\nURL: https://www.airnav.com/airport/KATL\nTITLE: AirNav: KATL - Hartsfield/Jackson Atlanta International Airport\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" href=/\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[141] link \"Com\"\n[155] textbox \"distance_from\" near \"From to KATL\"\n[156] button \"calculatedistance\" type=image near \"From to KATL\"\n[157] link \"www.atlanta-airport.com\" href=/airportlink?5YE3J\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KATL (Hartsfield/Jackson Atlanta International A\n…\nLINES THAT SAY \"zip\":\nFrom city: \t7 miles S of ATLANTA, GA\nTime zone: \tUTC -5 (UTC -4 during Daylight Saving Time)\nZip code: \t30337\nAirport Operations\nAirport use: \tOpen to the public\n(151 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "f4808ccaa0cf5fa3",
+   "answer": "30337",
+   "evidence": "Zip code: \t30337"
+  },
+  "s": 0.4,
+  "chars": 145,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"30337\",\"evidence\":\"Zip code: 30337\",\"url\":\"https://www.airnav.com/airport/KATL\",\"by\":\"you\",\"saved\":true}"
+ }
+]

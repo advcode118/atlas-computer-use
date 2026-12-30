@@ -1,0 +1,56 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the technical data of iron on periodictable.com: its thermal conductivity in W/(m K)",
+   "start_url": "https://periodictable.com/",
+   "values": {
+    "element": "iron"
+   }
+  },
+  "s": 3.36,
+  "chars": 1279,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a347fb2ccd994907\"}\nURL: https://periodictable.com/\nTITLE: The Photographic Periodic Table of the Elements\nELEMENTS (use the number in `el`):\n[0] link \"Newest samples\"\n[1] link \"What you'll find on this site\"\n[2] link \"My Popular Science Column\"\n[3] link \"Buy Posters, Card Decks and Books!\" href=https://home.theodoregray.com/products\n[4] link \"Banner\" href=https://home.theodoregray.com/products\n[5] link \"periodic table posters\" href=https://home.theodoregray.com/products\n[9] link \"Hydrogen\"\n[34] link \"Iron\" href=Elements/026/index.html\n[158] textbox \"q\" near \"Website created with Mathematica Sponsored by\"\n[159] button \"Search\" near \"Website created with Mathematica Sponsored by\" value=\"Search\"\nPAGE TEXT:\nClick any element below to see more.\nNewest samples 28 October, 2017\nWhat you'll find on this site\nMy Popular Science Column\nBuy Posters, Card Decks and Books!\t\t\nDon't miss the most\nBeautiful periodic table\nposters and card decks plus\nreal elements and displays\nfrom the creators of this site.\t\nAbout Us    Students    Teachers    Scientists    Stock Photo & Video    Samples & Displays    The Wooden Periodic Table Table\nWebsite created with Mathematica Sponsored by\n(150 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a347fb2ccd994907",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 34
+    }
+   ]
+  },
+  "s": 1.83,
+  "chars": 3350,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a347fb2ccd994907\",\"did\":[\"- click link \\\"Iron\\\" -> ok\"]}\nURL: https://periodictable.com/Elements/026/index.html\nTITLE: Pictures, stories, and facts about the element Iron in the Periodic Table\nELEMENTS (use the number in `el`):\n[0] link \"H\" near \"H Home Background Color: He\" href=../../Elements/001/index.html\n[1] link \"Home\"\n[2] link \"He\" near \"H Home Background Color: He\" href=../../Elements/002/index.html\n[3] link \"Li\" near \"Li Be Iron Pictures Page Black White Gray B C N O F Ne\" href=../../Elements/003/index.html\n[4] link \"Be\" near \"Li Be Iron Pictures Page Black White Gray B C N O F Ne\" href=../../Elements/004/index.html\n[5] link \"Iron Pictures Page\" near \"Li Be Iron Pictures Page Black White Gray B C N O F Ne\" href=../../Elements/026/pictures.html\n[17] link \"Iron Technical Data\" near \"Na Mg Iron Technical Data Al Si P S Cl Ar\" href=../../Elements/026/data.html\n[26] link \"Iron Isotope Data\" near \"K Ca Iron Isotope Data Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As\" href=../../Isotopes/026.56/index.html\n[125] link \"Iron\" href=../../Items/026.32/index.html\n[130] link \"Full technical data\" href=data.html\n[135] link \"Iron Stainless steel Czochralski-grown monocrystal\" href=../../Items/026.68/index.html\n[143] link \"Iron Electrochemically machined washer\" href=../../Items/026.67/index.html\n[151] link \"Iron Very old horseshoe\" href=../../Items/026.66/index.html\nPAGE TEXT:\nH\t\t\t\tHome\tBackground Color:\t\t\t\t\t\t\tHe\nLi\tBe\t\t\tIron Pictures Page\tBlack White Gray\t\tB\tC\tN\tO\tF\tNe\nNa\tMg\t\t\tIron Technical Data\t\t\t\t\t\t\t\t\t\t\tAl\tSi\tP\tS\tCl\tAr\nK\tCa\t\t\tIron Isotope Data\tSc\tTi\tV\tCr\tMn\tFe\tCo\tNi\tCu\tZn\tGa\tGe\tAs\tSe\tBr\tKr\nRb\tSr\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tY\tZr\tNb\tMo\tTc\tRu\tRh\tPd\tAg\tCd\tIn\tSn\tSb\tTe\tI\tXe\nCs\tBa\tLa\tCe\tPr\tNd\tPm\tSm\tEu\tGd\tTb\tDy\tHo\tEr\tTm\tYb\tLu\tHf\tTa\tW\tRe\tOs\tIr\tPt\tAu\tHg\tTl\tPb\tBi\tPo\tAt\tRn\nFr\tRa\tAc\tTh\tPa\tU\tNp\tPu\tAm\tCm\tBk\tCf\tEs\tFm\tMd\tNo\tLr\tRf\tDb\tSg\tBh\tHs\tMt\tDs\tRg\tCn\tNh\tFl\tMc\tLv\tTs\tOg\nIron\nAtomic Weight\t \t55.845\nDensity\t \t7.874 g/cm3\nMelting Point\t \t1538 °C\nBoiling Point\t \t2861 °C\nFull technical data\nThis meteorite, part of one that fell in Xiquipilco, Mexico in ancient times, is made mostly of iron. Locals created iron tools from it for generations before the first samples made their way out in the 1700s.\nScroll down to see examples of Iron.\nClick here to buy a book, photographic periodic table poster, card deck, or 3D print based on the images you see here!\nLarger | Spin | 3D\tStainless steel Czoc\n…(further down)\nPurity: 98%\nClick here to buy a book, photographic periodic table poster, card deck, or 3D print based on the images you see here!\nLarger | Spin | 3D Nickel-iron meteorite.\nFrom the eBay listing:\n…(further down)\nPurity: >90%\nClick here to buy a book, photographic periodic table poster, card deck, or 3D print based on the images you see here!\nLarger | Spin | 3D Horseshoe.\nA horseshoe, classic application of iron.\n…(further down)\nClick here to buy a book, photographic periodic table poster, card deck, or 3D print based on the images you see here!\n…(further down)\nImagine that: An animal shape recreated in shiny gold crystals, and it's an entirely natural process. Amazing.\nTechnical details: This is a Pleurocerus Ammonite from the Jurassic age, found in Nuremburg, Germany.\nSource: indiana9 Fossils\nContributor: Theodore Gray\n…(more text below)\n(147 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a347fb2ccd994907",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 17
+    }
+   ]
+  },
+  "s": 2.48,
+  "chars": 3399,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a347fb2ccd994907\",\"did\":[\"- click link \\\"Iron Technical Data\\\" -> ok\"]}\nURL: https://periodictable.com/Elements/026/data.html\nTITLE: Technical data for the element Iron in the Periodic Table\nELEMENTS (use the number in `el`):\n[0] link \"H\" near \"H Home Background Color: He\" href=../../Elements/001/data.html\n[1] link \"Home\"\n[2] link \"He\" near \"H Home Background Color: He\" href=../../Elements/002/data.html\n[3] link \"Li\" near \"Li Be Iron Main Page Black White Gray B C N O F Ne\" href=../../Elements/003/data.html\n[4] link \"Be\" near \"Li Be Iron Main Page Black White Gray B C N O F Ne\" href=../../Elements/004/data.html\n[5] link \"Iron Main Page\" near \"Li Be Iron Main Page Black White Gray B C N O F Ne\" href=../../Elements/026/index.html\n[17] link \"Iron Pictures Page\" near \"Na Mg Iron Pictures Page Al Si P S Cl Ar\" href=../../Elements/026/pictures.html\n[26] link \"Iron Isotope Data\" near \"K Ca Iron Isotope Data Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As\" href=../../Isotopes/026.56/index.html\n[145] link \"Thermal Conductivity\" near \"Thermal Conductivity 79 W/(m K)\" href=../../Properties/A/ThermalConductivity.html\n[146] link \"Thermal Expansion\" near \"Thermal Expansion 0.0000118 K-1\" href=../../Properties/A/ThermalExpansion.html\n[157] link \"Thermal Conductivity\" near \"Thermal Conductivity 79 W/(m K)\" href=../../Properties/A/ThermalConductivity.html\n[158] link \"Thermal Expansion\" near \"Thermal Expansion 0.0000118 K-1\" href=../../Properties/A/ThermalExpansion.html\nPAGE TEXT:\nH\t\t\t\tHome\tBackground Color:\t\t\t\t\t\t\tHe\nLi\tBe\t\t\tIron Main Page\tBlack White Gray\t\tB\tC\tN\tO\tF\tNe\nNa\tMg\t\t\tIron Pictures Page\t\t\t\t\t\t\t\t\t\t\tAl\tSi\tP\tS\tCl\tAr\nK\tCa\t\t\tIron Isotope Data\tSc\tTi\tV\tCr\tMn\tFe\tCo\tNi\tCu\tZn\tGa\tGe\tAs\tSe\tBr\tKr\nRb\tSr\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tY\tZr\tNb\tMo\tTc\tRu\tRh\tPd\tAg\tCd\tIn\tSn\tSb\tTe\tI\tXe\nCs\tBa\tLa\tCe\tPr\tNd\tPm\tSm\tEu\tGd\tTb\tDy\tHo\tEr\tTm\tYb\tLu\tHf\tTa\tW\tRe\tOs\tIr\tPt\tAu\tHg\tTl\tPb\tBi\tPo\tAt\tRn\nFr\tRa\tAc\tTh\tPa\tU\tNp\tPu\tAm\tCm\tBk\tCf\tEs\tFm\tMd\tNo\tLr\tRf\tDb\tSg\tBh\tHs\tMt\tDs\tRg\tCn\tNh\tFl\tMc\tLv\tTs\tOg\nTechnical data for Iron\nClick any property name to see plots of that property for all the elements.\nOverview\nName\tIron\nSymbol\tFe\nAtomic Number\t26\nAtomic Weight\t55.845\nDensity\t7.874 g/cm3\nMelting Point\t1538 °C\nBoiling Point\t2861 °C\nThermal properties\nPhase\tSolid\nMelting Point\t1538 °C\nBoiling Point\t2861 °C\nAbsolute Melting Point\t1811 K\nAbsolute Boiling Point\t3134 K\nCritical Pressure\tN/A\nCritical Temperature\tN/A\nHeat of Fusion\t13.8 kJ/mol\nHeat of Vaporization\t347 kJ/mol\nSpecific Heat\t449 J/(kg K)[note]\nAdiabatic Index\tN/A\nNee\n…(further down)\nThermal Conductivity 79 W/(m K)\nThermal Expansion 0.0000118 K-1\nBulk physical properties\nDensity 7.874 g/cm3\n…(further down)\nSpeed of Sound 4910 m/s\nThermal Conductivity 79 W/(m K)\nThermal Expansion 0.0000118 K-1\nReactivity\nValence 3\n…(further down)\nGroup 8\nPeriod 4\nSeries Transition Metal\nElectron Configuration [Ar]4s23d6\n…(further down)\nElectrical Type Conductor\nElectrical Conductivity 1×107 S/m\nResistivity 9.700000000001×10-8 m Ω\nSuperconducting Point N/A\n…(further down)\n58Fe 0.282%\nNotes on the properties of Iron:\nSpecific Heat: Value given for solid phase.\nUp to date, curated data provided by Mathematica's ElementData function from Wolfram Research, Inc.\nClick here to buy a book, photographic periodic table poster, card deck, or 3D print based on the images you see here!\n…(more text below)\n(148 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "a347fb2ccd994907",
+   "answer": "79 W/(m K)",
+   "evidence": "Thermal Conductivity 79 W/(m K)"
+  },
+  "s": 0.16,
+  "chars": 179,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"79 W/(m K)\",\"evidence\":\"Thermal Conductivity 79 W/(m K)\",\"url\":\"https://periodictable.com/Elements/026/data.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

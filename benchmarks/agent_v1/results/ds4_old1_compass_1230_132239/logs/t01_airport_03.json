@@ -1,0 +1,31 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "How many feet above sea level is Seattle-Tacoma (KSEA), by the survey that https://www.airnav.com/airports/ gives?",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KSEA",
+    "name": "Seattle-Tacoma"
+   },
+   "look": "KSEA | elevation | above sea level"
+  },
+  "s": 4.86,
+  "chars": 1383,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"757e5dec6ec1f631\",\"saved_routes\":[{\"skill_id\":\"act_f6fe6b174ce74ed5\",\"task\":\"Look up airport {airport} on AirNav and find its surveyed elevation in feet\",\"params\":[\"airport\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.airnav.com/airports/\nTITLE: AirNav: Airport Information\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\"\n[1] link \"Duncan Aviation - Near you to keep you flying\"\n[2] link \"Airports\"\n[3] link \"Navaids\"\n[4] link \"Airspace Fixes\"\n[5] link \"Aviation Fuel\"\n[6] link \"Hotels\"\n[7] link \"AIRBOSS\"\n[8] link \"iPhone App\"\n[9] link \"My AirNav\" href=/members/login?return=//my.airnav.com/my\n[11] textbox \"Airport ID or name\" near \"Identifier, name or city:\"\n[12] button \"submit\" type=image near \"Identifier, name or city:\"\n[18] link \"Advanced Search\" href=/airports/search.html\nPAGE TEXT:\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n5111 users online  \nAirport Information\nIdentifier, name or city: \t\t\nExamples: \tKBOS\nBOS\nVAN NUYS\t\n\tBrowse by U.S. State\nBrowse by country/territory\nAdvanced Search\nIdentifier Changes\nCopyright © AirNav, LLC. All rights reserved.\tPrivacy Policy  Contact\n(No line says \"KSEA | elevation | above sea level\".)\n(10 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up airport KSEA on AirNav and find its surveyed elevation in feet",
+   "values": {
+    "airport": "KSEA"
+   },
+   "skill_id": "act_f6fe6b174ce74ed5",
+   "look": "elevation | above sea level | KSEA"
+  },
+  "s": 15.06,
+  "chars": 204,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"432.3 ft.\",\"evidence\":\"Elevation: 432.3 ft. / 131.8 m (surveyed)\",\"url\":\"https://www.airnav.com/airport/KSEA\",\"by\":\"saved route\",\"skill_id\":\"act_f6fe6b174ce74ed5\"}"
+ }
+]

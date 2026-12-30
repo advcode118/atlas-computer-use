@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the calculator at https://www.danielsoper.com/statcalc/calculator.aspx?id=44 to find the two-tailed p-value of a correlation of 0.42 with a sample size of 25. Four decimals.",
+   "start_url": "https://www.danielsoper.com/statcalc/calculator.aspx?id=44",
+   "values": {
+    "correlation": "0.42",
+    "sample_size": "25"
+   },
+   "look": "p-value | two-tailed"
+  },
+  "s": 9.04,
+  "chars": 221,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"0.03659362\",\"evidence\":\"Two-tailed probability: 0.03659362\",\"url\":\"https://www.danielsoper.com/statcalc/calculator.aspx?id=44\",\"by\":\"saved route\",\"skill_id\":\"act_e0edde7f14b4c40c\"}"
+ }
+]

@@ -1,0 +1,295 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the building The Shard on skyscrapercenter.com and find how many floors it has above ground",
+   "start_url": "https://www.skyscrapercenter.com/",
+   "values": {
+    "building": "The Shard"
+   },
+   "look": "The Shard floors"
+  },
+  "s": 7.91,
+  "chars": 1860,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9131bcbf007a7465\"}\nURL: https://www.skyscrapercenter.com/\nTITLE: The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] img \"Shanghai Skyline\"\n[10] link \"Building Details\" near \"Building Data\" href=/explore-data\n[11] link \"View Data\" near \"Building Data\" href=/explore-data\n[12] link \"Tallest Buildings\" href=/buildings\n[13] link \"View Data\" near \"Tallest Buildings\" href=/buildings\n[14] img \"Building Criteria\" near \"Building Criteria & Standards\"\n[15] link \"View Criteria\" near \"Building Criteria & Standards\" href=/criteria\n[16] link \"The Red Apple\" href=/building/the-red-apple/5579\n[38] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nExplore the World of Skyscrapers\nIndexing millions of data points across thousands of individual skyscrapers, this interactive database from the Council on Vertical Urbanism allows both professional and non-professional users to access all official information on these modern marvels of engineering.\nBuilding Data\nAccess detailed information on thousands of individual skyscrapers around the world, and even create custom lists, graphs, and maps.\nView Data\nTallest Buildings\nDiscover the tallest structures on the planet— organized by city, country, region, function, material, and more.\nView Data\nBuilding Criteria & Standards\nLearn about the Council for Vertical Urbanism's process for determining official building heights and rankings.\nView Criteria\nIconic Skyscrapers\nExplore stunning architectural marvels worldwide.\nROTTERDAM\nThe Red Apple\nPUTEAUX\nTrinity\nMUMBAI\nNathani Heights\nLONDON\n8 Bishopsgate\nBrowse by location\nIf you'd rather explore skyscrapers by city or countr\n…(more text below)\n(No line says \"The Shard floors\".)\n(27 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "9131bcbf007a7465",
+   "steps": [
+    {
+     "verb": "see",
+     "el": -1,
+     "value": ""
+    }
+   ]
+  },
+  "s": 0.18,
+  "chars": 339,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9131bcbf007a7465\",\"picture\":\"1280x898 of the 1280x1600 window, from 0,0; for what is below it give the value \\\"0,898,1280x702\\\"; 3 images of this page could not be loaded any more, so a blank place or another picture may be wrong (act_start with picture=true loads them from the start)\"}\n[image]"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "9131bcbf007a7465",
+   "steps": []
+  },
+  "s": 0.04,
+  "chars": 4435,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9131bcbf007a7465\",\"did\":[]}\nURL: https://www.skyscrapercenter.com/\nTITLE: The Skyscraper Center\nELEMENTS (use the number in `el`):\n[0] link \"Login\"\n[1] link \"Visit VerticalUrbanism.org\" href=https://verticalurbanism.org/\n[2] link \"Skyscraper Center Logo\" href=/\n[3] link \"Explore Data\" near \"Buildings\"\n[4] link \"Buildings\"\n[5] link \"Cities\"\n[6] link \"Companies\"\n[7] link \"Submit\" href=/portal\n[8] link \"Criteria\"\n[9] img \"Shanghai Skyline\"\n[10] link \"Building Details\" near \"Building Data\" href=/explore-data\n[11] link \"View Data\" near \"Building Data\" href=/explore-data\n[12] link \"Tallest Buildings\" href=/buildings\n[13] link \"View Data\" near \"Tallest Buildings\" href=/buildings\n[14] img \"Building Criteria\" near \"Building Criteria & Standards\"\n[15] link \"View Criteria\" near \"Building Criteria & Standards\" href=/criteria\n[16] link \"The Red Apple\" near \"ROTTERDAM\" href=/building/the-red-apple/5579\n[17] link \"The Red Apple\" near \"ROTTERDAM\" href=/building/the-red-apple/5579\n[18] link \"Trinity\" near \"PUTEAUX\" href=/building/trinity/22902\n[19] link \"Trinity\" near \"PUTEAUX\" href=/building/trinity/22902\n[20] link \"Nathani Heights\" near \"MUMBAI\" href=/building/nathani-heights/14465\n[21] link \"Nathani Heights\" near \"MUMBAI\" href=/building/nathani-heights/14465\n[22] link \"8 Bishopsgate\" near \"LONDON\" href=/building/8-bishopsgate/19424\n[23] link \"8 Bishopsgate\" near \"LONDON\" href=/building/8-bishopsgate/19424\n[24] link \"Explore City View\" href=/cities\n[25] link \"Explore Country View\" href=/countries\n[26] link \"Natural Earth\" near \"Highcharts.com © Natural Earth\" href=http://www.naturalearthdata.com\n[27] link \"Learn More\" href=https://verticalurbanism.org/\n[28] link \"Submit Data & Photos\" href=/portal\n[29] link \"FAQ\"\n[30] link \"Privacy Policy\" near \"© 2026 Council on Vertical Urbanism\" href=https://verticalurbanism.org/privacy-policy/\n[31] link \"X\" near \"© 2026 Council on Vertical Urbanism\" href=https://x.com/CVUrbanism\n[32] link \"Instagram\" href=https://www.instagram.com/verticalurbanism/\n[33] link \"YouTube\" href=https://www.youtube.com/channel/UCzBavRVklPYBdHW6ODuZ4sQ\n[34] link \"Facebook\" href=https://www.facebook.com/VerticalUrbanism/\n[35] link \"LinkedIn\" href=https://www.linkedin.com/company/council-on-vertical-urbanism/\n[36] link \"WeChat\" href=https://mp.weixin.qq.com/s/RLOqgvTosPoD8RLugaWqxQ\n[37] link \"Privacy Policy\" near \"We use cookies to improve your experience on our website. Re\" href=https://verticalurbanism.org/privacy-policy/\n[38] button \"Allow cookies\" near \"We use cookies to improve your experience on our website. Re\"\nPAGE TEXT:\nLogin\nVisit VerticalUrbanism.org\nExplore Data\nBuildings\nCities\nCompanies\nSubmit\nCriteria\nExplore the World of Skyscrapers\n\nIndexing millions of data points across thousands of individual skyscrapers, this interactive database from the Council on Vertical Urbanism allows both professional and non-professional users to access all official information on these modern marvels of engineering.\n\nBuilding Data\n\nAccess detailed information on thousands of individual skyscrapers around the world, and even create custom lists, graphs, and maps.\n\nView Data\nTallest Buildings\n\nDiscover the tallest structures on the planet— organized by city, country, region, function, material, and more.\n\nView Data\nBuilding Criteria & Standards\n\nLearn about the Council for Vertical Urbanism's process for determining official building heights and rankings.\n\nView Criteria\nIconic Skyscrapers\n\nExplore stunning architectural marvels worldwide.\n\nROTTERDAM\n\nThe Red Apple\n\nPUTEAUX\n\nTrinity\n\nMUMBAI\n\nNathani Heights\n\nLONDON\n\n8 Bishopsgate\nBrowse by location\n\nIf you'd rather explore skyscrapers by city or country, we've got you covered. These external tools let you search and compare the worlds tallest buildings by location.\n\nCities\n\nNarrow in on iconic towers across major cities.\n\nExplore City View\n\nCountries\n\nSee how countries stack up in the skyline race.\n\nExplore Country View\n\nHighcharts.com © Natural Earth\nLearn more about the Council on Vertical Urbanism\n\nDiscover how vertical living is shaping the next generation of urban environments. Explore insights, research, and global leadership in vertical urban development\n\nLearn More \n\n© 2026 Council on Vertical Urbanism\nSubmit Data & Photos\nFAQ\nPrivacy Policy\n\n We use cookies to improve your experience on our website. Review our Privacy Policy for more information.\n\nAllow cookies"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "9131bcbf007a7465",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 38
+    },
+    {
+     "verb": "click",
+     "el": 4
+    }
+   ]
+  },
+  "s": 4.13,
+  "chars": 3937,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9131bcbf007a7465\",\"did\":[\"- click button \\\"Allow cookies\\\" -> ok\",\"- click link \\\"Buildings\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/buildings\nTITLE: The 100 Tallest Completed Buildings in the World in 2026 - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] link \"Explore Data\" near \"Use the filters below to create a tallest buildings list. To\"\n[10] link \"CVU Height Criteria\" near \"Use the filters below to create a tallest buildings list. To\"\n[11] combobox \"status\" near \"Completed\" value=\"Completed\" options=[\"Completed\", \"Under Construction\", \"Proposed\", \"Future\", \"Demolished\"]\n[12] combobox \"material\" near \"All Materials\" value=\"All Materials\" options=[\"All Materials\", \"Composite\", \"Mixed-Material\", \"All-Concrete\", \"All-Steel\", \"Timber\"]\n[13] combobox \"function\" near \"All Functions\" value=\"All Functions\" options=[\"All Functions\", \"All-Residential\", \"All-Office\", \"All-Hotel\", \"Mixed-Use\"]\n[14] combobox \"location\" value=\"the World\" options=[\"the World\", \"Argentina\", \"Buenos Aires\", \"Australia\", \"Brisbane\", \"Gold Coast\"] (107 in all)\n[15] combobox \"year\" value=\"2026\" options=[\"2026\", \"2025\", \"2024\", \"2023\", \"2022\", \"2021\"] (142 in all)\n[16] link \"\" near \"COMPLETION\" href=https://ctbuh.org/resource/height#tab-building-status\n[21] link \"Burj Khalifa\" href=/building/burj-khalifa/3\n[45] link \"International Commerce Centre\" href=/building/international-commerce-centre/137\n[53] link \"Vincom Landmark 81\" href=/building/vincom-landmark-81/18192\n[95] link \"Zijin Financial Building\" href=/building/zijin-financial-building/24137\n[139] link \"Empire State Building\" href=/building/empire-state-building/261\nPAGE TEXT:\nBuildings\nCompanies\nTallest Buildings\nUse the filters below to create a tallest buildings list. To create detailed lists and outputs, use the Explore Data tool.\nFull definitions can be found in the CVU Height Criteria.\nThe 100 Tallest \n, \n, \nBuildings in \nin \nRANK\nNAME\nCITY\nSTATUS\nCOMPLETION\nHEIGHT\nFLOORS\nMATERIAL\nFUNCTION\n1\nBurj Khalifa\nDubai\n2010\n828 m / 2,717 ft\n163\nSteel Over Concrete\nOffice / Residential / Hotel\n2\nMenara Merdeka Maybank\nKuala Lumpur\n2023\n679 m / 2,227 ft\n118\nConcrete-Steel Composite\nHotel / Serviced Apartments / Office\n3\nShanghai Tower\nShanghai\n2015\n632 m / 2,073 ft\n128\nConcrete-Steel Composite\nHotel / Office\n4\nMakkah Royal Clock Tower\nMecca\n2012\n601 m / 1,972 ft\n120\nSteel Over Concrete\nServiced Apartments / Hotel / Retail\n5\nPing An Finance Center\nShenzhen\n2017\n599 m / 1,965 ft\n115\nConcrete-Steel Composite\nOffice\n6\nLotte World Tower\nSeoul\n2017\n555 m / 1,819 ft\n123\nConcrete-Steel Composite\nHotel / Residential / Office / Retail\n7\nOne World Trade Center\nNew York City\n…(further down)\n94\nConcrete-Steel Composite\nOffice\n8\n…(further down)\n111\nComposite\nHotel / Residential / Office\n8\n…(further down)\n97\nConcrete-Steel Composite\nHotel / Serviced Apartments / Office\n10\n…(further down)\n109\nConcrete-Steel Composite\nOffice\n11\n…(further down)\n101\nComposite\nOffice\n12\n…(further down)\n101\nConcrete-Steel Composite\nHotel / Office\n13\nInternational Commerce Centre\nHong Kong\n2010\n…(further down)\n108\nConcrete-Steel Composite\nHotel / Office\n14\n…(further down)\n101\nConcrete-Steel Composite\nHotel / Serviced Apartments / Office\n15\n…(further down)\n87\nConcrete-Steel Composite\nOffice\n17\n…(further down)\n81\nConcrete-Steel Composite\nHotel / Residential\n18\n…(further down)\n98\nConcrete-Steel Composite\nHotel / Office\n19\n…(further down)\n95\nConcrete-Steel Composite\nOffice\n20\n…(further down)\n94\nConcrete-Steel Composite\nHotel / Office\n21\n…(further down)\n88\nConcrete-Steel Composite\nOffice\n21\n…(further down)\nConcrete-Steel Composite\n…(further down)\n38\nZijin Financial Building\nNanjing\n2025\n…(further down)\n60\nEmpire State Building\nNew York City\n1931\n…(more text below)\n(No line says \"The Shard floors\".)\n(144 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "9131bcbf007a7465",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Search"
+    }
+   ]
+  },
+  "s": 0.14,
+  "chars": 330,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9131bcbf007a7465\"}\nOffice\nLearn more about the Council on Vertical Urbanism\nDiscover how vertical living is shaping the next generation of urban environments. Explore insights, research, and global leadership in vertical urban development\nLearn More \n© 2026 Council on Vertical Urbanism"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "9131bcbf007a7465",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.skyscrapercenter.com/search?q=the%20shard"
+    }
+   ]
+  },
+  "s": 0.57,
+  "chars": 1308,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9131bcbf007a7465\",\"note\":\"the site takes no more requests from here for now (too many in a short time). Wait some minutes, or use another source\",\"did\":[\"- goto = \\\"https://www.skyscrapercenter.com/search?q=the%20shard\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/search?q=the%20shard\nTITLE: Access denied | www.skyscrapercenter.com used Cloudflare to restrict access | www.skyscrapercenter.com | Cloudflare\nELEMENTS (use the number in `el`):\n[0] link \"this troubleshooting page\" href=https://developers.cloudflare.com/support/troubleshooting/ht…\n[1] button \"Yes\" near \"Was this page helpful? Yes No\"\n[2] button \"No\" near \"Was this page helpful? Yes No\"\n[3] button \"Click to reveal\" near \"Your IP: Click to reveal •\"\n[4] link \"Cloudflare\" href=https://www.cloudflare.com/5xx-error-landing\nPAGE TEXT:\nError 1015 Ray ID: a7219d639b2d003a • 2026-12-30 14:08:08 UTC\nWhat happened?\nThe owner of this website (www.skyscrapercenter.com) has banned you temporarily from accessing this website.\nPlease see this troubleshooting page for more details.\nWas this page helpful? Yes No\nCloudflare Ray ID: a7219d639b2d003a • Your IP: Click to reveal • Performance & security by Cloudflare\n(No line says \"The Shard floors\".)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "9131bcbf007a7465",
+   "steps": [
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    }
+   ]
+  },
+  "s": 32.38,
+  "chars": 591,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9131bcbf007a7465\",\"note\":\"the site takes no more requests from here for now (too many in a short time). Wait some minutes, or use another source\",\"did\":[\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/search?q=the%20shard\nTITLE: Access denied | www.skyscrapercenter.com used Cloudflare to restrict access | www.skyscrapercenter.com | Cloudflare\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "9131bcbf007a7465",
+   "steps": [
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "el": -1,
+     "value": "5"
+    }
+   ]
+  },
+  "s": 106.67,
+  "chars": 913,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9131bcbf007a7465\",\"note\":\"the site takes no more requests from here for now (too many in a short time). Wait some minutes, or use another source\",\"did\":[\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/search?q=the%20shard\nTITLE: Access denied | www.skyscrapercenter.com used Cloudflare to restrict access | www.skyscrapercenter.com | Cloudflare\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "9131bcbf007a7465",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.skyscrapercenter.com/building/the-shard/451"
+    }
+   ]
+  },
+  "s": 2.3,
+  "chars": 3259,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"9131bcbf007a7465\",\"did\":[\"- goto = \\\"https://www.skyscrapercenter.com/building/the-shard/451\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/the-shard/451\nTITLE: The Shard - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] tab \"News\" near \"Overview\"\n[12] link \"© Terri Meyer Boake\" href=//images.skyscrapercenter.com/building/shard_ext_overall2_(c…\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext_overall2_(c)te\" href=//images.skyscrapercenter.com/building/shard_ext_overall2_(c)terrimeyerboake.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext_overall1_(c)te\" href=//images.skyscrapercenter.com/building/shard_ext_overall1_(c)terrimeyerboake-0.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/the-shard_daniel-taylor1\" href=//images.skyscrapercenter.com/building/the-shard_daniel-taylor1.jpg\n[16] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext-top1_(c)philol\" href=//images.skyscrapercenter.com/building/shard_ext-top1_(c)philoldfield.jpg\n[19] link \"CVU DRAWING\"\n[20] link \"FACTS\"\n[21] img \"Login\" near \"METRICS\"\n[22] img \"The Shard\" near \"HEIGHT\"\n[23] link \"BY LOCATION\"\n[24] img \"Login\" near \"BY FUNCTION\"\n[25] img \"Login\" near \"BY MATERIAL\"\n[26] button \"2000 Proposed 2009 Construction Start 2013 Completed\"\n[27] link \"CVU MEMBER COMPANIES INVOLVED\" near \"ALL COMPANIES INVOLVED\"\n[29] link \"WSP Group\" href=/company/631\n[30] link \"Robert Bird Group\" href=/company/2044\n[31] link \"Arup\" href=/company/567\n[50] link \"See more\"\nPAGE TEXT:\nBuildings\nCompanies\n217\nGLOBAL\nHEIGHT RANK\nThe Shard\nLondon\n METRICS\n HEIGHT\n1\nTo Tip:\n306 m / 1,004 ft\n2\nArchitectural:\n306 m / 1,004 ft\n3\nOccupied:\n244.3 m / 802 ft\n1\n2\n3\n   FLOORS\nAbove Ground\n73\nBelow Ground\n3\nRankings\nBY LOCATION\nBY FUNCTION\nBY MATERIAL\n#\n217\nTallest in the World\n#\n8\nTallest in Europe\n#\n1\nTallest in United Kingdom\n#\n1\nTallest in London\nConstruction Schedule\n2000\nProposed\n2009\nConstruction Start\n2013\nCompleted\nCVU MEMBER COMPANIES INVOLVED\nALL COMPANIES INVOLVED\nStructural Engineer\nDesign \nWSP Group\nEngineer of Record \nRobert Bird Group\nMEP Engineer\nDesign \nArup\nProject Manager \nTurner & Townsend\nOther Consultant \nAcoustics\nWSP Group\nCost\nalinea Consulting; AECOM\nFaçade \nConnell Mott MacDonald; Permasteelisa Group\nFire\nArup; WSP | Parsons Brinckerhoff\nGeotechnical\nWSP Group\nQuantity Surveyor\nDavis Langdon\nTraffic\nWSP Group\nVertical Transportation\nLerch Bates Europe\nWind\nRWDI\nMaterial Supplier \nConstruction Hoists\nAlimak Hek\nElevator\nKONE\nFaçade Maintenance Equipmen\n…(further down)\nCVU Awards & Distinctions\nBest Tall Building, by Region 2013 Winner\n2013 CVU Awards\nGlobal News\n…(further down)\nCTBUH In The Media: The Future of Skyscrapers: A Mile High, Slimmer Than Ever and Made from Wood\nHistory does not want for dizzying fantasies of tall buildings. From the Tower of Babel onwards, humanity has dreamed of ever-more wondrous skyscrapers, whether we...\nSee more\nLearn more about the Council on Vertical Urbanism\n…(more text below)\n(No line says \"The Shard floors\".)\n(39 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "9131bcbf007a7465",
+   "answer": "73 floors above ground",
+   "evidence": "FLOORS Above Ground 73 Below Ground 3",
+   "params": [
+    {
+     "name": "building",
+     "value": "The Shard"
+    }
+   ]
+  },
+  "s": 1.8,
+  "chars": 378,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"9131bcbf007a7465\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.skyscrapercenter.com/building/the-shard/451\nTITLE: The Shard - The Skyscraper Center\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "9131bcbf007a7465",
+   "answer": "73",
+   "evidence": "Above Ground\n73",
+   "params": [
+    {
+     "name": "building",
+     "value": "The Shard"
+    }
+   ]
+  },
+  "s": 0.18,
+  "chars": 162,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"73\",\"evidence\":\"Above Ground 73\",\"url\":\"https://www.skyscrapercenter.com/building/the-shard/451\",\"by\":\"you\",\"saved\":true}"
+ }
+]

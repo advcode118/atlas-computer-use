@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find tungsten's thermal conductivity in W/(m K) according to its technical data on periodictable.com",
+   "start_url": "https://periodictable.com/",
+   "values": {
+    "element": "tungsten"
+   },
+   "look": "tungsten | thermal conductivity"
+  },
+  "s": 6.85,
+  "chars": 445,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"170 W/(m K)\",\"answers\":\"Find the technical data of tungsten on periodictable.com: its thermal conductivity in W/(m K)\",\"evidence\":\"Thermal Conductivity 170 W/(m K)\",\"url\":\"https://periodictable.com/Elements/074/data.html\",\"by\":\"saved route\",\"skill_id\":\"act_26fc87b946e5b3dc\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ }
+]

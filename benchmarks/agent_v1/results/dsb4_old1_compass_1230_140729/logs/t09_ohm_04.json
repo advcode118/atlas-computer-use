@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the Ohm's law calculator to find the resistance in ohms for 0.2 A and 9 V.",
+   "start_url": "https://www.endmemo.com/physics/ohmslaw.php",
+   "values": {
+    "current": "0.2",
+    "voltage": "9"
+   },
+   "look": "ohm"
+  },
+  "s": 4.67,
+  "chars": 417,
+  "text": "{\"ok\":true,\"status\":\"likely\",\"answer\":\"45\",\"answers\":\"Use the Ohm's law calculator to find the resistance in ohms of a heater that draws 0.2 A from 9 V.\",\"evidence\":\"Box \\\"m\\\": 45\",\"url\":\"https://www.endmemo.com/physics/ohmslaw.php\",\"by\":\"saved route\",\"skill_id\":\"act_948b57ce9a85a380\",\"note\":\"This is the answer to the task in `answers`. If you were asked something else, call act_start again with skill_id=\\\"new\\\"\"}"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "",
+   "answer": "45 ohms",
+   "evidence": "Box \"m\": 45"
+  },
+  "s": 0.0,
+  "chars": 109,
+  "text": "{\"ok\":false,\"status\":\"session_lost\",\"error\":\"no live session (it closed or timed out); call act_start again\"}"
+ }
+]

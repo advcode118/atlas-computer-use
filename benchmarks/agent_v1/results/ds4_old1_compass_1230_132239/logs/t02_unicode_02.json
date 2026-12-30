@@ -1,0 +1,172 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20B9 on codepoints.net: in which Unicode version was it added?",
+   "start_url": "https://codepoints.net/search?q=U%2B20B9",
+   "values": {
+    "char": "U+20B9"
+   }
+  },
+  "s": 28.13,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20B9 on codepoints.net: in which Unicode version was it added?",
+   "start_url": "https://codepoints.net/U+20B9",
+   "values": {
+    "char": "U+20B9"
+   }
+  },
+  "s": 25.12,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20B9 on codepoints.net: in which Unicode version was it added?",
+   "start_url": "https://codepoints.net/",
+   "values": {
+    "char": "U+20B9"
+   }
+  },
+  "s": 25.1,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20B9 on codepoints.net: in which Unicode version was it added?",
+   "start_url": "https://codepoints.net/U+20B9",
+   "values": {
+    "char": "U+20B9"
+   },
+   "look": "added | Unicode"
+  },
+  "s": 25.1,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20B9 on codepoints.net: in which Unicode version was it added?",
+   "start_url": "http://codepoints.net/U+20B9",
+   "values": {
+    "char": "U+20B9"
+   }
+  },
+  "s": 25.11,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20B9 on codepoints.net: in which Unicode version was it added?",
+   "start_url": "https://codepoints.net/search?q=%E2%82%B9",
+   "values": {
+    "char": "U+20B9"
+   }
+  },
+  "s": 25.1,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20B9 on codepoints.net: in which Unicode version was it added?",
+   "start_url": "https://www.codepoints.net/U+20B9",
+   "values": {
+    "char": "U+20B9"
+   }
+  },
+  "s": 25.09,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20B9 on codepoints.net: in which Unicode version was it added?",
+   "start_url": "https://codepoints.net/",
+   "values": {
+    "char": "U+20B9"
+   }
+  },
+  "s": 25.1,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20B9 on codepoints.net: in which Unicode version was it added?",
+   "start_url": "https://codepoints.net/search?q=U%2B20B9",
+   "values": {
+    "char": "U+20B9"
+   }
+  },
+  "s": 25.1,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20B9 on codepoints.net: in which Unicode version was it added?",
+   "values": {
+    "char": "U+20B9"
+   }
+  },
+  "s": 0.0,
+  "chars": 76,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"an action task needs a start address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20B9 on codepoints.net: in which Unicode version was it added?",
+   "start_url": "https://codepoints.net/U+20B9",
+   "values": {
+    "char": "U+20B9"
+   }
+  },
+  "s": 25.1,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20B9 on codepoints.net: in which Unicode version was it added?",
+   "start_url": "https://codepoints.net/search?q=20B9",
+   "values": {
+    "char": "U+20B9"
+   }
+  },
+  "s": 25.11,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the character U+20B9 on codepoints.net: in which Unicode version was it added?",
+   "start_url": "https://codepoints.net/U+20B9",
+   "values": {
+    "char": "U+20B9"
+   },
+   "look": "Unicode 6.0"
+  },
+  "s": 25.11,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ }
+]

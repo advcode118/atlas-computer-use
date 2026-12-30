@@ -1,0 +1,36 @@
+[
+ {
+  "tool": "act_start",
+  "args": "{\"task\": \"How many floors above ground does the Empire State Building have? Find it on skyscrapercenter.com.\", \"start_url\": \"https://www.skyscrapercenter.com/\", \"look\": \"Empire State Building\", \"values\": {\"building\": \"Empire State Building\"}}",
+  "s": 120.02,
+  "chars": 14,
+  "text": "error: Empty: "
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the Empire State Building on skyscrapercenter.com and tell me how many floors above ground it has.",
+   "look": "Empire State Building",
+   "values": {
+    "building": "Empire State Building"
+   }
+  },
+  "s": 0.0,
+  "chars": 76,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"an action task needs a start address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": "{\"task\": \"Find the Empire State Building on skyscrapercenter.com and tell me how many floors above ground it has.\", \"start_url\": \"https://www.skyscrapercenter.com/\", \"look\": \"Empire State Building\", \"values\": {\"building\": \"Empire State Building\"}}",
+  "s": 120.0,
+  "chars": 14,
+  "text": "error: Empty: "
+ },
+ {
+  "tool": "act_start",
+  "args": "{\"task\": \"Find the Empire State Building on skyscrapercenter.com and tell me how many floors above ground it has.\", \"start_url\": \"https://www.skyscrapercenter.com/building/empire-state-building/261\", \"look\": \"floors\", \"values\": {\"building\": \"Empire State Building\"}}",
+  "s": 120.01,
+  "chars": 14,
+  "text": "error: Empty: "
+ }
+]

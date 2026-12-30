@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the LC Resonance Calculator: resonant frequency in MHz for capacitance 47 pF and inductance 330 nH",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "values": {
+    "capacitance": "47 pF",
+    "inductance": "330 nH"
+   },
+   "look": "MHz | frequency | resonant"
+  },
+  "s": 6.7,
+  "chars": 206,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"40.4\",\"evidence\":\"Box \\\"F\\\": 40.4\",\"url\":\"https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\",\"by\":\"saved route\",\"skill_id\":\"act_fd1d9cf587f1c885\"}"
+ }
+]

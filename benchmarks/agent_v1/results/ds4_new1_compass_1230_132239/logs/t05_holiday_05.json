@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the holidays of Japan in 2026 and find which holiday is on 5 May",
+   "start_url": "https://www.officeholidays.com/countries/japan/",
+   "values": {
+    "country": "Japan",
+    "year": "2026",
+    "date": "5 May"
+   },
+   "look": "May"
+  },
+  "s": 5.6,
+  "chars": 3228,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7d0912a003c29463\",\"saved_routes\":[{\"skill_id\":\"act_7c3bd67153282b1a\",\"task\":\"Look up {country}'s holidays in {year} and find on which day of the week {holiday} falls.\",\"params\":[\"country\",\"holiday\",\"year\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.officeholidays.com/countries/japan/\nTITLE: National Holidays in Japan in 2026 | Office Holidays\nELEMENTS (use the number in `el`):\n[0] button \"partners\" in dialog\n[1] button \"MORE OPTIONS\" in dialog\n[2] button \"DISAGREE\" in dialog\n[3] button \"AGREE\" near \"MORE OPTIONS\" in dialog\n[10] textbox \"q\"\n[16] link \"MORE\"\n[19] combobox \"year\" near \"Change year\" value=\"Change year\" options=[\"2026\"] (10 in all)\n[23] link \"New Year's Day is a public holiday in all countries that observe the Gregorian c\" href=/holidays/japan/international-new-years-day\n[24] link \"New Year's Day Jan 1, is in 2 days. New Year's Day is a public holiday in all co\" href=/holidays/japan/international-new-years-day\n[25] link \"The day honors young Japanese who will reach the age of majority at any point du\" href=/holidays/japan/coming-of-age-day\n[26] link \"Coming-of-Age Day Jan 11, is in 12 days. The day honors young Japanese who will \" href=/holidays/japan/coming-of-age-day\n[91] button \"National Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[92] button \"Regional Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[93] button \"Not a Public Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[94] button \"Government Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[98] link \"Holiday Definitions\" href=/about/definitions\nPAGE TEXT:\nPicture \"Thursday, Date\": 2026-01-01\nPicture \"Monday, Date\": 2026-01-12\nPicture \"Wednesday, Date\": 2026-02-11\nPicture \"M\n…\nLINES THAT SAY \"May\":\nPicture \"Thursday, Date\": 2026-08-13\nWe value your privacy\nWe and our partners store and/or access information on a device, such as cookies and process personal data, such as unique identifiers and standard information sent by a device for personalised advertising and content, advertising and content measurement, audience research and services development. With your permission we and our partners may use precise geolocation data and identification through\nPlease note that this website/app uses one or more Google services and may gather and store information including but not limited to your visit or usage behaviour. You may click to grant or deny consent to Google and its third-party tags to use your data for below specified purposes in below Google consent section.\nMORE OPTIONS\nDISAGREE\n…\nFriday\tMar 20\tVernal Equinox Day\tNational Holiday\tMarch 20 or March 21\nWednesday\tApr 29\tShowa Day\tNational Holiday\tPart of Golden Week\nMonday\tMay 04\tGreenery Day\tNational Holiday\tPart of Golden Week\nTuesday\tMay 05\tChildren's Day\tNational Holiday\tPart of Golden Week\nWednesday\tMay 06\tConstitution Memorial Day (in lieu)\tNational Holiday\tPart of Golden Week\nMonday\tJul 20\tMarine Day\tNational Holiday\t3rd Monday of July\n(96 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7d0912a003c29463",
+   "answer": "Children's Day",
+   "evidence": "Tuesday\tMay 05\tChildren's Day\tNational Holiday\tPart of Golden Week"
+  },
+  "s": 0.37,
+  "chars": 217,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Children's Day\",\"evidence\":\"Tuesday May 05 Children's Day National Holiday Part of Golden Week\",\"url\":\"https://www.officeholidays.com/countries/japan/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

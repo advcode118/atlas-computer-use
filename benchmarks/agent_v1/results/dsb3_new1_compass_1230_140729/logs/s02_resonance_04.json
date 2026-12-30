@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "LC resonance calculator: capacitance 15 pF, inductance 100 nH, find resonant frequency in MHz",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "values": {
+    "capacitance": "15 pF",
+    "inductance": "100 nH"
+   }
+  },
+  "s": 4.62,
+  "chars": 204,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"130\",\"evidence\":\"Box \\\"F\\\": 130\",\"url\":\"https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\",\"by\":\"saved route\",\"skill_id\":\"act_fd1d9cf587f1c885\"}"
+ }
+]

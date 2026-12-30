@@ -1,0 +1,47 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the airport KATL on AirNav and find its zip code",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KATL"
+   }
+  },
+  "s": 4.08,
+  "chars": 2132,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b1f1fa6e3674cc6b\",\"saved_routes\":[{\"skill_id\":\"act_5d9fdf0084dc3354\",\"task\":\"Look up airport {airport} on AirNav and find its surveyed elevation in feet\",\"params\":[\"airport\"]},{\"skill_id\":\"act_eaffb2483bec597c\",\"task\":\"Look up airport {airport} on AirNav and find its surveyed elevation in feet.\",\"params\":[\"airport\"]},{\"skill_id\":\"act_f382dcf818673edc\",\"task\":\"Find the elevation in feet above sea level of {name} International Airport ({airport}) on airnav.com\",\"params\":[\"airport\",\"name\"]},{\"skill_id\":\"act_a441714c70bc370e\",\"task\":\"{airport} field elevation ft? https://www.airnav.com/airports/\",\"params\":[\"airport\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.airnav.com/airports/\nTITLE: AirNav: Airport Information\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/\n[1] link \"Duncan Aviation - Near you to keep you flying\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[11] textbox \"Airport ID or name\" near \"Identifier, name or city:\"\n[12] button \"submit\" type=image near \"Identifier, name or city:\"\nPAGE TEXT:\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n4247 users online  \nAirport Information\nIdentifier, name or city: \t\t\nExamples: \tKBOS\nBOS\nVAN NUYS\t\n\tBrowse by U.S. State\nBrowse by country/territory\nAdvanced Search\nIdentifier Changes\nCopyright © AirNav, LLC. All rights reserved.\tPrivacy Policy  Contact\n(14 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "b1f1fa6e3674cc6b",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "KATL"
+    },
+    {
+     "verb": "press",
+     "el": 12,
+     "value": "Enter"
+    }
+   ]
+  },
+  "s": 2.22,
+  "chars": 4812,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"b1f1fa6e3674cc6b\",\"did\":[\"- fill textbox \\\"Airport ID or name\\\" = \\\"KATL\\\" -> ok\",\"- press button \\\"submit\\\" = \\\"Enter\\\" -> ok\"]}\nURL: https://www.airnav.com/airport/KATL\nTITLE: AirNav: KATL - Hartsfield/Jackson Atlanta International Airport\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" href=/\n[1] link \"Everest Fuels\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[6] link \"Hotels\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[19] link \"1\" near \"2 pages: [1] [2] (365KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00026CHPPR.PDF\n[20] link \"2\" near \"2 pages: [1] [2] (365KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00026CHPPR_C.PDF\n[22] link \"1\" near \"2 pages: [1] [2] (381KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00026GLAVN.PDF\n[23] link \"2\" near \"2 pages: [1] [2] (381KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00026GLAVN_C.PDF\n[25] link \"1\" near \"2 pages: [1] [2] (566KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00026GNDLF.PDF\n[26] link \"2\" near \"2 pages: [1] [2] (566KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00026GNDLF_C.PDF\n[27] link \"1\" near \"2 pages: [1] [2] (373KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00026HOBTT.PDF\n[28] link \"2\" near \"2 pages: [1] [2] (373KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00026HOBTT_C.PDF\n[30] link \"1\" near \"2 pages: [1] [2] (442KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00026JJEDI.PDF\n[31] link \"2\" near \"2 pages: [1] [2] (442KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00026JJEDI_C.PDF\n[32] link \"1\" near \"2 pages: [1] [2] (363KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00026ONDRE.PDF\n[33] link \"2\" near \"2 pages: [1] [2] (363KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00026ONDRE_C.PDF\n[35] link \"1\" near \"2 pages: [1] [2] (406KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00026OZZZI.PDF\n[147] img \"Area around KATL (Hartsfield/Jackson Atlanta International Airport)\"\n[151] img \"Aerial photo of KATL (Hartsfield/Jackson Atlanta International Airport)\" near \"WARNING: Photo may not be current or correct\"\n[153] img \"Diagram of KATL (Hartsfield/Jackson Atlanta International Airport)\"\n[155] textbox \"distance_from\" near \"From to KATL\"\n[156] button \"calculatedistance\" type=image near \"From to KATL\"\n[157] link \"www.atlanta-airport.com\" href=/airportlink?5YE3J\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KATL (Hartsfield/Jackson Atlanta International Airport)\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n4242 users online  \nKATL\tHartsfield/Jackson Atlanta International Airport\nAtlanta, Georgia, USA\t\nGOING TO ATLANTA?\nReserve a Hotel Room\nWhere will you pickup your Hertz vehicle?\n• Hertz location serving airline terminal\nFAA INFORMATION EFFECTIVE 24 DECEMBER 2026\nLocation\nFAA Identifier: \tATL\nLat/Long: \t33-38-12.1186N 084-25-40.3104W\n33-38.201977N 084-25.671840W\n33.6366996,-84.4278640\n(estimated)\nElevation: \t1026.2 ft. / 312.8 m (surveyed)\nVariation: \t05W (2015)\nFrom city: \t7 miles S of ATLANTA, GA\nTime zone: \tUTC -5 (UTC -4 during Daylight Saving Time)\nZip code: \t30337\nAirport Operations\nAirport use: \tOpen to the public\nActivation date: \t09/1942\nControl tower: \tyes\nARTCC: \tATLANTA CENTER\nFSS: \tMACON FLIGHT SERVICE STATION\nNOTAMs facility: \tATL (NOTAM-D service available)\nAttendan\n…(further down)\nFlying to Hartsfield/Jackson Atlanta International Airport? Find the distance to fly.\nFrom to KATL\nSunrise and sunset\nTimes for 30-Dec-2026\n…(further down)\nKATL 301352Z 31008KT 10SM BKN200 BKN250 02/M01 A3022 RMK AO2 SLP242 VIRGA OHD-NW-NE T00221011 $\n…(further down)\nClick for the latest NOTAMs\nNOTAMs are issued by the DoD/FAA and will open in a separate window not controlled by AirNav.\nFBO, Fuel Providers, and Aircraft Ground Support\nBusiness Name\n…(further down)\nAlternatives at nearby airports\nIMPORTANT: Note that the FBOs below are NOT at KATL but at other nearby airports. Do not expect services from these FBOs to be available at KATL.\nLocated at KFTY\nASRI 130.575\n…(further down)\nwww.atlanta-airport.com\nCopyright © AirNav, LLC. All rights reserved. Privacy Policy Contact\nPicture \"More info about Signature Aviation\": independent\nPicture \"KFTY\": independent\n…(more text below)\n(131 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "b1f1fa6e3674cc6b",
+   "answer": "30337",
+   "evidence": "Zip code: \t30337"
+  },
+  "s": 0.46,
+  "chars": 145,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"30337\",\"evidence\":\"Zip code: 30337\",\"url\":\"https://www.airnav.com/airport/KATL\",\"by\":\"you\",\"saved\":true}"
+ }
+]

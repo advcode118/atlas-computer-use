@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the body surface area calculator at https://www.halls.md/body-surface-area/bsa.htm to find the body surface area in square metres by the Mosteller formula for a weight of 62 kilograms and a height of 168 cm. Give two decimals.",
+   "start_url": "https://www.halls.md/body-surface-area/bsa.htm",
+   "values": {
+    "weight": "62",
+    "height": "168"
+   },
+   "look": "Mosteller | square metres | m2"
+  },
+  "s": 9.5,
+  "chars": 206,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"1.7\",\"evidence\":\"Box \\\"Body surface area\\\": 1.7\",\"url\":\"https://www.halls.md/body-surface-area-calculator.html\",\"by\":\"saved route\",\"skill_id\":\"act_ed552aa7b5c4b8cf\"}"
+ }
+]

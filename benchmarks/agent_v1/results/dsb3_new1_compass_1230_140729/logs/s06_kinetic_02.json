@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the kinetic energy calculator to find the kinetic energy in joules of a mass of 10 kg at a velocity of 7 m/s",
+   "start_url": "https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy",
+   "values": {
+    "mass": "10",
+    "velocity": "7"
+   }
+  },
+  "s": 10.31,
+  "chars": 206,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"245 J\",\"evidence\":\"Energy: 245 J\",\"url\":\"https://www.redcrab-software.com/en/Calculator/Physics/Kinetic-Energy\",\"by\":\"saved route\",\"skill_id\":\"act_9c64bd07ccf509ae\"}"
+ }
+]

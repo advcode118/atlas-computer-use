@@ -1,0 +1,143 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the holidays of Japan in 2026 and find which holiday is on 5 May.",
+   "start_url": "https://www.officeholidays.com/countries/",
+   "values": {
+    "country": "Japan",
+    "year": "2026",
+    "date": "5 May"
+   }
+  },
+  "s": 5.74,
+  "chars": 3005,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7222baf203b4df75\",\"saved_routes\":[{\"skill_id\":\"act_dd52641c842ff602\",\"task\":\"Look up {country}'s holidays in {year} and find which day of the week {holiday} falls on\",\"params\":[\"country\",\"holiday\",\"year\"],\"here\":false},{\"skill_id\":\"act_ca680009b98b12e6\",\"task\":\"Look up {country}'s holidays in {year} and find which day of the week Constitution Day falls on\",\"params\":[\"country\",\"year\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.officeholidays.com/countries/\nTITLE: Countries | Office Holidays\nELEMENTS (use the number in `el`):\n[0] button \"partners\" in dialog\n[1] button \"MORE OPTIONS\" in dialog\n[2] button \"DISAGREE\" in dialog\n[3] button \"AGREE\" near \"MORE OPTIONS\" in dialog\n[4] link \"Login\"\n[5] link \"\" near \"Login\" href=https://www.facebook.com/officeholidays\n[10] textbox \"q\"\n[16] link \"MORE\"\n[18] link \"Afghanistan\"\n[19] link \"Albania\"\n[20] link \"Algeria\"\n[118] link \"Japan\"\n[151] link \"Holiday Definitions\" href=/about/definitions\n[152] img \"facebook sharing button\" near \"1k\"\n[153] img \"twitter sharing button\" near \"1k\"\n[154] img \"whatsapp sharing button\" near \"1k\"\n[155] img \"print sharing button\" near \"1k\"\n[156] img \"pinterest sharing button\" near \"1k\"\n[157] img \"email sharing button\" near \"1k\"\n[158] img \"arrow_left sharing button\" near \"1k\"\nPAGE TEXT:\nPicture \"NEWSLETTER\": Office Holidays\nWe value your privacy\nWe and our partners store and/or access information on a device, such as cookies and process personal data, such as unique identifiers and standard information sent by a device for personalised advertising and content, advertising and content measurement, audience research and services development. With your permission we and our partners may use precise geolocation data and identification through device scanning. You may click to consent to our and our 1762 partners’ processing as described above. Alternatively you may click to refuse to consent or access more detailed information and change your preferences before consenting. Please note that some processing of your personal data may not require your consent, but you have a right to object to such processing. Your preferences will apply to this website only. You can change your preferences or withdraw your consent at any time by returning to this site and clicking the \"Priva\n…(further down)\nJamaica\nJapan\nJersey\nJordan\n…(further down)\nZimbabwe\nOffice Holidays provides calendars with dates and information on public holidays and bank holidays in key countries around the world.\nAbout Us\nNEWSLETTER\nSign up to receive a weekly email update on forthcoming public holidays around the world in your inbox every Friday.\nSign up\nUSEFUL LINKS\nHoliday Definitions\nThere is a Day for That!\nTime Zones\n…(further down)\nCookie Policy\n© Copyright 2026 by Office Holidays Ltd. All rights reserved.\n1k\nShares\n…(more text below)\n(139 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7222baf203b4df75",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 3
+    },
+    {
+     "verb": "click",
+     "el": 118
+    }
+   ]
+  },
+  "s": 2.47,
+  "chars": 3971,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7222baf203b4df75\",\"did\":[\"- click button \\\"AGREE\\\" -> ok\",\"- click link \\\"Japan\\\" -> ok\"]}\nURL: https://www.officeholidays.com/countries/japan\nTITLE: National Holidays in Japan in 2026 | Office Holidays\nELEMENTS (use the number in `el`):\n[0] link \"Privacy\"\n[1] link \"Login\"\n[2] link \"\" near \"Login\" href=https://www.facebook.com/officeholidays\n[7] textbox \"q\"\n[13] link \"MORE\"\n[14] link \"Home\" near \"Home Countries Japan\" href=https://www.officeholidays.com\n[15] link \"Countries\" near \"Home Countries Japan\"\n[16] combobox \"year\" near \"Change year\" value=\"Change year\" options=[\"2026\"] (10 in all)\n[17] link \"Guide view\" href=/guide/japan/2026\n[20] link \"New Year's Day is a public holiday in all countries that observe the Gregorian c\" href=/holidays/japan/international-new-years-day\n[21] link \"New Year's Day Jan 1, is in 2 days. New Year's Day is a public holiday in all co\" href=/holidays/japan/international-new-years-day\n[22] link \"The day honors young Japanese who will reach the age of majority at any point du\" href=/holidays/japan/coming-of-age-day\n[23] link \"Coming-of-Age Day Jan 11, is in 12 days. The day honors young Japanese who will \" href=/holidays/japan/coming-of-age-day\n[88] button \"National Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[89] button \"Regional Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[90] button \"Not a Public Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[91] button \"Government Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[92] img \"Office Holidays\" near \"Office Holidays provides calendars with dates and informatio\"\n[95] link \"Holiday Definitions\" href=/about/definitions\n[103] img \"facebook sharing button\" near \"182\"\n[104] img \"twitter sharing button\" near \"182\"\n[105] img \"whatsapp sharing button\" near \"182\"\n[106] img \"print sharing button\" near \"182\"\n[107] img \"pinterest sharing button\" near \"182\"\n[108] img \"email sharing button\" near \"182\"\n[109] img \"arrow_left sharing button\" near \"182\"\nPAGE TEXT:\nPicture \"Thursday, Date\": 2026-01-01\nPicture \"Monday, Date\": 2026-01-12\nPicture \"Wednesday, Date\": 2026-02-11\nPicture \"Monday, Date\": 2026-02-23\nPicture \"Friday, Date\": 2026-03-20\nPicture \"Wednesday, Date\": 2026-04-29\nPicture \"Monday, Date\": 2026-05-04\nPicture \"Tuesday, Date\": 2026-05-05\nPicture \"Wednesday, Date\": 2026-05-06\nPicture \"Monday, Date\": 2026-07-20\nPicture \"Tuesday, Date\": 2026-08-11\nPicture \"Thursday, Date\": 2026-08-13\nNational Holidays in Japan in 2026\nHome Countries Japan\nGuide view\nYear Planner\nSubscribe to Calendar\nJapan observes 16 national holidays throughout the year. On these days schools and public offices are closed, and many employers give workers the day off. June and December are the only months without a national holiday.\nWHEN ARE THE NEXT NATIONAL HOLIDAYS IN JAPAN?\nNew Year's Day\nJan 1, is in 2 days. New Year's Day is a public holiday in all countries that observe the Gregorian calendar, ...\nComing-of-Age Day\nJan 11, is in 12 days. The day honors young Japan\n…(further down)\nThe Emperor's Birthday\nFeb 23, is in 55 days. The birthday of the current Emperor of Japan is always celebrated as a national holiday\nVernal Equinox Day (in lieu)\nMar 22, is in 82 days. In Japan the vernal equinox is a welcome holiday as it marks the end of winter and the ...\nShowa Day\nApr 29, is in 120 days. Honours the birthday of Emperor Hirohito, the reigning Emperor before, during, and after ...\n…(further down)\nApr 29, is in 120 days. Honours the birthday of Emperor Hirohito, the reigning Emperor before, during, and after ...\nLIST OF HOLIDAYS IN JAPAN IN 2026\nDay Date Holiday Name Type Comments\nThursday Jan 01 New Year's Day National Holiday\n…(further down)\nCookie Policy\n© Copyright 2026 by Office Holidays Ltd. All rights reserved.\n182\nShares\n…(more text below)\n(84 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7222baf203b4df75",
+   "steps": [
+    {
+     "verb": "scroll",
+     "el": -1,
+     "value": "May 05"
+    }
+   ]
+  },
+  "s": 0.55,
+  "chars": 285,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7222baf203b4df75\",\"did\":[\"- scroll = \\\"May 05\\\" -> ok\"]}\nURL: https://www.officeholidays.com/countries/japan\nTITLE: National Holidays in Japan in 2026 | Office Holidays\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7222baf203b4df75",
+   "steps": [
+    {
+     "verb": "scroll",
+     "el": -1,
+     "value": "down"
+    }
+   ]
+  },
+  "s": 0.48,
+  "chars": 856,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7222baf203b4df75\",\"did\":[\"- scroll = \\\"down\\\" -> ok\"]}\nURL: https://www.officeholidays.com/countries/japan\nTITLE: National Holidays in Japan in 2026 | Office Holidays\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: Vernal Equinox Day (in lieu)\n- Mar 22, is in 82 days. In Japan the vernal equinox is a welcome holiday as it marks the end of winter and the ...\n- Showa Day\n- Apr 29, is in 120 days. Honours the birthday of Emperor Hirohito, the reigning Emperor before, during, and after ...\nafter: Thursday Jan 01 New Year's Day National Holiday\n+ Monday Jan 12 Coming-of-Age Day National Holiday 2nd Monday of January\n+ Wednesday Feb 11 National Foundation Day National Holiday National Day\n+ Monday Feb 23 The Emperor's Birthday National Holiday Feb 23 or following Monday if it falls on a Sunday"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7222baf203b4df75",
+   "steps": [
+    {
+     "verb": "scroll",
+     "el": -1,
+     "value": "down"
+    }
+   ]
+  },
+  "s": 0.43,
+  "chars": 283,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7222baf203b4df75\",\"did\":[\"- scroll = \\\"down\\\" -> ok\"]}\nURL: https://www.officeholidays.com/countries/japan\nTITLE: National Holidays in Japan in 2026 | Office Holidays\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7222baf203b4df75",
+   "steps": [
+    {
+     "verb": "scroll",
+     "el": -1,
+     "value": "down"
+    }
+   ]
+  },
+  "s": 0.77,
+  "chars": 283,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7222baf203b4df75\",\"did\":[\"- scroll = \\\"down\\\" -> ok\"]}\nURL: https://www.officeholidays.com/countries/japan\nTITLE: National Holidays in Japan in 2026 | Office Holidays\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the holidays of Japan in 2026 and find which holiday is on 5 May.",
+   "continue_session": "7222baf203b4df75",
+   "look": "May 05 | Children",
+   "values": {
+    "country": "Japan",
+    "year": "2026",
+    "date": "5 May"
+   }
+  },
+  "s": 0.12,
+  "chars": 3905,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7222baf203b4df75\"}\nURL: https://www.officeholidays.com/countries/japan\nTITLE: National Holidays in Japan in 2026 | Office Holidays\nELEMENTS (use the number in `el`):\n[0] link \"Privacy\"\n[1] link \"Login\"\n[2] link \"\" near \"Login\" href=https://www.facebook.com/officeholidays\n[7] textbox \"q\"\n[13] link \"MORE\"\n[14] link \"Home\" near \"Home Countries Japan\" href=https://www.officeholidays.com\n[15] link \"Countries\" near \"Home Countries Japan\"\n[16] combobox \"year\" near \"Change year\" value=\"Change year\" options=[\"2026\"] (10 in all)\n[17] link \"Guide view\" href=/guide/japan/2026\n[20] link \"New Year's Day is a public holiday in all countries that observe the Gregorian c\" href=/holidays/japan/international-new-years-day\n[21] link \"New Year's Day Jan 1, is in 2 days. New Year's Day is a public holiday in all co\" href=/holidays/japan/international-new-years-day\n[22] link \"The day honors young Japanese who will reach the age of majority at any point du\" href=/holidays/japan/coming-of-age-day\n[23] link \"Coming-of-Age Day Jan 11, is in 12 days. The day honors young Japanese who will \" href=/holidays/japan/coming-of-age-day\n[88] button \"National Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[89] button \"Regional Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[90] button \"Not a Public Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[91] button \"Government Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[92] img \"Office Holidays\" near \"Office Holidays provides calendars with dates and informatio\"\n[95] link \"Holiday Definitions\" href=/about/definitions\n[103] img \"facebook sharing button\" near \"182\"\n[104] img \"twitter sharing button\" near \"182\"\n[105] img \"whatsapp sharing button\" near \"182\"\n[106] img \"print sharing button\" near \"182\"\n[107] img \"pinterest sharing button\" near \"182\"\n[108] img \"email sharing button\" near \"182\"\n[109] img \"arrow_left sharing button\" near \"182\"\nPAGE TEXT:\nPicture \"Thursday, Date\": 2026-01-01\nPicture \"Monday, Date\": 2026-01-12\nPicture \"Wednesday, Date\": 2026-02-11\nPicture \"Monday, Date\": 2026-02-23\nPicture \"Friday, Date\": 2026-03-20\nPicture \"Wednesday, Date\": 2026-04-29\nPicture \"Monday, Date\": 2026-05-04\nPicture \"Tuesday, Date\": 2026-05-05\nPicture \"Wednesday, Date\": 2026-05-06\nPicture \"Monday, Date\": 2026-07-20\nPicture \"Tuesday, Date\": 2026-08-11\nPicture \"Thursday, Date\": 2026-08-13\nNational Holidays in Japan in 2026\nHome Countries Japan\nGuide view\nYear Planner\nSubscribe to Calendar\nJapan observes 16 national holidays throughout the year. On these days schools and public offices are closed, and many employers give workers the day off. June and December are the only months without a national holiday.\nWHEN ARE THE NEXT NATIONAL HOLIDAYS IN JAPAN?\nNew Year's Day\nJan 1, is in 2 days. New Year's Day is a public holiday in all countries that observe the Gregorian calendar, ...\nComing-of-Age Day\nJan 11, is in 12 days. The day honors young Japan\n…(further down)\nThe Emperor's Birthday\nFeb 23, is in 55 days. The birthday of the current Emperor of Japan is always celebrated as a national holiday\nVernal Equinox Day (in lieu)\n…(further down)\nApr 29, is in 120 days. Honours the birthday of Emperor Hirohito, the reigning Emperor before, during, and after ...\nLIST OF HOLIDAYS IN JAPAN IN 2026\nDay Date Holiday Name Type Comments\nThursday Jan 01 New Year's Day National Holiday\nMonday Jan 12 Coming-of-Age Day National Holiday 2nd Monday of January\nWednesday Feb 11 National Foundation Day National Holiday National Day\nMonday Feb 23 The Emperor's Birthday National Holiday Feb 23 or following Monday if it falls on a Sunday\n…(further down)\nCookie Policy\n© Copyright 2026 by Office Holidays Ltd. All rights reserved.\n182\nShares\n…(more text below)\n(84 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7222baf203b4df75",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.officeholidays.com/guide/japan/2026"
+    }
+   ]
+  },
+  "s": 1.91,
+  "chars": 1210,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7222baf203b4df75\",\"did\":[\"- goto = \\\"https://www.officeholidays.com/guide/japan/2026\\\" -> ok\"]}\nURL: https://www.officeholidays.com/guide/japan/2026\nTITLE: Holiday Guide for Japan in 2026 | Office Holidays\nVISUAL REGIONS (see shows you one: its value is the rect; use click_at value=\"x,y\" ONLY when no numbered DOM control covers it): svg \"A chart.\" rect=(644,534,220x180)\nELEMENTS (use the number in `el`):\n[7] textbox \"q\"\n[13] link \"MORE\"\n[16] link \"Japan\" near \"Home Countries Japan Guide\"\n[46] link \"Extra holiday for Silver Week\" href=/holidays/japan/respect-for-the-aged-day\n[58] link \"Holiday Definitions\" href=/about/definitions\nPAGE TEXT:\nPicture \"Japan\": Japan 2026\nPicture \"Holiday Guide for Japan in 2026\": A chart.\nPicture \"New Year's Day\": 2026-01-01\nPic\n…\nLINES THAT SAY \"May 05 | Children\":\nJapan: Celebrates nature. Festivities include the planting of a tree and the planting of seeds by the Emperor and Empress\nTuesday May 5th\nChildren's Day\nJapan: This is a day set aside to respect childrens personalities and to celebrate their happiness\nWednesday May 6th\nConstitution Memorial Day (in lieu)\n(68 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7222baf203b4df75",
+   "answer": "Children's Day",
+   "evidence": "Tuesday May 5th Children's Day Japan: This is a day set aside to respect childrens personalities and to celebrate their happiness"
+  },
+  "s": 0.43,
+  "chars": 280,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Children's Day\",\"evidence\":\"Tuesday May 5th Children's Day Japan: This is a day set aside to respect childrens personalities and to celebrate their happiness\",\"url\":\"https://www.officeholidays.com/guide/japan/2026\",\"by\":\"you\",\"saved\":true}"
+ }
+]

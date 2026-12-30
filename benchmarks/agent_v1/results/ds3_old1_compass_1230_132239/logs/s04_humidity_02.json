@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the relative humidity calculator in Celsius: temperature 30 degrees, dewpoint 21 degrees. What is the relative humidity in percent, one decimal?",
+   "start_url": "https://bmcnoldy.earth.miami.edu/Humidity.html",
+   "values": {
+    "temperature": "30",
+    "dewpoint": "21"
+   },
+   "look": "relative humidity"
+  },
+  "s": 18.98,
+  "chars": 187,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"58.58\",\"evidence\":\"Box \\\"rh\\\": 58.58\",\"url\":\"https://bmcnoldy.earth.miami.edu/Humidity.html\",\"by\":\"saved route\",\"skill_id\":\"act_634db29304340ace\"}"
+ }
+]
