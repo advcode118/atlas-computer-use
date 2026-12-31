@@ -345,6 +345,15 @@ def _http_client() -> httpx.Client:
 STALLED_S = 20.0  # no reply comes later than this, or only after minutes
 
 
+def _settles_it(reply: httpx.Response | Exception) -> bool:
+    """An answer, or a refused key: asking again changes nothing about that."""
+    if isinstance(reply, Exception):
+        return False
+    with contextlib.suppress(ValueError):
+        return reply.status_code in (401, 403) or reply.status_code < 400 and isinstance(reply.json(), dict)
+    return False
+
+
 def _or_a_second(post: Callable[[], httpx.Response], after: float, may: Callable[[], bool]) -> httpx.Response:
     """The reply to a request, or to the same one sent again when none came ``after`` some seconds: whichever comes first.
     The first is not given up on: a stalled one often answers just after its limit, and the second may stall as well."""
@@ -363,8 +372,9 @@ def _or_a_second(post: Callable[[], httpx.Response], after: float, may: Callable
         if again := may():
             threading.Thread(target=send, daemon=True).start()
         reply = got.get()
-        if again and (isinstance(reply, Exception) or reply.status_code >= 400):
-            reply = got.get()
+        if again and not _settles_it(reply):
+            other = got.get()
+            reply = other if _settles_it(other) or isinstance(reply, Exception) else reply
     if isinstance(reply, Exception):
         raise reply
     return reply
@@ -470,19 +480,25 @@ def responses_call(
     two = is_nebius(model) and timeout < STALLED_S
 
     def second() -> bool:
-        nonlocal lost
-        if active_ledger is not None:
-            try:
+        nonlocal lost, attempts
+        token = ""
+        try:
+            if active_ledger is not None:
                 token = active_ledger.reserve(worst)
-            except BudgetExceeded:
-                return False
-            active_ledger.settle(token, model=model, tag=tag + "_second", input_tokens=0, cached_tokens=0, output_tokens=0, usd=worst)
-        lost += worst  # one of the two is not waited for, and may still be billed
+                active_ledger.settle(token, model=model, tag=tag + "_second", input_tokens=0, cached_tokens=0, output_tokens=0, usd=worst)
+        except Exception:  # noqa: BLE001 - over the cap, or the ledger is locked: then the first one is waited for
+            with contextlib.suppress(Exception):
+                if token:
+                    active_ledger.release(token)
+            return False
+        lost, attempts = lost + worst, attempts + 1  # one of the two is not waited for, and may still be billed
+        if (scope := ACTIVE_SCOPE.get()) is not None:
+            scope.add(input_tokens=0, cached_tokens=0, output_tokens=0, usd=worst, calls=1)
         return True
 
     try:
         for attempt in range(3):
-            attempts = attempt + 1
+            attempts += 1
             try:
                 post = functools.partial(
                     _http_client().post,
