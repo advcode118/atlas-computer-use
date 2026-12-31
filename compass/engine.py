@@ -32,10 +32,11 @@ from atlas.compass.skills import (
     normalize_output,
     solve_accepts_params,
 )
+from compass import open_models
 from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use_sync, validate_fallback_outcome
 from compass.diagnostics import build_diagnostics
 from compass.quick import QUICK_SCHEMA, QUICK_SYSTEM, QuickAnswer, quick_answer
-from compass.spend import AuthenticationError, BudgetExceeded, SpendLedger, default_ledger, responses_call
+from compass.spend import AuthenticationError, BudgetExceeded, SpendLedger, default_ledger, is_nebius, responses_call
 from compass.store import CompassStore, goal_key, hash_answer
 from compass.sessions import split_login
 from compass.verify import (
@@ -942,6 +943,9 @@ class Compass:
         if left < 6.0:
             raise TimeoutError("out of time")
         begun = time.monotonic()
+        is_open = is_nebius(self.model) and json_schema is not None
+        if is_open:
+            system, json_schema, effort, most_s = open_models.asked(schema_name, system, json_schema, effort, most_s)
         reply = self._complete(
             model=self.model,
             system=system,
@@ -959,7 +963,7 @@ class Compass:
             usd=float(reply.get("usd") or 0.0),
             model_s=time.monotonic() - begun,
         )
-        return reply
+        return open_models.understood(schema_name, reply) if is_open else reply
 
     # ---- Public single-call API --------------------------------------------------------------------------------
 

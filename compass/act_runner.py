@@ -131,7 +131,7 @@ from compass.actions import (
 from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use_sync, validate_fallback_outcome
 from compass.lists import NO_LIST
 from compass.pieces import could_be
-from compass.spend import AuthenticationError, BudgetExceeded, is_nebius, price_usd
+from compass.spend import AuthenticationError, BudgetExceeded, price_usd
 from compass.store import goal_key, page_in
 from compass.values import as_written, typed_values
 from compass.verify import PageEvidence, check_safe_request
@@ -210,14 +210,8 @@ A name that only goes on with details of the same thing (size, colour, equipment
 PICK_SCHEMA: dict[str, Any] = {"type": "object", "additionalProperties": False, "required": ["el"], "properties": {"el": {"type": "integer"}}}
 PICKS = 100  # how many things a route remembers the link of
 
-_LIKE = _obj(like=_TEXT, steps=_TEXTS, params=_TEXTS, whole={"type": "boolean"})
-ROUTE_SCHEMA = _obj(use={"anyOf": [{"type": "null"}, _obj(route=_TEXT, values=_TEXTS), _LIKE]})
-# Open models think at length before a short reply, or say null at once when kept from it. A few words first do better than either.
-ROUTE_WHY = """
-`why` comes first, at most 12 words: what the new task wants, and what the nearest route gives.
-A route with `params` whose steps lead to the page the new task needs is a `route`, also when the new task asks for something else on that page. `same` is true only when the very same thing is reported (the same field, role, unit and period), else false.
-Another item, year, amount or filter for a route without `params`, or for a step without a {gap}, is a `like`: change those steps. null only when no route even begins the way."""
-ROUTE_SCHEMA_WHY = _obj(why=_TEXT, use={"anyOf": [{"type": "null"}, _obj(route=_TEXT, same={"type": "boolean"}, values=_TEXTS), _LIKE]})
+ROUTE_SCHEMA = _obj(use={"anyOf": [{"type": "null"}, _obj(route=_TEXT, values=_TEXTS), _obj(
+    like=_TEXT, steps=_TEXTS, params=_TEXTS, whole={"type": "boolean"})]})
 
 _GAP = re.compile(r"\{\w+(?::\w+)?\}")
 _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
@@ -1156,9 +1150,8 @@ class ActionRunner:
         listing = [{"route": str(n), "task": s["summary"], **({"params": s.get("params") or []} if s in whole else {}),
                     "steps": [_describe(x) + _beside(x, b) for x, b in zip(s["steps"], [{}, *s["steps"]])][:14]} for n, s in enumerate(skills, 1)]
         try:
-            brief = is_nebius(self.eng.model)
-            reply = self.eng._call_llm(meter, system=ROUTE_SYSTEM + (ROUTE_WHY if brief else ""), max_out=600, effort="none" if brief else "low", tag="act_route",
-                                       deadline=deadline, most_s=SHORT_S, json_schema=ROUTE_SCHEMA_WHY if brief else ROUTE_SCHEMA, schema_name="route",
+            reply = self.eng._call_llm(meter, system=ROUTE_SYSTEM, max_out=600, effort="low", tag="act_route",
+                                       deadline=deadline, most_s=SHORT_S, json_schema=ROUTE_SCHEMA, schema_name="route",
                                        messages=[{"role": "user", "content": json.dumps({
                                            "new_task": task, "start_url": url, "routes": listing})}])
         except (TimeoutError, BudgetExceeded):
