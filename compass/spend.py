@@ -373,8 +373,7 @@ def _or_a_second(post: Callable[[], httpx.Response], after: float, may: Callable
             threading.Thread(target=send, daemon=True).start()
         reply = got.get()
         if again and not _settles_it(reply):
-            other = got.get()
-            reply = other if _settles_it(other) or isinstance(reply, Exception) else reply
+            reply = got.get()
     if isinstance(reply, Exception):
         raise reply
     return reply
@@ -519,6 +518,8 @@ def responses_call(
                         if attempt < 2 and not two:
                             res_token = active_ledger.reserve(worst)
                     if two:  # both were waited for
+                        if (scope := ACTIVE_SCOPE.get()) is not None:
+                            scope.add(input_tokens=0, cached_tokens=0, output_tokens=0, usd=worst, calls=1)
                         raise
                 if attempt < 2:
                     time.sleep(1.0 * (attempt + 1))

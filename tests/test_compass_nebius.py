@@ -63,8 +63,10 @@ class Stalls:
         n, wait = self.n, self.waits[self.n - 1]
         if isinstance(wait, Exception):
             raise wait
-        if isinstance(wait, tuple):  # (seconds, status)
+        if isinstance(wait, tuple):  # (seconds, status), or (seconds, what is raised)
             time.sleep(wait[0])
+            if isinstance(wait[1], Exception):
+                raise wait[1]
             return httpx.Response(wait[1], text="<html>")
         time.sleep(wait)
         return httpx.Response(200, json={"output_text": str(n), "usage": {"input_tokens": 1000, "output_tokens": 100}})
@@ -129,3 +131,17 @@ def test_a_locked_ledger_loses_no_money(monkeypatch, sent, tmp_path, fails):
     r = ask("deepseek-ai/DeepSeek-V4.1-Flash-1214", timeout=0.2, ledger=Ledger(tmp_path / "l.json", cap_usd=1.0))
     data = json.loads((tmp_path / "l.json").read_text())
     assert r["text"] == "1" and http.n == 1 and not data["reservations"] and data["spent_usd"] == pytest.approx(r["usd"], abs=2e-6) and r["usd"] > 0
+
+
+@pytest.mark.parametrize("waits, says", [(((0.4, 429), (0.5, 400)), "400"), (((0.4, 500), (0.5, httpx.ReadTimeout("late"))), "late"),
+                                         (((0.4, httpx.ReadTimeout("late")), (0.5, httpx.ReadTimeout("late"))), "late")])
+def test_when_both_fail_there_is_no_third_request_and_both_are_paid(monkeypatch, sent, tmp_path, waits, says):
+    http = Stalls(*waits)
+    monkeypatch.setattr(spend, "_http_client", lambda: http)
+    scope = spend.SpendScope()
+    token = spend.ACTIVE_SCOPE.set(scope)
+    with pytest.raises(Exception, match=says):
+        ask("deepseek-ai/DeepSeek-V4.1-Flash-1214", timeout=0.2, ledger=spend.SpendLedger(tmp_path / "l.json", cap_usd=1.0))
+    spend.ACTIVE_SCOPE.reset(token)
+    data = json.loads((tmp_path / "l.json").read_text())
+    assert http.n == 2 and not data["reservations"] and data["spent_usd"] == pytest.approx(scope.usd, abs=2e-6)
