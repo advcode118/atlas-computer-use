@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from compass import open_models, spend
-from compass.act_runner import ACT_SCHEMA, READ_SCHEMA, ROUTE_SCHEMA, _may_ask_else
+from compass.act_runner import ACT_SCHEMA, READ_SCHEMA, ROUTE_SCHEMA
 from compass.engine import Compass
 from compass.guards import changes_something
 from compass.values import as_written, typed_values
@@ -46,10 +46,10 @@ def _ships(tmp_path, shop, page, actor):  # noqa: F811
 
 @pytest.mark.parametrize("value", ["AIDAnova", "aidanova", "ship=AIDAnova"])
 def test_a_value_copied_a_little_differently_is_still_the_one_in_the_task(tmp_path, shop, page, value):  # noqa: F811
-    actor = Router(list(FIRST), {"values": [value], "same": True})
+    actor = Router(FIRST + [{"read": {"answer": "337 m", "evidence": "Length: 337 m"}}], {"values": [value], "same": True})
     eng = _ships(tmp_path, shop, page, actor)
     r = eng.act("AIDAnova: what length is given?", f"{shop.url}/ships", fallback=False)
-    assert r.answer == "337 m" and r.source == "action_routed_replay" and actor.calls == 1, r.metadata
+    assert r.answer == "337 m" and r.metadata["route"] == "related" and actor.calls == 1 and len(actor.reads) == 2, r.metadata
     eng.close()
 
 
@@ -72,30 +72,19 @@ def test_another_question_on_the_page_of_a_route_is_read_anew(tmp_path, shop, pa
     eng.close()
 
 
-def test_a_task_that_never_says_what_the_route_reports_is_read_anew(tmp_path, shop, page):  # noqa: F811
-    """The model said it was the same question."""
-    actor = Router(FIRST + [{"read": {"answer": "2018", "evidence": "Built: 2018"}}], {"values": ["AIDAnova"], "same": True}, {"values": ["AIDAnova"], "same": True})
+def test_a_new_wording_is_read_once_and_then_needs_no_model(tmp_path, shop, page):  # noqa: F811
+    """The model says it is the same question, and is wrong the second time. What the page says is saved with each wording."""
+    actor = Router(FIRST + [{"read": {"answer": "337 m", "evidence": "Length: 337 m"}}, {"read": {"answer": "2018", "evidence": "Built: 2018"}}],
+                   {"values": ["aidanova"], "same": True}, {"values": ["aidanova"], "same": True})
     eng = _ships(tmp_path, shop, page, actor)
-    r = eng.act("in which year did they build AIDAnova?", f"{shop.url}/ships", fallback=False)
-    assert r.answer == "2018" and len(actor.reads) == 2, r.metadata
-    r = eng.act("AIDAnova: length?", f"{shop.url}/ships", fallback=False)
-    assert r.answer == "337 m" and r.source == "action_routed_replay" and len(actor.reads) == 2, r.metadata
+    for ask, first, then in (("how long is the ship AIDAnova?", "337 m", "336 m"), ("in which year did they build AIDAnova?", "2018", "2019")):
+        r = eng.act(ask, f"{shop.url}/ships", fallback=False)
+        assert r.answer == first and r.metadata["route"] == "related", r.metadata
+        reads = len(actor.reads)
+        r = eng.act(ask.replace("AIDAnova", "Costa Smeralda"), f"{shop.url}/ships", fallback=False)
+        assert r.answer == then and r.source == "action_template_replay" and len(actor.reads) == reads, r.metadata
+    assert actor.calls == 1 and not actor.uses
     eng.close()
-
-
-def test_which_task_may_ask_something_else():
-    route = {"summary": "find the movie {movie} and tell me its director", "answer": {"el": {"label": "director"}}}
-    for task, movie, other in (("Who was the director of photography for Arrival?", "Arrival", True), ("who made Director Cuts?", "Director Cuts", True),
-                               ("who is the director of Arrival?", "Arrival", False), ("Arrival, name of the director", "Arrival", False), ("who shot Arrival?", "Arrival", True)):
-        assert _may_ask_else(route, task, {"movie": movie}) == other, task
-    for task, movie, other in (("Who was the casting director for Inception?", "inception", True), ("who directed the photography of Arrival?", "arrival", True),
-                               ("which director is listed for Arrival?", "arrival", False), ("Who directed Arrival?", "arrival", False)):
-        assert _may_ask_else(route, task, {"movie": movie.title()}) == other, task
-    shot = "find the movie {movie} and tell me its director of photography"
-    for label in ("director of photography", "director"):
-        cinema = {"summary": shot, "answer": {"el": {"label": label}}}
-        assert _may_ask_else(cinema, "Who directed Arrival?", {"movie": "Arrival"}) and not _may_ask_else(cinema, "Arrival: director of photography?", {"movie": "Arrival"}), label
-    assert not _may_ask_else({**route, "answer": {"kind": "pattern", "pre": ""}}, "who shot Arrival?", {"movie": "Arrival"})  # nothing stands beside it
 
 
 def test_a_model_that_is_not_asked_whether_it_is_the_same_copies_exactly(tmp_path, shop, page):  # noqa: F811

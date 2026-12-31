@@ -429,35 +429,6 @@ def _as_said(answer: str, evidence: str) -> str:
     return m.group(0) if m else ""
 
 
-def _stems(text: str) -> set[str]:
-    return {w[:5] for w in _words(_GAP.sub(" ", text)) if len(w) > 3 and not w.isdigit()}
-
-
-# Words that ask, and say nothing about what is asked for: "which genre", "genre listed".
-_ASKING = _stems("what which when where much many each does they that this from with over into according listed given stated shown report tell find have will would name")
-
-
-def _makes_other(text: str, words: set[str]) -> set[str]:
-    """What next to one of the ``words`` makes it another thing: "casting" director, director of "photography"."""
-    toks = re.findall(r"[^\W_]+|[^\w\s'\u2019-]", re.sub(r"\b(?:of|the|an?) ", "", _GAP.sub(" | ", text).lower()))
-    stem = lambda x: next(iter(_stems(x)), "")  # noqa: E731
-    return {stem(y) for x, y in itertools.chain(zip(toks, toks[1:]), zip(toks[1:], toks)) if stem(x) in words} - _ASKING - {""}
-
-
-def _may_ask_else(route: dict, task: str, values: dict[str, str]) -> bool:
-    """Beside the saved answer stand words its own task asked for: "Editor". May this task want something else from the same page,
-    whatever a model says? It may when it leaves out one of them, its own values aside, or when a word that the other task does not
-    have makes it another thing ("casting director"). So it may when the other task asked for the director "of photography"."""
-    a = route.get("answer") or {}
-    beside = [*((a.get("el") or {}).get(k) for k in ("label", "col")), a.get("pre"), (a.get("around") or {}).get("above")]
-    known = _stems(route["summary"])
-    asked = _stems(" ".join(str(x or "") for x in beside)) & known - _ASKING
-    rest = functools.reduce(lambda x, v: x.replace(v, " | "), sorted(filter(None, values.values()), key=len, reverse=True), _URL_IN_TEXT.sub(" ", task))
-    said = _stems(rest)
-    more = {w for x, y in re.findall(r"([^\W_]+) of (?:(?:the|an?) )?([^\W_]+)", _GAP.sub(" | ", route["summary"])) if _stems(x) & asked for w in _stems(y)}
-    return bool(asked) and (not asked <= said or not more <= said or bool(_makes_other(rest, asked) - known))
-
-
 def _over_lines(answer: str, evidence: str, text: str) -> bool:
     """Is the answer two or three whole lines right after each other ("Karsten", "WARHOLM"), with the evidence among them or next to them?"""
     lines = [_low(x) for x in text.split("\n") if _low(x)]
@@ -1238,7 +1209,7 @@ class ActionRunner:
         if set(values) != set(pick.get("params") or []) or not self._start_ok(pick, url, values) or bad_transform(pick, fields.whole_days(task, values)):
             notes["route_reject"] = "values not all copied from the task"
             return None, {}, ""
-        if _may_ask_else(pick, task, values) and not changes_something(pick["steps"]):
+        if "same" in data:  # an open model's word is no proof that it asks for the same thing: the page is read, and what it says is saved with this wording
             return {**pick, "answer": {"kind": "fact", "names": []}}, values, "related"
         return pick, values, "routed"
 
