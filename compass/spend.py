@@ -24,6 +24,9 @@ import httpx
 
 OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses"
 DEFAULT_KEY_FILE = Path.home() / ".cu-optimisation" / "openai.key"
+# Open models, named "maker/model", are served by Nebius over the same Responses API.
+NEBIUS_BASE_URL = "https://api.tokenfactory.nebius.com/v1"
+NEBIUS_KEY_FILE = Path.home() / ".cu-optimisation" / "nebius.key"
 
 # USD per 1M tokens (Standard tier).
 PRICES: dict[str, dict[str, float]] = {
@@ -37,6 +40,23 @@ PRICES: dict[str, dict[str, float]] = {
     "gpt-4.1-mini": {"in": 0.40, "cached": 0.10, "out": 1.60},
     "gpt-4o": {"in": 2.50, "cached": 1.25, "out": 10.0},
     "gpt-4o-mini": {"in": 0.15, "cached": 0.075, "out": 0.60},
+    # Nebius, from its /v1/models?verbose=true on 30 Dec 2026
+    "zai-org/glm-5.4": {"in": 1.40, "cached": 0.26, "out": 4.40},
+    "zai-org/glm-5.3": {"in": 1.40, "cached": 0.26, "out": 4.40},
+    "zai-org/glm-5.3-flash": {"in": 0.15, "cached": 0.03, "out": 0.50},
+    "moonshotai/kimi-k3.1-pro": {"in": 2.0, "cached": 0.20, "out": 10.0},
+    "moonshotai/kimi-k3": {"in": 3.0, "cached": 0.30, "out": 15.0},
+    "deepseek-ai/deepseek-v4-pro-0813": {"in": 1.32, "cached": 0.04, "out": 3.96},
+    "deepseek-ai/deepseek-v4.1-flash-1214": {"in": 0.30, "cached": 0.006, "out": 1.20},
+    "deepseek-ai/deepseek-v4.1-flash-1017": {"in": 0.30, "cached": 0.006, "out": 1.20},
+    "deepseek-ai/deepseek-v4.1-flash-1017-fast": {"in": 0.60, "cached": 0.012, "out": 2.40},
+    "meta-models/muse-spark-open": {"in": 1.25, "cached": 0.15, "out": 4.25},
+    "qwen/qwen3.8-27b": {"in": 0.45, "cached": 0.10, "out": 3.0},
+    "qwen/qwen3-30b-a3b-instruct-2507": {"in": 0.10, "cached": 0.10, "out": 0.30},
+    "reflection/beam": {"in": 0.25, "cached": 0.05, "out": 1.0},
+    "thinkingmachines/inkling-2-small": {"in": 0.30, "cached": 0.06, "out": 1.0},
+    "nvidia/nemotron-3.5-super-vl": {"in": 0.30, "cached": 0.06, "out": 0.90},
+    "nvidia/nemotron-3_5-lightning": {"in": 0.06, "cached": 0.03, "out": 0.24},
 }
 
 LONG_CONTEXT_TOKENS = 272_000
@@ -49,6 +69,28 @@ class BudgetExceeded(RuntimeError):
 
 class AuthenticationError(RuntimeError):
     """Raised when the OpenAI API key is invalid or expired (HTTP 401/403)."""
+
+
+def is_nebius(model: str) -> bool:
+    return "/" in (model or "")
+
+
+def responses_url(model: str) -> str:
+    return f"{NEBIUS_BASE_URL}/responses" if is_nebius(model) else OPENAI_RESPONSES_URL
+
+
+def resolve_key(model: str, api_key: str | None = None) -> str:
+    """The key of the provider that serves this model. A saved OpenAI key is never sent to Nebius, or the other way round."""
+    if not is_nebius(model):
+        return resolve_openai_key(api_key)
+    if api_key and api_key.strip():
+        return api_key.strip()
+    key = os.environ.get("NEBIUS_API_KEY", "").strip()
+    if not key and NEBIUS_KEY_FILE.exists():
+        key = NEBIUS_KEY_FILE.read_text(encoding="utf-8").strip()
+    if not key:
+        raise AuthenticationError("NEBIUS_API_KEY is not set, and this model is served by Nebius.")
+    return key
 
 
 def resolve_openai_key(api_key: str | None = None) -> str:
@@ -91,10 +133,11 @@ def price_usd(
     out = max(0, int(output_tokens))
     cached = min(inp, max(0, int(cached_tokens)))
     uncached = inp - cached
-    written = min(uncached, max(0, int(cache_write_tokens)))
+    written = 0 if is_nebius(model) else min(uncached, max(0, int(cache_write_tokens)))
     uncached += written * (CACHE_WRITE - 1)  # type: ignore[assignment]
-    mult_in = 2.0 if inp > LONG_CONTEXT_TOKENS else 1.0
-    mult_out = 1.5 if inp > LONG_CONTEXT_TOKENS else 1.0
+    long = inp > LONG_CONTEXT_TOKENS and not is_nebius(model)
+    mult_in = 2.0 if long else 1.0
+    mult_out = 1.5 if long else 1.0
     return (
         (uncached * rates["in"] * mult_in + cached * rates["cached"] * mult_in + out * rates["out"] * mult_out)
         / 1_000_000.0
@@ -108,7 +151,7 @@ def _worst_case_usd(model: str, body_bytes: int, max_out: int) -> float:
 
 def _is_reasoning_model(model: str) -> bool:
     m = (model or "").lower()
-    return m.startswith(("gpt-6", "gpt-5", "o1", "o3", "o4"))
+    return is_nebius(m) or m.startswith(("gpt-6", "gpt-5", "o1", "o3", "o4"))
 
 
 def _patiently(do: Callable[[], Any], for_s: float = 5.0) -> Any:
@@ -354,7 +397,7 @@ def responses_call(
     ``cache_system_only``: cache the system text and nothing else. For calls whose other text is never sent again (a page
     as it is right now), which would otherwise pay the cache-write rate for nothing.
     """
-    key = resolve_openai_key(api_key)
+    key = resolve_key(model, api_key)
     active_ledger = ledger if ledger is not None else default_ledger()
 
     payload: dict[str, Any] = {
@@ -367,7 +410,7 @@ def responses_call(
         payload["reasoning"] = {"effort": effort}
     if prompt_cache_key:
         payload["prompt_cache_key"] = prompt_cache_key
-    if cache_system_only and _is_reasoning_model(model):
+    if cache_system_only and _is_reasoning_model(model) and not is_nebius(model):  # Nebius caches what came first by itself
         payload["input"].insert(0, {"role": "developer", "content": [
             {"type": "input_text", "text": payload.pop("instructions"), "prompt_cache_breakpoint": {"mode": "explicit"}}]})
         payload["prompt_cache_options"] = {"mode": "explicit"}
@@ -399,7 +442,7 @@ def responses_call(
             attempts = attempt + 1
             try:
                 resp = _http_client().post(
-                    OPENAI_RESPONSES_URL,
+                    responses_url(model),
                     content=raw_body,
                     headers=headers,
                     timeout=timeout if attempt == 0 else max(timeout, 20.0),  # a short limit is for a stalled call, not for a slow day
@@ -426,8 +469,8 @@ def responses_call(
                     active_ledger.release(res_token)
                     res_token = ""
                 if resp.status_code in (401, 403):
-                    raise AuthenticationError(f"OpenAI HTTP {resp.status_code}: {resp.text[:400]}")
-                raise RuntimeError(f"OpenAI HTTP {resp.status_code}: {resp.text[:400]}")
+                    raise AuthenticationError(f"{'Nebius' if is_nebius(model) else 'OpenAI'} HTTP {resp.status_code}: {resp.text[:400]}")
+                raise RuntimeError(f"{'Nebius' if is_nebius(model) else 'OpenAI'} HTTP {resp.status_code}: {resp.text[:400]}")
 
             data = resp.json()
             text = _extract_response_text(data)

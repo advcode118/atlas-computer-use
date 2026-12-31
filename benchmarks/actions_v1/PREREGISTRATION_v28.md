@@ -14,3 +14,13 @@ How right and how fast is today's `main` on sites it has never seen, half of the
 - **Wrong answers:** the goal is at most 1%. With 50 tasks that means none; 0 of 50 would still allow a true rate of up to about 6%, so this set alone cannot show the goal is met. It can show that it is not.
 - **Reported:** every wrong answer, mean, median and p90 time, first visits and repeats apart, ordinary and hard apart, repeats that needed no model, and the time without page loads as a second number. Answers graded wrong are read by hand, for both arms alike; the frozen grade is given too.
 - **Commitment:** one run, published whichever way it goes. It counts in the README's totals of the blind sets. The set is then retired and may be used for tuning.
+
+## Amendment, 31 December 2026, before any run: DeepSeek instead of OpenAI
+
+Alex decided to run this set on DeepSeek. Neither tool has been run on these tasks or sites.
+
+- **Model:** both arms use `deepseek-ai/DeepSeek-V4.1-Flash-1214`, served by Nebius, at the same efforts as before (Compass low, Browser Use medium).
+- **Code under test:** `main` at `8697885b` plus the few lines that send a `maker/model` name to Nebius (`compass/spend.py`, `compass/browser_use.py`, help texts in `compass/cli.py`). Nothing that drives a page is changed.
+- **Spend:** at most $2 for Compass and $6 for Browser Use, on the Nebius ledger.
+- **Not part of the totals:** the README's totals and the table in `docs/GOALS.md` are runs on OpenAI's `gpt-6.2-sol`. This result is given apart from them, with the model named. It replaces the sentence above that says the set counts in the README's totals.
+- Everything else, the bars included, stays as registered. The result can't be compared with earlier sets, only the two arms with each other.
