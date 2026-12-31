@@ -29,9 +29,12 @@ from compass.actions import classify_failure  # noqa: E402
 from compass.browser_use import run_browser_use_sync  # noqa: E402
 from compass.diagnostics import aggregate_diagnostics, build_diagnostics, regrade_diagnostics  # noqa: E402
 from compass.engine import Compass  # noqa: E402
-from compass.spend import SpendLedger  # noqa: E402
+from compass.spend import SpendLedger, is_nebius  # noqa: E402
 
 LEDGER = Path.home() / ".cu-optimisation" / "openai-spend-compass-v1.json"
+NEBIUS_LEDGER = Path.home() / ".cu-optimisation" / "nebius-spend.json"  # its own money: never counted against the OpenAI cap
+NEBIUS_CAP_USD = 50.0  # Alex, 31 Dec 2026: $50 in all, $8.53 of it already spent
+LEDGER_CAP = 142.1  # USD; Alex, 31 Dec 2026
 TASKS = Path(__file__).with_name("tasks.json")
 LOCK = threading.Lock()
 SPENT = [0.0]
@@ -62,11 +65,11 @@ def grade(answer: object, expected: str, status: str) -> str:
     return "correct"
 
 
-def family_run(tasks: list[dict], arm: str, outdir: Path, ledger: SpendLedger, cap: float) -> list[dict]:
+def family_run(tasks: list[dict], arm: str, outdir: Path, ledger: SpendLedger, cap: float, model: str = "gpt-6.2-sol") -> list[dict]:
     rows = []
     fixture = ShopFixture() if any("{FIXTURE}" in t["task"] for t in tasks) else None
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
-        eng = Compass(db_path=Path(td) / "c.sqlite", ledger=ledger) if arm == "compass" else None
+        eng = Compass(db_path=Path(td) / "c.sqlite", ledger=ledger, model=model) if arm == "compass" else None
         for t in tasks:
             task, url = t["task"], t["start_url"]
             if fixture:
@@ -92,7 +95,7 @@ def family_run(tasks: list[dict], arm: str, outdir: Path, ledger: SpendLedger, c
                            replay_failed=r.metadata.get("replay_failed"), route=r.metadata.get("route"),
                            diagnostics=engine_diag)
             else:
-                b = run_browser_use_sync(task, url, model="gpt-6.2-sol", effort="medium", ledger=ledger, max_steps=30,
+                b = run_browser_use_sync(task, url, model=model, effort="medium", ledger=ledger, max_steps=30,
                                          timeout_s=180, headless=True, tag="actions_v1_bu")
                 row.update(answer=b.answer, status="completed" if b.ok else "unsure", source=arm, s=round(b.elapsed_s, 2),
                            usd=round(b.usd, 5), calls=b.model_calls, reused=False, learned=False, reason=b.error,
@@ -183,10 +186,12 @@ if __name__ == "__main__":
     ap.add_argument("--set", default="dev", choices=["dev", "blind"])
     ap.add_argument("--arm", default="compass", choices=["compass", "browser_use"])
     ap.add_argument("--families", default="")
+    ap.add_argument("--model", default="gpt-6.2-sol", help="an OpenAI model, or maker/model for one served by Nebius")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--cap", type=float, default=2.0, help="stop starting tasks once this run has spent this much (USD)")
     ap.add_argument("--tasks", default=str(TASKS), help="task file (tasks.json, or tasks_v2.json for the second blind set)")
     a = ap.parse_args()
+    ledger_path, ledger_cap = (NEBIUS_LEDGER, NEBIUS_CAP_USD) if is_nebius(a.model) else (LEDGER, LEDGER_CAP)
     page_time.install()
     tasks = json.loads(Path(a.tasks).read_text(encoding="utf-8"))[a.set]
     by: dict[str, list[dict]] = {}
@@ -198,8 +203,9 @@ if __name__ == "__main__":
     preflight_check(
         tasks_path=a.tasks,
         outdir=outdir,
-        ledger_path=LEDGER,
-        cap_usd=126.9,
+        ledger_path=ledger_path,
+        cap_usd=ledger_cap,
+        model=a.model,
         require_api_key=True,
         require_browser=True,
         require_browser_use=(a.arm == "browser_use"),
@@ -214,7 +220,7 @@ if __name__ == "__main__":
     repro = collect_reproducibility_metadata(
         repo_root=ROOT,
         benchmark="actions_v1",
-        model="gpt-6.2-sol",
+        model=a.model,
         effort=arm_effort,
         workload_path=a.tasks,
         grader_path=__file__,
@@ -225,9 +231,9 @@ if __name__ == "__main__":
     )
     repro["expected_task_count"] = sum(len(ts) for ts in by.values())
     write_run_metadata(outdir / "metadata.json", repro)
-    led = SpendLedger(LEDGER, cap_usd=126.9)  # Alex added $30 on 25 Dec 2026
+    led = SpendLedger(ledger_path, cap_usd=ledger_cap)
     with ThreadPoolExecutor(a.workers) as ex:
-        rows = [r for rs in ex.map(lambda ts: family_run(ts, a.arm, outdir, led, a.cap), by.values()) for r in rs]
+        rows = [r for rs in ex.map(lambda ts: family_run(ts, a.arm, outdir, led, a.cap, a.model), by.values()) for r in rs]
     repro["evidence_hashes"] = hash_evidence_files(
         outdir / "traces", extra_files=[outdir / "rows.jsonl"], base_dir=outdir
     )
