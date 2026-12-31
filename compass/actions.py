@@ -1622,6 +1622,14 @@ def _frame_key(frame: Any) -> str:
     return key if len(key) <= 100 else f"{key[:40]}~{hashlib.sha1(key.encode('utf-8', 'replace')).hexdigest()[:8]}"
 
 
+_KEYS = {"down": "ArrowDown", "up": "ArrowUp", "left": "ArrowLeft", "right": "ArrowRight", "esc": "Escape", "return": "Enter", "del": "Delete", "space": " "}
+
+
+def _key(value: Any) -> str:
+    """The browser's name of a key: "Down" is ArrowDown."""
+    return _KEYS.get(str(value or "Enter").strip().lower(), str(value or "Enter"))
+
+
 class Gone(PageError):
     """The control was taken off the page (drawn again) before the step touched it: nothing has happened yet."""
 
@@ -2464,6 +2472,8 @@ class Tab:
             on_still: Callable[[dict[str, Any]], None] | None = None) -> None:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
+        if verb == "press":
+            value = _key(value)  # before anything asks what the key does
         self._ask(verb, sel, value, cleared)
         if not self._waits:
             self._since = time.monotonic()
@@ -4065,10 +4075,10 @@ def title_beside(spec: dict[str, Any], task: str, params: dict[str, str]) -> str
         return ""
     words = re.findall(r"[^\W_]+(?:['\u2019-][^\W_]+)*", _PLACE.sub(" \n ", spec.get("pre") or "").split("\n")[-1])
     rest = _URL_IN_TEXT.sub(" \n ", task)
-    for n in range(len(words), 1, -1):
+    for n in range(min(len(words), len(rest.split())), 1, -1):  # a line may be a whole description
         for i in range(len(words) - n + 1):
             name = " ".join(words[i:i + n])
-            if sum(w[0].isupper() for w in words[i:i + n]) >= 2 and len(re.findall(_bounded(name), rest)) == 1 and not any(
+            if name in rest and sum(w[0].isupper() for w in words[i:i + n]) >= 2 and len(re.findall(_bounded(name), rest)) == 1 and not any(
                     _low(name) in _low(v) or _low(v) in _low(name) for v in params.values()):
                 if squash(spec["pre"]).endswith(name + ":"):
                     return ""  # "Listing Date: 25 January 1954" says what it is, whatever it is about

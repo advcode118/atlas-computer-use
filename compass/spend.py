@@ -146,7 +146,7 @@ def price_usd(
 
 def _worst_case_usd(model: str, body_bytes: int, max_out: int) -> float:
     est_in = max(1000, body_bytes // 2 + 2000)
-    return max(0.05, price_usd(model, est_in, max(2048, max_out)))
+    return max(0.0 if is_nebius(model) else 0.05, price_usd(model, est_in, max(2048, max_out)))
 
 
 def _is_reasoning_model(model: str) -> bool:
@@ -461,7 +461,7 @@ def responses_call(
                     time.sleep(1.0 * (attempt + 1))
                     continue
                 raise
-            if resp.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+            if resp.status_code in (429, 500, 502, 503, 504, 529) and attempt < 2:
                 time.sleep(1.5 * (attempt + 1))
                 continue
             if resp.status_code >= 400:
