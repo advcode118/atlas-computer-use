@@ -88,6 +88,13 @@ def test_which_task_may_ask_something_else():
     for task, movie, other in (("Who was the director of photography for Arrival?", "Arrival", True), ("who made Director Cuts?", "Director Cuts", True),
                                ("who is the director of Arrival?", "Arrival", False), ("Arrival, name of the director", "Arrival", False), ("who shot Arrival?", "Arrival", True)):
         assert _may_ask_else(route, task, {"movie": movie}) == other, task
+    for task, movie, other in (("Who was the casting director for Inception?", "inception", True), ("who directed the photography of Arrival?", "arrival", True),
+                               ("which director is listed for Arrival?", "arrival", False), ("Who directed Arrival?", "arrival", False)):
+        assert _may_ask_else(route, task, {"movie": movie.title()}) == other, task
+    shot = "find the movie {movie} and tell me its director of photography"
+    for label in ("director of photography", "director"):
+        cinema = {"summary": shot, "answer": {"el": {"label": label}}}
+        assert _may_ask_else(cinema, "Who directed Arrival?", {"movie": "Arrival"}) and not _may_ask_else(cinema, "Arrival: director of photography?", {"movie": "Arrival"}), label
     assert not _may_ask_else({**route, "answer": {"kind": "pattern", "pre": ""}}, "who shot Arrival?", {"movie": "Arrival"})  # nothing stands beside it
 
 
