@@ -1069,7 +1069,7 @@ class AgentActions:
                                skill_id=skill["skill_id"], record_run=mutate_store)
             self._shut(tab, web)
             return res
-        if mutate_store and how != "pieces" and how != "ahead" and (how != "related" or why != "answer_missing"):
+        if mutate_store and how != "pieces" and how != "ahead" and (how != "related" or why != "answer_missing") and not (tab is not None and tab.other_row):
             store.mark_action_skill(skill["skill_id"], False)
         if gone := self._signed_out(tab, web, url):
             return gone

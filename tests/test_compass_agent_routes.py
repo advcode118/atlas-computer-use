@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import json
+import re
 
 import pytest
 
@@ -323,3 +324,207 @@ def test_a_site_that_goes_straight_to_the_page_skips_the_click_for_it(tmp_path, 
     out = acts.start(ask.format("Eric"), at("/wiki"), values={"book": "Eric"})  # another page than the click led to
     assert "answer" not in out, out
     acts.close(out["session_id"])
+
+
+def test_the_row_is_the_one_that_names_the_thing_and_not_the_one_with_the_old_number(tmp_path, shop, page):  # noqa: F811
+    """officeholidays.com: Quebec's holiday is on a Wednesday too, so its row was saved for Canada Day, and that row of the Swiss list was given for National Day."""
+    lists = {"Canada": [("Thursday", "Jan 01", "New Year's Day", ""), ("Wednesday", "Jun 24", "The National Holiday of Quebec", "Quebec"), ("Wednesday", "Jul 01", "Canada Day", "National Day")],
+             "Switzerland": [("Thursday", "Jan 01", "New Year's Day", ""), ("Friday", "Apr 03", "Good Friday", ""), ("Sunday", "Apr 05", "Easter Sunday", ""),
+                             ("Saturday", "Aug 01", "National Day", "")]}
+    more = [("Monday", f"Sep {n:02}", f"Regional day {n}", "Observed by some offices, schools and banks") for n in range(1, 31)]  # a long list, as there
+    page("/countries", "<title>Countries</title><div><p>We value your privacy</p><button onclick=\"this.parentElement.outerHTML='<p>Privacy</p>'\">DISAGREE</button></div><h1>All countries</h1>" + "".join(f"<p><a href=/countries/{c.lower()}>{c}</a></p>" for c in lists))
+    for c, days in lists.items():
+        rows = "".join(f"<tr><td>{d}</td><td>{on}</td><td><a href=/h/{n}>{what}</a></td><td>{note}</td></tr>" for n, (d, on, what, note) in enumerate(days + more))
+        head = "<thead><tr><th>Day</th><th>Date</th><th>Holiday Name</th><th>Comments</th></tr></thead>"
+        page(f"/countries/{c.lower()}", f"<title>Holidays in {c} in 2026</title><h1>Holidays in {c} in 2026</h1><h2>List of holidays, {c} 2026</h2><table>{head}<tbody>{rows}</tbody></table>"
+             "<h2>Notes</h2><p>Banks may close.</p>")
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    ask = "What weekday does the holiday {} fall on in {} in 2026?".format
+    got = acts.start(ask("Canada Day", "Canada"), f"{shop.url}/countries", values={"country": "Canada", "holiday": "Canada Day", "year": "2026"})
+    at = {name: int(i) for i, name in re.findall(r'\[(\d+)\] \w+ "([^"]+)"', got["page"])}
+    got = acts.step(got["session_id"], [{"verb": "click", "el": at["DISAGREE"]}, {"verb": "click", "el": at["Canada"]}])
+    assert acts.done(got["session_id"], "Wednesday", "Wednesday Jul 01 Canada Day National Day")["learned"]
+    out = acts.start(ask("National Day", "Switzerland"), f"{shop.url}/countries", values={"country": "Switzerland", "holiday": "National Day", "year": "2026"})
+    assert "answer" not in out and "Saturday\tAug 01\tNational Day" in out["page"], out
+    again = acts.start(ask("Canada Day", "Canada"), f"{shop.url}/countries", values={"country": "Canada", "holiday": "Canada Day", "year": "2026"})
+    assert again["status"] == "verified" and again["answer"] == "Wednesday", again
+
+
+@pytest.mark.parametrize("table", ["<table><tbody>{}</tbody></table>", "<table><thead><tr><th>Day</th><th>Date</th><th>Holiday</th></tr></thead><tbody>{}</tbody></table>",
+                                   "<div><div>Day Date Holiday</div><div>{}</div></div>"])
+@pytest.mark.parametrize("swiss", [["Friday|Apr 03|Good Friday", "Sunday|Apr 05|Easter", "Saturday|Aug 01|National Day"], ["Saturday|Aug 01|National Day", "Sunday|Nov 01|All Saints", "Friday|Dec 25|Christmas"]])
+def test_an_answer_that_stands_in_two_rows_is_not_read_by_its_row(tmp_path, shop, page, table, swiss):  # noqa: F811
+    lists = {"Canada": ["Wednesday|Jun 24|Quebec", "Wednesday|Jul 01|National Day", "Friday|Dec 25|Christmas"], "Switzerland": swiss}
+    row, cell = ("<tr>{}</tr>", "<td>{}</td>") if "<table>" in table else ("<div style='display:table-row'>{}</div>", "<span style='display:table-cell'>{}</span>")
+    out = _first_and_other(tmp_path, page, shop, {c: table.format("".join(row.format("".join(cell.format(x) for x in r.split("|"))) for r in rows)) for c, rows in lists.items()},
+                           "What weekday does the holiday National Day fall on in {}?", "Wednesday", None)
+    assert out.get("answer") in (None, "Saturday"), out
+
+
+def _first_and_other(tmp_path, page, shop, bodies, ask, answer, line):  # noqa: F811
+    for c, body in bodies.items():
+        page(f"/of/{c.lower()}", f"<title>{c}</title><h1>{c}</h1>{body}")
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    got = acts.start(ask.format("Canada"), f"{shop.url}/of/canada", values={"country": "Canada"})
+    line = line or next(x for x in got["page"].split("\n") if x.startswith(answer) and "National Day" in x)
+    assert acts.done(got["session_id"], answer, line)["ok"]
+    return acts.start(ask.format("Switzerland"), f"{shop.url}/of/switzerland", values={"country": "Switzerland"})
+
+
+@pytest.mark.parametrize("canada, swiss, right", [
+    # the label tells the manager from the visitor of the same name
+    ("<p>Visitor</p><p class=visitor>Alice</p><section><h2>Managers</h2>{0}</section>", "<p>Visitor</p><p class=visitor>Bruno</p><section><h2>Managers</h2>{1}</section>", ("Clara",)),
+    ("<p>Visitor</p><p>Alice</p><section><h2>Managers</h2>{0}</section>", "<p>Visitor</p><p>Bruno</p><section><h2>Managers</h2>{1}</section>", ("Clara",)),
+    ("<section><h2>Managers</h2>{0}</section>", "<section><h2>Assistants</h2><table><tr><td>Bruno</td><td>Geneva</td><td>West</td></tr></table></section><section><h2>Managers</h2>{1}</section>", (None, "Clara")),
+])
+def test_a_label_that_only_one_of_the_places_has_still_tells_them_apart(tmp_path, shop, page, canada, swiss, right):  # noqa: F811
+    of = [f"<table><tr><td>{a}</td><td>{b}</td><td>{c}</td></tr></table>" for a, b, c in (("Alice", "London", "East"), ("Clara", "Zurich", "North"))]
+    out = _first_and_other(tmp_path, page, shop, {"Canada": canada.format(*of), "Switzerland": swiss.format(*of)}, "Who is the first of the managers listed for {}?", "Alice", "Alice London East")
+    assert out.get("answer") in right, out
+
+
+TABLE = "<table><thead><tr><th>Day</th><th>Date</th><th>Holiday</th></tr></thead><tbody>{}</tbody></table>"
+
+
+def _days(rows, kind):
+    if kind == "table":
+        return TABLE.format("".join("<tr>" + "".join(f"<td>{x}</td>" for x in r.split("|")) + "</tr>" for r in rows))
+    return "<div>" + "".join("<div>" + "".join(f"<span>{x}</span> " for x in r.split("|")) + "</div>" for r in rows) + "</div>"
+
+
+@pytest.mark.parametrize("kind", ["table", "divs"])
+@pytest.mark.parametrize("learned", [("France",), ("France", "Canada"), ("Canada", "France")])
+def test_a_row_number_is_no_answer_where_that_row_is_about_something_else(tmp_path, shop, page, learned, kind):  # noqa: F811
+    lists = {"France": ["Monday|Jun 01|Town Day", "Tuesday|Jul 14|National Day", "Friday|Dec 25|Christmas"],
+             "Canada": ["Wednesday|Jul 01|National Day", "Wednesday|Jul 08|Town Day", "Friday|Dec 25|Christmas"],
+             "Switzerland": ["Saturday|Aug 01|National Day", "Sunday|Nov 01|All Saints", "Friday|Dec 25|Christmas"],
+             "Norway": ["Friday|May 01|Labour Day", "Sunday|May 17|National Day", "Friday|Dec 25|Christmas"]}
+    for c, rows in lists.items():
+        page(f"/of/{c.lower()}", f"<title>{c}</title><h1>{c}</h1>{_days(rows, kind)}")
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    ask = "What weekday does the holiday National Day fall on in {}?".format
+    for c in learned:
+        got = acts.start(ask(c), f"{shop.url}/of/{c.lower()}", values={"country": c}, skill_id="new")
+        line = next(r for r in lists[c] if "National Day" in r).replace("|", " ")
+        if "session_id" not in got:  # "Wednesday Jul 01 National Day" is a line like the one that was learned
+            assert got["answer"] == line.split()[0], got
+            continue
+        assert acts.done(got["session_id"], line.split()[0], line)["ok"]
+    out = acts.start(ask("Switzerland"), f"{shop.url}/of/switzerland", values={"country": "Switzerland"})
+    assert out.get("answer") in (None, "Saturday"), out
+    if learned == ("France",):  # the same row there: it is still read without a model
+        assert acts.start(ask("Norway"), f"{shop.url}/of/norway", values={"country": "Norway"}).get("answer") == "Sunday"
+
+
+def _grid(head, *rows):
+    line = lambda xs, tag: "<tr>" + "".join(f"<{tag}>{x}</{tag}>" for x in xs.split("|")) + "</tr>"  # noqa: E731
+    return f"<table><thead>{line(head, 'th')}</thead><tbody>{''.join(line(r, 'td') for r in rows)}</tbody></table>"
+
+
+def _shadow(body):
+    return f"<x-info></x-info><script>document.querySelector('x-info').attachShadow({{mode: 'open'}}).innerHTML = `{body}`</script>"
+
+
+BUS, FARE, SHOP = "Route|From|To|Departure", "Destination|Class|Departure|Fare", "Product|Color|Price"
+ROWS = [  # question, two values, the page of each, what was answered on the first, and what may be answered on the second
+    ("What time does route {} depart from Central?", ("110", "120"), _grid(BUS, "110|Central|West|09:15", "110|South|East|09:45"),  # "Central" is where that one goes to
+     _grid(BUS, "120|Central*|West|10:15", "120|South|Central|10:45"), ("09:15", "110 Central West 09:15"), (None, "10:15")),
+    ("What is the fare on the first listed flight to {}?", ("Paris", "Berlin"), _grid(FARE, "Paris|First|09:00|$75", "Paris|Economy|11:00|$35"),  # a class, not the first one
+     _grid(FARE, "Berlin|Economy|07:00|$45", "Berlin|First|12:00|$96"), ("$75", "Paris First 09:00 $75"), (None, "$45")),
+    ("What is the fare on the first listed flight to {}?", ("Paris", "Berlin"), _grid(FARE, "Paris|First|09:00|$75", "Paris|Economy|11:00|$35"),
+     _grid(FARE, "Berlin|Economy|07:00|$45", "Berlin|Business|12:00|$96"), ("$75", "Paris First 09:00 $75"), ("$45",)),
+    ("What is the price of the first listed product in {}?", ("Lighting", "Kitchen"), _grid(SHOP, "Lamp|Blue|$25", "Light|Black|$25", "Bulb|White|$12"),  # the first is the first
+     _grid(SHOP, "Kettle|Silver|$39", "Pots|Black|$55", "Cups|White|$6"), ("$25", "Lamp Blue $25"), ("$39",)),
+    ("What is the fare on the first listed flight to {} in Economy or Business?", ("Paris", "Berlin"),  # two rows said the name when it was learned
+     _grid(FARE, "Paris|Economy|09:00|$75", "Paris|Business|19:00|$75"), _grid(FARE, "Berlin|Business|07:00|$45", '<a href="/late">Berlin</a>|Economy|09:00|$96'),
+     ("$75", "Paris Economy 09:00 $75"), (None, "$45")),
+    ("What is the current price for {}?", ("Kettle", "Toaster"), "<h2>Current offer</h2>" + _shadow("<div><span>Kettle</span> <span>Standard</span> <b>$75</b></div>"),
+     "<h2>Current offer</h2>" + _shadow("<div><span>Toaster</span> <span>Deluxe</span> <b>$46</b></div>") + "<h2>Expired offers</h2><p>Toaster Standard $82</p>",
+     ("$75", "Kettle Standard $75"), (None, "$46")),
+]
+
+
+@pytest.mark.parametrize("ask, names, one, two, said, right", ROWS)
+def test_a_row_that_is_refused_lets_no_other_answer_through(tmp_path, shop, page, ask, names, one, two, said, right):  # noqa: F811
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+
+    def start(name, body):
+        at, head = (f"/of/{name.lower()}", name) if ask.endswith("in {}?") else ("/list", "List")
+        page(at, f"<title>{head}</title><h1>{head}</h1>{body}")
+        return acts.start(ask.format(name), shop.url + at, values={"name": name})
+
+    assert acts.done(start(names[0], one)["session_id"], *said)["ok"]
+    out = start(names[1], two)
+    assert out.get("answer") in right, out
+
+
+ENTRY = "Type|Ticket|Price|Fee"
+PLACES = {"Zurich": ("museums", ["Child|Regular|$14|$1", "Adult (18+)|Regular|$21|$3", "Senior|Regular|$15|$2"], 1), "London": ("tickets", ["Adult (16+)|Standard|$25|$5", "Senior|Standard|$15|$2"], 0)}
+
+
+@pytest.mark.parametrize("both", [False, True])
+@pytest.mark.parametrize("senior", ["$20", "$16"])
+def test_a_route_that_is_refused_lets_no_older_one_answer(tmp_path, shop, page, senior, both):  # noqa: F811
+    places = {**PLACES, "Paris": ("tickets", ["Adult|Regular|$20|$4", f"Senior|Regular|{senior}|$2"], 0)}
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+
+    def start(city):
+        where, rows, _ = places[city]
+        page(f"/{where}/{city.lower()}", f"<title>{city}</title><h1>{city}</h1>{_grid(ENTRY, *rows)}")
+        return acts.start(f"What {'are the adult admission price and fee' if both else 'is the adult admission price'} in {city}?", f"{shop.url}/{where}/{city.lower()}", values={"city": city})
+
+    for city in ("Zurich", "Paris"):
+        _, rows, n = places[city]
+        cells = rows[n].split("|")
+        got = start(city)
+        assert (acts.done(got["session_id"], "", "", table={"names": ["price", "fee"], "rows": [cells[2:]]}) if both else acts.done(got["session_id"], cells[2], " ".join(cells)))["ok"]
+    out = start("London")
+    assert "$15" not in str(out.get("answer")) and (out.get("answer") is None or "$25" in str(out["answer"])), out
+
+
+def test_what_was_read_before_the_row_changed_is_no_answer(tmp_path, shop, page):  # noqa: F811
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+
+    def start(city, *rows, later=""):
+        script = f"<script>setTimeout(() => document.querySelector('tbody tr').innerHTML = '{later}', 1300)</script>" if later else ""
+        page(f"/in/{city.lower()}", f"<title>{city}</title><h1>{city}</h1>{_grid('Session|Time|Tickets', *rows)}{script}")
+        return acts.start(f"How many tickets are available for the matinee in {city}?", f"{shop.url}/in/{city.lower()}", values={"city": city})
+
+    assert acts.done(start("Paris", "Matinee|14:00|40", "Evening|20:00|55")["session_id"], "40", "Matinee 14:00 40")["ok"]
+    out = start("London", "Matinee|14:30|0", "Evening|20:00|85", later="<td>Gala</td><td>14:30</td><td>27</td>")
+    assert out.get("answer") is None, out  # neither the 0 of a moment ago nor what the gala has
+
+
+@pytest.mark.parametrize("how", ["years", "later"])
+def test_a_refusal_is_final(tmp_path, shop, page, how):  # noqa: F811
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+
+    def start(city, *rows, later=()):
+        at, body = f"/{'passes' if city == 'York' else 'entry'}/{city.lower()}", _grid("Category|Access|Amount", *rows)
+        if how == "years":
+            body = f"<h2>2027</h2>{body}<h2>2028</h2><p>Not yet published</p>"
+        if later:
+            body += f"<script>setTimeout(() => document.querySelector('table').outerHTML = '{_grid('Category|Access|Amount', *later)}', 1250)</script>"
+        page(at, f"<title>{city} museum admission</title><h1>{'Admission' if how == 'years' else city}</h1>{body}")
+        return acts.start(f"How much is adult admission in {city}{' in 2027' if how == 'years' else ''}?", shop.url + at, values={"city": city})
+
+    if how == "years":  # an older route, by another address and with another row
+        assert acts.done(start("York", "Child|General|$9", "Adults|General|$24", "Senior|General|$14")["session_id"], "$24", "Adults General $24")["ok"]
+    assert acts.done(start("Dover", "Adult|Regular|$22", "Child|Regular|$11", "Senior|Regular|$16")["session_id"], "$22", "Adult Regular $22")["ok"]
+    later = ["Adult companion|Standard|$8", "Grown-ups|Standard|$28", "Child|Standard|$12"] if how == "later" else ()
+    out = start("Bath", "Grown-ups|Standard|$28", "Child|Standard|$12", "Senior|Standard|$19", later=later)
+    assert out.get("answer") in (None, "$28"), out
+
+
+def test_a_refusal_is_no_failure_of_the_route(tmp_path, shop, page):  # noqa: F811
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+
+    def start(city, *rows):
+        page(f"/in/{city.lower()}", f"<title>{city}</title><h1>{city}</h1>{_grid('Type|Zone|Amount', *rows)}")
+        return acts.start(f"How much is a daily parking permit in {city}?", f"{shop.url}/in/{city.lower()}", values={"city": city})
+
+    assert acts.done(start("Denver", "Daily|Blue|$21", "Hourly|Blue|$5", "Weekly|Blue|$80")["session_id"], "$21", "Daily Blue $21")["ok"]
+    for city in ("Boston", "Chicago"):
+        assert start(city, "Hourly|Red|$7", "Daily|Red|$24", "Weekly|Red|$96").get("answer") in (None, "$24")
+    assert [s["failures"] for s in acts.eng.store.all_action_skills()] == [0]
+    assert start("Austin", "Daily|Red|$33", "Hourly|Red|$9", "Weekly|Red|$120").get("answer") == "$33"

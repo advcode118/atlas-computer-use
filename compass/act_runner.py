@@ -983,7 +983,7 @@ class ActionRunner:
                 away = tab.refused() if tab is not None and why not in ("approval", "frozen") else ""
                 if away:  # nothing is wrong with the route: the site is not there, or not for this browser
                     trace.failure, trace.outcome = "external", "human_check"
-                elif why != "external" and (how != "related" or why != "answer_missing"):  # that question was never the route's own
+                elif why != "external" and (how != "related" or why != "answer_missing") and not (tab is not None and tab.other_row):  # that question was never the route's own, nor is another order of rows
                     self.eng.store.mark_action_skill(skill["skill_id"], False)
                 notes["replay_failed"] = {"at": trace.failed_at, "why": why}
                 deadline += self._take_waited()
@@ -1844,6 +1844,7 @@ class ActionRunner:
                  if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
         end = time.monotonic() + (0 if by_model or not cands else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
+        tab.other_row = False
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
         most = time.monotonic() + COUNTS_S
         while True:
@@ -1854,6 +1855,8 @@ class ActionRunner:
                 if exact and best_by_place(cand, True) and cand["answer"]["page"] != here:
                     continue  # "the highest": another one may be it by now
                 answer, line, how = self._read(tab, cand, text, values, by_position, exact, before)
+                if tab.other_row:
+                    break
                 if answer is not None and not exact and how == "line" and typed and _low(answer) == _low(cand["answer"].get("answer")) and _low(line) in {
                         _low(x) for x in tab.start_text.split("\n")} and "{" not in str(cand["answer"].get("pre")) + str(cand["answer"].get("post")):
                     continue  # other values were typed, and here is the same answer in a line that was there before: it proves nothing
@@ -1873,6 +1876,9 @@ class ActionRunner:
                     if how != "line":
                         trace.add(verb="read", check="passed", ok=True, how=how)
                     return first
+            if tab.other_row:  # the row that was learned is about something else here: whoever asked looks for himself, and nothing else is read
+                first = None
+                break
             if moves and time.monotonic() < most:
                 continue
             # the last step may still be at work ("Adding..."): look again when the page changes, for a moment
@@ -2021,9 +2027,12 @@ class ActionRunner:
         """Note the same fact of this page as when the route was saved, once the page shows it."""
         end = time.monotonic() + ANSWER_WAIT_S
         most = end + COUNTS_S
+        tab.other_row = False
         while True:
             text = tab.state()[1]
             answer, line, _ = self._read(tab, {**skill, "answer": step["fact"]}, text, values, by_position, exact)
+            if tab.other_row:
+                return False
             if answer is not None and not tab.rested(answer):
                 if time.monotonic() > most:
                     return False
@@ -2184,6 +2193,11 @@ class ActionRunner:
         if spec.get("over") and got[2] in ("line", "position") and not (
                 _low(got[1]) == _low(own := line_under(spec["over"], text, values)) or got[2] == "position" and whole_at(got[0], own) >= 0):
             return None, "", ""  # not under the words of the task that it stood under
+        if got[2] in ("position", "beside") and not spec.get("cross"):
+            way = fill_in(spec["beside"], values) if spec.get("beside") else None
+            if not tab.in_its_row(fill_in(spec["el"], values) if spec.get("el") else None, str(values.get((way or {}).get("param")) or ""), way if got[2] == "beside" else None):
+                tab.other_row = True
+                return None, "", ""
         if exact or got[0] is None or got[2] not in ("position", "line", "beside", "card", "label") or A_FIRST.search(str(skill.get("summary") or "")):
             return got
         # a button in the card of that name was pressed: what came of it is about that one. A cell known by its row and its column was
@@ -2332,10 +2346,15 @@ class ActionRunner:
         # The same element, read again (the second book of another category). Only when the task was matched word
         # for word, so the position it asks for is the one saved; never after a model mapped a reworded task.
         # Not if the learned answer stood in several places alike ("Burst", a tag and the class): which one was meant?
-        by_position = by_position and not rows and (exact or not el.get("many"))
+        # Under a table's head: the first one is the first, and a row that says the task's words is known by them (``in_its_row``).
+        by_position = by_position and not rows
+        twice = not exact and bool(el.get("many"))
+        if twice and el.get("over"):
+            twice = not el.get("says") and not re.search(r"\b(?:first|top|1st)\b", str(skill.get("summary") or ""), re.I)
         value = in_place(fresh(tab.read_el(el))) if el else None
         if answer is None:
-            return (value, value, "position") if value and by_position else (None, "", "")
+            tab.other_row = tab.other_row or bool(value and by_position and twice and el.get("over"))
+            return (value, value, "position") if value and by_position and not twice else (None, "", "")
         # The learned words are on the page. For another value they prove nothing by themselves: the author of the last
         # book may also be listed here. They must stand where the answer stood, or be a message without numbers.
         if exact or "{" in str(spec.get("line") or ""):
@@ -3374,7 +3393,7 @@ class ActionRunner:
         if not answer or len(answer) > 200:
             return {"beside": {}, "answer_el": None, "cross": None}
         words = re.findall(r"[^\W\d_]{3,}", _low(templatize(re.sub(r"https?://\S+", " ", task), params)))
-        ways = {n: tab.beside(answer, v) for n, v in params.items() if _low(v) not in _low(answer)}
+        ways = {n: tab.beside(answer, v, words) for n, v in params.items() if _low(v) not in _low(answer)}
         el = tab.answer_el(answer, words)
         for a, b in ([] if el else ('""', "\u201c\u201d", "''")):  # the whole element is the answer in quotes
             if el := tab.answer_el(a + answer + b, words):
