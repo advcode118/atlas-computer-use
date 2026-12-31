@@ -435,6 +435,9 @@ ROWS = [  # question, two values, the page of each, what was answered on the fir
      _grid(FARE, "Berlin|Economy|07:00|$45", "Berlin|Business|12:00|$96"), ("$75", "Paris First 09:00 $75"), ("$45",)),
     ("What is the price of the first listed product in {}?", ("Lighting", "Kitchen"), _grid(SHOP, "Lamp|Blue|$25", "Light|Black|$25", "Bulb|White|$12"),  # the first is the first
      _grid(SHOP, "Kettle|Silver|$39", "Pots|Black|$55", "Cups|White|$6"), ("$25", "Lamp Blue $25"), ("$39",)),
+    ("What is the fare on the first listed flight to {} in Economy or Business?", ("Paris", "Berlin"),  # two rows said the name when it was learned
+     _grid(FARE, "Paris|Economy|09:00|$75", "Paris|Business|19:00|$75"), _grid(FARE, "Berlin|Business|07:00|$45", '<a href="/late">Berlin</a>|Economy|09:00|$96'),
+     ("$75", "Paris Economy 09:00 $75"), (None, "$45")),
     ("What is the current price for {}?", ("Kettle", "Toaster"), "<h2>Current offer</h2>" + _shadow("<div><span>Kettle</span> <span>Standard</span> <b>$75</b></div>"),
      "<h2>Current offer</h2>" + _shadow("<div><span>Toaster</span> <span>Deluxe</span> <b>$46</b></div>") + "<h2>Expired offers</h2><p>Toaster Standard $82</p>",
      ("$75", "Kettle Standard $75"), (None, "$46")),
@@ -453,3 +456,40 @@ def test_a_row_that_is_refused_lets_no_other_answer_through(tmp_path, shop, page
     assert acts.done(start(names[0], one)["session_id"], *said)["ok"]
     out = start(names[1], two)
     assert out.get("answer") in right, out
+
+
+ENTRY = "Type|Ticket|Price|Fee"
+PLACES = {"Zurich": ("museums", ["Child|Regular|$14|$1", "Adult (18+)|Regular|$21|$3", "Senior|Regular|$15|$2"], 1), "London": ("tickets", ["Adult (16+)|Standard|$25|$5", "Senior|Standard|$15|$2"], 0)}
+
+
+@pytest.mark.parametrize("both", [False, True])
+@pytest.mark.parametrize("senior", ["$20", "$16"])
+def test_a_route_that_is_refused_lets_no_older_one_answer(tmp_path, shop, page, senior, both):  # noqa: F811
+    places = {**PLACES, "Paris": ("tickets", ["Adult|Regular|$20|$4", f"Senior|Regular|{senior}|$2"], 0)}
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+
+    def start(city):
+        where, rows, _ = places[city]
+        page(f"/{where}/{city.lower()}", f"<title>{city}</title><h1>{city}</h1>{_grid(ENTRY, *rows)}")
+        return acts.start(f"What {'are the adult admission price and fee' if both else 'is the adult admission price'} in {city}?", f"{shop.url}/{where}/{city.lower()}", values={"city": city})
+
+    for city in ("Zurich", "Paris"):
+        _, rows, n = places[city]
+        cells = rows[n].split("|")
+        got = start(city)
+        assert (acts.done(got["session_id"], "", "", table={"names": ["price", "fee"], "rows": [cells[2:]]}) if both else acts.done(got["session_id"], cells[2], " ".join(cells)))["ok"]
+    out = start("London")
+    assert "$15" not in str(out.get("answer")) and (out.get("answer") is None or "$25" in str(out["answer"])), out
+
+
+def test_what_was_read_before_the_row_changed_is_no_answer(tmp_path, shop, page):  # noqa: F811
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+
+    def start(city, *rows, later=""):
+        script = f"<script>setTimeout(() => document.querySelector('tbody tr').innerHTML = '{later}', 1300)</script>" if later else ""
+        page(f"/in/{city.lower()}", f"<title>{city}</title><h1>{city}</h1>{_grid('Session|Time|Tickets', *rows)}{script}")
+        return acts.start(f"How many tickets are available for the matinee in {city}?", f"{shop.url}/in/{city.lower()}", values={"city": city})
+
+    assert acts.done(start("Paris", "Matinee|14:00|40", "Evening|20:00|55")["session_id"], "40", "Matinee 14:00 40")["ok"]
+    out = start("London", "Matinee|14:30|0", "Evening|20:00|85", later="<td>Gala</td><td>14:30</td><td>27</td>")
+    assert out.get("answer") is None, out  # neither the 0 of a moment ago nor what the gala has

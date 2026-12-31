@@ -1855,6 +1855,7 @@ class ActionRunner:
                     continue  # "the highest": another one may be it by now
                 answer, line, how = self._read(tab, cand, text, values, by_position, exact, before)
                 if how == "row":
+                    first = None  # nor is what was read before the page changed
                     break  # that row is about something else here: no other route's row number is any better
                 if answer is not None and not exact and how == "line" and typed and _low(answer) == _low(cand["answer"].get("answer")) and _low(line) in {
                         _low(x) for x in tab.start_text.split("\n")} and "{" not in str(cand["answer"].get("pre")) + str(cand["answer"].get("post")):
@@ -2186,7 +2187,7 @@ class ActionRunner:
         if spec.get("over") and got[2] in ("line", "position") and not (
                 _low(got[1]) == _low(own := line_under(spec["over"], text, values)) or got[2] == "position" and whole_at(got[0], own) >= 0):
             return None, "", ""  # not under the words of the task that it stood under
-        if got[2] in ("position", "beside"):
+        if got[2] in ("position", "beside") and not spec.get("cross"):
             way = fill_in(spec["beside"], values) if spec.get("beside") else None
             if not tab.in_its_row(fill_in(spec["el"], values) if spec.get("el") else None, str(values.get((way or {}).get("param")) or ""), way if got[2] == "beside" else None):
                 return None, "", "row"
@@ -2252,11 +2253,11 @@ class ActionRunner:
             if spec.get("cells"):
                 rows_, line = [], ""
                 for r in spec["cells"]:
-                    got = [("", "") if c.get("kept", 0) is None else (tab.kept[c["kept"]]["answer"], tab.kept[c["kept"]]["line"]) if "kept" in c else
-                           (fill_in(c["text"], values), "") if "text" in c else
-                           ActionRunner._read(tab, {**skill, "answer": c["fact"]}, text, values, by_position, exact, before)[:2] for c in r]
+                    got = [("", "", "") if c.get("kept", 0) is None else (tab.kept[c["kept"]]["answer"], tab.kept[c["kept"]]["line"], "") if "kept" in c else
+                           (fill_in(c["text"], values), "", "") if "text" in c else
+                           ActionRunner._read(tab, {**skill, "answer": c["fact"]}, text, values, by_position, exact, before) for c in r]
                     if any(g[0] is None for g in got):
-                        return None, "", ""
+                        return None, "", "row" if any(g[2] == "row" for g in got) else ""
                     rows_.append([str(g[0]) for g in got])
                     line = " | ".join(dict.fromkeys(filter(None, [line, *(g[1] for g in got)])))
             elif spec.get("list") and (exact or by_position):
@@ -2338,10 +2339,16 @@ class ActionRunner:
         # The same element, read again (the second book of another category). Only when the task was matched word
         # for word, so the position it asks for is the one saved; never after a model mapped a reworded task.
         # Not if the learned answer stood in several places alike ("Burst", a tag and the class): which one was meant?
-        by_position = by_position and not rows and (exact or not el.get("many") or bool(el.get("over")) and re.search(r"\b(?:first|top|1st)\b", str(skill.get("summary") or ""), re.I) is not None)
+        # Under a table's head: the first one is the first, and a row that says the task's words is known by them (``in_its_row``).
+        by_position = by_position and not rows
+        twice = not exact and bool(el.get("many"))
+        if twice and el.get("over"):
+            twice = not el.get("says") and not re.search(r"\b(?:first|top|1st)\b", str(skill.get("summary") or ""), re.I)
         value = in_place(fresh(tab.read_el(el))) if el else None
         if answer is None:
-            return (value, value, "position") if value and by_position else (None, "", "")
+            if value and by_position:
+                return (value, value, "position") if not twice else (None, "", "row" if el.get("over") else "")
+            return None, "", ""
         # The learned words are on the page. For another value they prove nothing by themselves: the author of the last
         # book may also be listed here. They must stand where the answer stood, or be a message without numbers.
         if exact or "{" in str(spec.get("line") or ""):

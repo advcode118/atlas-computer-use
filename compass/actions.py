@@ -598,7 +598,7 @@ _LABEL = r"""
   const inText = e => { const p = e.parentElement; return p && [...p.childNodes].some(n => n.nodeType === 3 && /\p{L}/u.test(n.data)) ?
     [...p.children].filter(x => x.tagName === e.tagName && x.getClientRects().length).length : 0; };
   // The task's own words in another cell of the answer's row ("National Day" beside "Wednesday"): they say which row it is, and its number does not.
-  const noMark = t => word(t).replace(/(?:\s*(?:\[\w{1,3}\]|[*\u2020\u2021\u00a7\u00b9\u00b2\u00b3]))+$/, '');  // "National Day*"
+  const noMark = t => word(t).replace(/(?:\s*(?:\[\w{1,3}\]|\([^()]*\)|[*\u2020\u2021\u00a7\u00b9\u00b2\u00b3]))+$/, '');  // "National Day*", "Adult (18+)"
   const inCell = c => !c || (c.textContent || '').length > 200 || !vis(c) ? [] : [c, ...c.querySelectorAll('*')].map(x => noMark(x.innerText || '')).filter(t => t && t.length <= 60);
   const rowSays = (e, asked) => { let row = e.closest('tr,[role=row]'), up = 0; const own = low(e.innerText), tr = !!row;
     for (let p = e, k = 0; !row && p.parentElement && p !== document.body && k < 5; k++, p = p.parentElement)
@@ -610,7 +610,7 @@ _LABEL = r"""
       const t = inCell(c).find(t => { const w = t.match(/\p{L}{3,}/gu); return w && !/\d|^(?:first|second|third|last|next|top)$/.test(t) && said.includes(' ' + w.join(' ') + ' '); }); if (t) all.push([n, t]); });
     return all.length ? { up, tr, all } : null; };
   const stillSays = (e, says) => { let row = says.tr ? e.closest('tr,[role=row]') : e; for (let k = says.tr ? 0 : says.up; row && k > 0; k--) row = row.parentElement;
-    return !!row && says.all.every(([n, t]) => inCell(row.children[n]).includes(t)); };
+    return !!row && says.all.every(([n, t]) => inCell(row.children[n]).some(x => x === t || x.startsWith(t + ' '))); };  // "Central Station" for "Central"
 """
 
 # Where an answer sits in the page structure: a selector down to it, numbered where siblings repeat (the 2nd book).
@@ -788,8 +788,7 @@ BESIDE_JS = "([answer, value, asked]) => {" + _PRELUDE + _BESIDE + r"""
         const plain = b.rel.replace(/:nth-child\(\d+\)/g, ''), alike = [...A.querySelectorAll(':scope > ' + plain)].filter(x => norm(x.innerText) && !x.contains(l) && !l.contains(x));
         if (alike.length === 1) b.rel = plain; else { const c = here[0].closest('td,th'), row = c && c.parentElement, n = row ? [...row.children].indexOf(c) : -1;
           const top = row && [...row.closest('table').rows].find(x => x.children.length === row.children.length); b.head = top && top !== row ? norm(top.children[n].innerText).slice(0, 60) : ''; } }
-      const says = rowSays(here[0], asked); if (says) b.says = says;
-      if (low(read(value, b)) === low(answer)) return b; break; } }
+      if (low(read(value, b)) === low(answer)) { const says = rowSays(here[0], asked); return says ? {...b, says} : b; } break; } }
   return null;
 }"""
 # A cell known by what heads its row and its column: [cell, row's words, column's words] for every table, spans counted.
