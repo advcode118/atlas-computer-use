@@ -429,6 +429,18 @@ def _as_said(answer: str, evidence: str) -> str:
     return m.group(0) if m else ""
 
 
+def _stems(text: str) -> set[str]:
+    return {w[:5] for w in _words(_GAP.sub(" ", text)) if len(w) > 3 and not w.isdigit()}
+
+
+def _asks_by_label(route: dict) -> set[str]:
+    """The words beside the saved answer that its own task asked for: "Editor". A task that says none of them may want something
+    else from the same page, whatever a model says: then the answer is read anew."""
+    a = route.get("answer") or {}
+    beside = [*((a.get("el") or {}).get(k) for k in ("label", "col")), a.get("pre"), (a.get("around") or {}).get("above")]
+    return _stems(" ".join(str(x or "") for x in beside)) & _stems(route["summary"])
+
+
 def _over_lines(answer: str, evidence: str, text: str) -> bool:
     """Is the answer two or three whole lines right after each other ("Karsten", "WARHOLM"), with the evidence among them or next to them?"""
     lines = [_low(x) for x in text.split("\n") if _low(x)]
@@ -1209,6 +1221,8 @@ class ActionRunner:
         if set(values) != set(pick.get("params") or []) or not self._start_ok(pick, url, values) or bad_transform(pick, fields.whole_days(task, values)):
             notes["route_reject"] = "values not all copied from the task"
             return None, {}, ""
+        if _asks_by_label(pick) and not _asks_by_label(pick) & _stems(task) and not changes_something(pick["steps"]):
+            return {**pick, "answer": {"kind": "fact", "names": []}}, values, "related"
         return pick, values, "routed"
 
     def _also_said(self, skill: dict, task: str, values: dict[str, str]) -> None:

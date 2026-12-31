@@ -72,6 +72,17 @@ def test_another_question_on_the_page_of_a_route_is_read_anew(tmp_path, shop, pa
     eng.close()
 
 
+def test_a_task_that_never_says_what_the_route_reports_is_read_anew(tmp_path, shop, page):  # noqa: F811
+    """The model said it was the same question."""
+    actor = Router(FIRST + [{"read": {"answer": "2018", "evidence": "Built: 2018"}}], {"values": ["AIDAnova"], "same": True}, {"values": ["AIDAnova"], "same": True})
+    eng = _ships(tmp_path, shop, page, actor)
+    r = eng.act("in which year did they build AIDAnova?", f"{shop.url}/ships", fallback=False)
+    assert r.answer == "2018" and len(actor.reads) == 2, r.metadata
+    r = eng.act("AIDAnova: length?", f"{shop.url}/ships", fallback=False)
+    assert r.answer == "337 m" and r.source == "action_routed_replay" and len(actor.reads) == 2, r.metadata
+    eng.close()
+
+
 def test_another_question_that_the_page_does_not_answer_gets_no_answer(tmp_path, shop, page):  # noqa: F811
     actor = Router(FIRST + [{"impossible": "the page does not say who owns it"}], {"values": ["AIDAnova"], "same": False})
     eng = _ships(tmp_path, shop, page, actor)
@@ -227,6 +238,12 @@ def test_a_name_inside_another_name_is_not_that_thing():
         assert as_written("titan", f"How long is {x}") == "Titan", x
 
 
+def test_a_code_is_a_whole_name_too():
+    for x in ("MK270+", "Pro-MK270", "MK270-B", "MK270/2", "MK2701"):
+        assert as_written("mk270", f"How long is {x}?") == "", x
+    assert as_written("mk270", "How long is the MK270?") == "MK270" and as_written("178 CM", "178 cm tall") == "178 cm"
+
+
 def test_a_number_keeps_its_sign():
     assert as_written("1234", "What is double -1,234?") == as_written("5", "add \u22125 to it") == as_written("5", "add - 5 to it") == as_written("5", "-5 times 2") == ""
     assert as_written("-5", "add -5 to it") == "-5" and as_written("1995", "from 1990-1995") == "1995" and as_written("2010", "the act of 2010") == "2010"
@@ -259,6 +276,7 @@ def test_a_number_typed_again_later_is_not_taken_for_one_value():
     press = {"verb": "click", "target": {"role": "button", "name": "Power"}, "value": ""}
     assert typed_values("calculate the square of 2", [box, press, box]) == []
     assert typed_values("calculate the square of 2", [box, box, press]) == []  # a calculator may go on to the next number by itself
+    assert typed_values("calculate the square of 2", [box, {**press, "target": {"role": "button", "name": "2"}}]) == []  # the button is not the task's 2
     assert typed_values("calculate the square of 2", [box, press]) == [{"name": "number", "value": "2"}]
 
 
@@ -275,7 +293,7 @@ def test_which_steps_change_something():
     fill = lambda kind: {"verb": "fill", "target": {"name": "x", "type": kind}}  # noqa: E731
     go, enter = ({"verb": "click", "target": {"name": n}, "sends": True} for n in ("Add to cart", "Sign in"))
     assert not changes_something([fill("text"), fill("password"), enter]) and changes_something([fill("password"), enter, go]) and changes_something([fill("password"), go])
-    assert changes_something([fill("text"), enter])
+    assert changes_something([fill("text"), enter]) and changes_something([fill("password"), {**enter, "target": {"name": "Sign in and add to cart"}}])
     assert not changes_something([fill("text"), {**go, "asks": True}]) and changes_something([{**go, "sends": False, "commits": "buy"}])
 
 

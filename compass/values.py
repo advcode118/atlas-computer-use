@@ -38,11 +38,9 @@ def as_said(value: str, task: str) -> str:
 
 def _alone(value: str, before: str, after: str) -> bool:
     """Does ``value`` stand by itself between ``before`` and ``after``, as a whole name or number with its sign?"""
-    if re.search(r"\d", value):
+    if re.search(r"\d", value) and not re.search(r"[^\W\d_]", value):
         if re.search(r"(?:\w|\d[.,])\Z", before) or re.match(r"\w|[.,:]\d", after):
             return False  # the "450" of "27,450"
-        if re.search(r"[^\W\d_]", value) and re.match(r"[-\u2010-\u2015/&+.]\w", after):
-            return False  # the "MK270" of "MK270-B"
         minus = re.search(r"(\S?)(\s*)[-\u2010-\u2015\u2212]\s?\Z", before)  # "-5", "add - 5", but not "1990-1995", "1990 - 1995" and "U-96"
         return not minus or minus[1].isdigit() or minus[1].isalpha() and not minus[2] and before[-1] != " "
     return bool(re.search(r"(?:\A|[\s\"'(\u2018\u201c\u00ab\u201e])\Z", before) and re.match(  # nor the "Titan" of "Titan-X" and "Titanic"
@@ -69,9 +67,10 @@ def typed_values(task: str, recorded: list[dict[str, Any]]) -> list[dict[str, st
     """What was typed or chosen that the task says, for a client that named no values: called after the boxes it went into."""
     out: dict[str, str] = {}
     times = Counter(_bare(row.get("value")) for row in recorded if row.get("verb") in ("fill", "choose"))  # the 2 of "the square of 2" typed twice: which is the task's?
+    clicked = {n for row in recorded if row.get("verb") not in ("fill", "choose") for n in re.findall(r"\d+(?:[.,]\d+)*", str((row.get("target") or {}).get("name") or ""))}
     for row in recorded:
         value, target = squash(str(row.get("value") or "")), row.get("target") or {}
-        if row.get("verb") not in ("fill", "choose") or times[_bare(value)] > 1 or target.get("type") == "password" or len(value) < 2 and not value.isdigit():
+        if row.get("verb") not in ("fill", "choose") or times[_bare(value)] > 1 or value in clicked or target.get("type") == "password" or len(value) < 2 and not value.isdigit():
             continue
         said = as_said(value, task)
         if said and said not in out.values() and len(re.findall(rf"(?<![\w.,]){re.escape(said.casefold())}(?![\w]|[.,]\d)", task.casefold())) == 1:

@@ -125,7 +125,7 @@ _PERSONAL = re.compile(r"password|e-?mail|courriel|correo|phone|\btel\b|t[e\u00e
 _MOVES_ON = re.compile(r"^\W*(?:next|continue|apply (?:the )?filters?)\W*$", re.I)
 
 
-_SIGN_IN = re.compile(r"\b(?:log|sign)(?:ging|ing)?[ -]?(?:in|on)\b|\blogin\b|\banmelden\b|\beinloggen\b|\bconnexion\b|\bse connecter\b|\biniciar sesi[o\u00f3]n\b|\baccedi\b", re.I)
+_SIGN_IN = re.compile(r"\W*(?:(?:log|sign)[ -]?(?:in|on)|anmelden|einloggen|connexion|se connecter|iniciar sesi[o\u00f3]n|accedi)\W*", re.I)  # and nothing else: not "Sign in and pay"
 
 
 def changes_something(steps: list[dict[str, Any]]) -> bool:
@@ -133,7 +133,7 @@ def changes_something(steps: list[dict[str, Any]]) -> bool:
     password = False
     for step in steps:
         target = step.get("target") or {}
-        if step.get("commits") or step.get("sends") and not step.get("asks") and not (password and _SIGN_IN.search(str(target.get("name") or ""))):
+        if step.get("commits") or step.get("sends") and not step.get("asks") and not (password and _SIGN_IN.fullmatch(str(target.get("name") or ""))):
             return True
         password = password or target.get("type") == "password"
     return False
