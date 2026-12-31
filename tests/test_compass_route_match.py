@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from compass import open_models, spend
-from compass.act_runner import READ_SCHEMA, ROUTE_SCHEMA
+from compass.act_runner import READ_SCHEMA, ROUTE_SCHEMA, _in_the_form
 from compass.engine import Compass
 from compass.values import as_written, typed_values
 from test_compass_actions import Actor, _eng
@@ -147,3 +147,25 @@ def test_a_busy_server_is_asked_again_and_a_lost_call_is_counted_at_its_own_pric
     monkeypatch.setattr(spend.time, "sleep", lambda s: None)
     assert spend.responses_call(OPEN, "s", [{"role": "user", "content": "hi"}], api_key="k")["text"] == "ok" and not codes
     assert spend._worst_case_usd(OPEN, 20_000, 600) < 0.01 and spend._worst_case_usd("gpt-6.2-sol", 100, 10) >= 0.05
+
+
+def test_an_answer_in_the_form_the_task_asks_for(tmp_path, shop, page):  # noqa: F811
+    """"29/2010" was refused three times beside the line "Number 29 of 2010"."""
+    page("/act", "<h1>Dog Breeding Act</h1><p>Number 29 of 2010</p>")
+    said = {"done": True, "answer": "29/2010", "evidence": "Number 29 of 2010"}
+    for task, ok in (("give the number of the act as number/year", True), ("what is the number of the act?", False)):
+        eng = Compass(db_path=tmp_path / f"{ok}.sqlite", complete=Actor([said] * 6))
+        r = eng.act(task, f"{shop.url}/act", fallback=False)
+        eng.close()
+        assert r.ok == ok and r.answer == ("29/2010" if ok else None), r.metadata
+    assert not any(_in_the_form(a, e, "as number/year") for a, e in (("2010/29", "Number 29 of 2010"), ("29/2010", "Number 29 of 2010, page 3"), ("1/5", "1.5 of it")))
+    assert not _in_the_form("29/2010", "Number 29 of 2010", "see https://a.example/b/c")
+
+
+def test_a_key_may_be_called_down(tmp_path, shop, page):  # noqa: F811
+    page("/list", """<input id=q aria-label=Town onkeydown="if (event.key === 'ArrowDown') o.innerText = 'Picked: Cairns'"><p id=o></p>""")
+    actor = Actor([{"steps": [("press", ("textbox", "Town"), "Down")], "expect": "Picked: {answer}", "answer": "x"}])
+    eng = _eng(tmp_path, actor)
+    r = eng.act("press the down key in the town box and tell me what is picked", f"{shop.url}/list", fallback=False)
+    eng.close()
+    assert r.answer == "Cairns", r.metadata

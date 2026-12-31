@@ -1622,6 +1622,14 @@ def _frame_key(frame: Any) -> str:
     return key if len(key) <= 100 else f"{key[:40]}~{hashlib.sha1(key.encode('utf-8', 'replace')).hexdigest()[:8]}"
 
 
+_KEYS = {"down": "ArrowDown", "up": "ArrowUp", "left": "ArrowLeft", "right": "ArrowRight", "esc": "Escape", "return": "Enter", "del": "Delete", "space": " "}
+
+
+def _key(value: Any) -> str:
+    """The browser's name of a key: "Down" is ArrowDown."""
+    return _KEYS.get(str(value or "Enter").strip().lower(), str(value or "Enter"))
+
+
 class Gone(PageError):
     """The control was taken off the page (drawn again) before the step touched it: nothing has happened yet."""
 
@@ -2583,9 +2591,9 @@ class Tab:
                 if loc is not None:
                     if re.fullmatch(r"enter", str(value or "Enter"), re.I) and "frame" not in str(sel) and loc.evaluate(WAY_OUT_JS, NOTICE_EL, timeout=1000):
                         raise PageError("covered by a cookie notice: close that first")  # many pages do nothing until it is answered
-                    loc.press(str(value or "Enter"), timeout=6000)
+                    loc.press(_key(value), timeout=6000)
                 else:
-                    tab.keyboard.press(str(value or "Enter"))
+                    tab.keyboard.press(_key(value))
             elif verb == "goto":
                 s._web._allowed(str(value))
                 if (getattr(s._web, "_state", None) or getattr(s._web, "basic", None)) and site_of(str(value)) != site_of(self.start_url):

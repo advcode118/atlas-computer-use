@@ -428,6 +428,12 @@ def _as_said(answer: str, evidence: str) -> str:
     return m.group(0) if m else ""
 
 
+def _in_the_form(answer: str, evidence: str, task: str) -> bool:
+    """Are these all the numbers of the line, in its order, only in the form the task asks for: "29/2010" from "Number 29 of 2010" for "as number/year"?"""
+    return bool(re.fullmatch(r"\d+(?:/\d+)+", answer) and re.search(r"[^\W\d_]/[^\W\d_]", _URL_IN_TEXT.sub(" ", task)) and not re.search(
+        r"\d[.,:]\d", evidence) and re.findall(r"\d+", evidence) == answer.split("/"))
+
+
 def _over_lines(answer: str, evidence: str, text: str) -> bool:
     """Is the answer two or three whole lines right after each other ("Karsten", "WARHOLM"), with the evidence among them or next to them?"""
     lines = [_low(x) for x in text.split("\n") if _low(x)]
@@ -3233,7 +3239,7 @@ class ActionRunner:
         lines, why = several.lines_of({"rows": [[squash(got)]]}, "", text, whole_at) if got else ([], 'value must be "name = value"')
         row: dict[str, Any] = {"verb": "keep", "value": squash(value)[:200], "ok": not why, "url_before": self._url(tab), "url_after": self._url(tab)}
         if why:
-            row["error"] = why
+            row["error"] = why if not got else f'{why}: after the "=" goes one value only, exactly as PAGE TEXT writes it, without the words or unit beside it; once you know what to do next, go on without it'
         else:
             fact = {"answer": squash(got), "evidence": lines[0][0], **self._where(tab, squash(got), self._task, self._named)}
             row.update(value=name, fact=fact, final_text=text, start_text=tab.start_text)
@@ -3396,7 +3402,7 @@ class ActionRunner:
                                "was done (instructions or examples prove nothing); quote the whole line that shows the result")
         if answer and _low(answer) not in _low(evidence) and (said := _as_said(answer, evidence)):
             answer = data["answer"] = said
-        if answer and not (_low(answer) in _low(evidence) or (not from_peek and len(answer.split()) > 6)):
+        if answer and not (_low(answer) in _low(evidence) or (not from_peek and len(answer.split()) > 6) or _in_the_form(answer, evidence, self._task)):
             return False, "the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`"
         holding = [x for x in lines if _low(evidence) in _low(x)]
         if (holding and all(whole_at(evidence, x) < 0 for x in holding)) or \
