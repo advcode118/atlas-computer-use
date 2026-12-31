@@ -37,8 +37,10 @@ def as_said(value: str, task: str) -> str:
 
 def as_written(value: str, task: str) -> str:
     """A value that a model copied from the task, as the task writes it ("aidanova" for "AIDAnova", "298,000" for "298000"); "" when it is not there."""
-    if value in task:
+    if value in task and not re.search(r"\d", value):
         return value
+    if re.search(r"\d", value) and (said := as_said(value, task)) != value:  # a number is a whole one: never the "450" of "27,450"
+        return said
     low, want = _low(task), _low(value)
     at = low.find(want) if want and len(low) == len(task) else -1
     return task[at:at + len(want)] if at >= 0 else as_said(value, task)
