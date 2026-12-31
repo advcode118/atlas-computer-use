@@ -1209,6 +1209,9 @@ class ActionRunner:
         if set(values) != set(pick.get("params") or []) or not self._start_ok(pick, url, values) or bad_transform(pick, fields.whole_days(task, values)):
             notes["route_reject"] = "values not all copied from the task"
             return None, {}, ""
+        if "same" in data and changes_something(pick["steps"]):
+            notes["route_reject"] = "the route changes something, and only the model says that the task asks for it"
+            return None, {}, ""
         if "same" in data:  # an open model's word is no proof that it asks for the same thing: the page is read, and what it says is saved with this wording
             return {**pick, "answer": {"kind": "fact", "names": []}}, values, "related"
         return pick, values, "routed"

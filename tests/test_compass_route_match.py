@@ -213,10 +213,11 @@ def test_no_name_of_a_key_gets_past_the_question_before_paying(tmp_path, shop, p
 
 def test_steps_that_put_something_in_a_cart_are_not_used_for_another_question(tmp_path, shop):  # noqa: F811
     first = [{"steps": [("click", ("button", "Add to cart", "Steel Bottle"), "")], "expect": "Items in cart: {answer}", "answer": "9", "params": {"item": "Steel Bottle"}}]
-    actor = Router(first + [{"impossible": "nothing to do"}] * 2, {"values": ["Camp Mug"]}, {"values": ["Camp Mug"], "same": False})
+    actor = Router(first + [{"impossible": "nothing to do"}] * 3, {"values": ["Camp Mug"]}, {"values": ["Camp Mug"], "same": False}, {"values": ["camp mug"], "same": True})
     eng = _eng(tmp_path, actor)
     assert eng.act("add the Steel Bottle to the cart and tell me how many items it has", f"{shop.url}/shop", commit_approved=True, fallback=False).learned
-    for task in ("What would 2 Camp Mug units cost? Do not change the cart.", "Which colour is the Camp Mug? Do not change the cart."):
+    for task in ("What would 2 Camp Mug units cost? Do not change the cart.", "Which colour is the Camp Mug? Do not change the cart.",
+                 "How many items are in my cart? Do not add the Camp Mug."):
         r = eng.act(task, f"{shop.url}/shop", commit_approved=True, fallback=False)
         assert not r.ok and not (r.metadata.get("trace") or {}).get("steps"), r.metadata
     eng.close()
