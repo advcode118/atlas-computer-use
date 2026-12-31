@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import unicodedata
 from typing import Any
 
 from atlas.compass.pageweb import squash
-from compass.actions import AMOUNT, _low
+from compass.actions import AMOUNT
 
 
 def gap_name(name: Any) -> str:
@@ -37,21 +38,31 @@ def as_said(value: str, task: str) -> str:
 
 def as_written(value: str, task: str) -> str:
     """A value that a model copied from the task, as the task writes it ("aidanova" for "AIDAnova", "298,000" for "298000"); "" when it is not there."""
-    if value in task and not re.search(r"\d", value):
-        return value
     if re.search(r"\d", value) and (said := as_said(value, task)) != value:  # a number is a whole one: never the "450" of "27,450"
         return said
-    low, want = _low(task), _low(value)
-    at = low.find(want) if want and len(low) == len(task) else -1
-    return task[at:at + len(want)] if at >= 0 else as_said(value, task)
+    found = re.search(rf"(?<![^\W_]){re.escape(value)}(?![^\W_])", task) or re.search(rf"(?<![^\W_]){re.escape(value)}(?![^\W_])", task, re.I)
+    if found and value:
+        return found[0]
+    return value if value in task and _NO_SPACES.search(value) else ""  # never the "Titan" of "Titanic"
+
+
+_NO_SPACES = re.compile("[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")  # scripts that write words without spaces, or with endings
+
+
+def _bare(value: Any) -> str:
+    return re.sub(r"[,\s$\u20ac\u00a3%]", "", str(value or "")).casefold()
 
 
 def typed_values(task: str, recorded: list[dict[str, Any]]) -> list[dict[str, str]]:
     """What was typed or chosen that the task says, for a client that named no values: called after the boxes it went into."""
     out: dict[str, str] = {}
+    boxes: dict[str, set[str]] = {}  # the 2 of "the square of 2" in two boxes: nobody knows which of them is the task's
+    for row in recorded:
+        if row.get("verb") in ("fill", "choose"):
+            boxes.setdefault(_bare(row.get("value")), set()).add(json.dumps(row.get("target") or {}, sort_keys=True, default=str))
     for row in recorded:
         value, target = squash(str(row.get("value") or "")), row.get("target") or {}
-        if row.get("verb") not in ("fill", "choose") or target.get("type") == "password" or len(value) < 2 and not value.isdigit():
+        if row.get("verb") not in ("fill", "choose") or len(boxes[_bare(value)]) > 1 or target.get("type") == "password" or len(value) < 2 and not value.isdigit():
             continue
         said = as_said(value, task)
         if said and said not in out.values() and len(re.findall(rf"(?<![\w.,]){re.escape(said.casefold())}(?![\w]|[.,]\d)", task.casefold())) == 1:

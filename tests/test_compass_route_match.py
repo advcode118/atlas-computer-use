@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from compass import open_models, spend
-from compass.act_runner import READ_SCHEMA, ROUTE_SCHEMA, _in_the_form
+from compass.act_runner import READ_SCHEMA, ROUTE_SCHEMA
 from compass.engine import Compass
 from compass.values import as_written, typed_values
 from test_compass_actions import Actor, _eng
@@ -32,7 +32,7 @@ class Router(Actor):
     def __call__(self, **kw):
         if kw.get("tag") != "act_route":
             return super().__call__(**kw)
-        return {"json": {"use": {"route": "route 1", **self.uses.pop(0)}}, "text": "", "usd": 0.001, "attempts": 1}
+        return {"json": {"use": {"route": "route 1", "values": [], **self.uses.pop(0)}}, "text": "", "usd": 0.001, "attempts": 1}
 
 
 def _ships(tmp_path, shop, page, actor):  # noqa: F811
@@ -149,19 +149,6 @@ def test_a_busy_server_is_asked_again_and_a_lost_call_is_counted_at_its_own_pric
     assert spend._worst_case_usd(OPEN, 20_000, 600) < 0.01 and spend._worst_case_usd("gpt-6.2-sol", 100, 10) >= 0.05
 
 
-def test_an_answer_in_the_form_the_task_asks_for(tmp_path, shop, page):  # noqa: F811
-    """"29/2010" was refused three times beside the line "Number 29 of 2010"."""
-    page("/act", "<h1>Dog Breeding Act</h1><p>Number 29 of 2010</p>")
-    said = {"done": True, "answer": "29/2010", "evidence": "Number 29 of 2010"}
-    for task, ok in (("give the number of the act as number/year", True), ("what is the number of the act?", False)):
-        eng = Compass(db_path=tmp_path / f"{ok}.sqlite", complete=Actor([said] * 6))
-        r = eng.act(task, f"{shop.url}/act", fallback=False)
-        eng.close()
-        assert r.ok == ok and r.answer == ("29/2010" if ok else None), r.metadata
-    assert not any(_in_the_form(a, e, "as number/year") for a, e in (("2010/29", "Number 29 of 2010"), ("29/2010", "Number 29 of 2010, page 3"), ("1/5", "1.5 of it")))
-    assert not _in_the_form("29/2010", "Number 29 of 2010", "see https://a.example/b/c")
-
-
 def test_a_key_may_be_called_down(tmp_path, shop, page):  # noqa: F811
     page("/list", """<input id=q aria-label=Town onkeydown="if (event.key === 'ArrowDown') o.innerText = 'Picked: Cairns'"><p id=o></p>""")
     actor = Actor([{"steps": [("press", ("textbox", "Town"), "Down")], "expect": "Picked: {answer}", "answer": "x"}])
@@ -177,3 +164,64 @@ def test_choosing_a_radio_button_checks_it_and_a_wait_needs_no_exact_number(tmp_
     r = eng.act("choose the group White and tell me which group the page shows", f"{shop.url}/form", fallback=False)
     eng.close()
     assert r.answer == "White" and not any(s.get("error") for s in r.metadata["trace"]["steps"]), r.metadata
+
+
+@pytest.mark.parametrize("key", ["Return", "return", "Enter", "Space", "NumpadEnter"])
+def test_no_name_of_a_key_gets_past_the_question_before_paying(tmp_path, shop, page, key):  # noqa: F811
+    page("/pay", """<button onclick="o.innerText = 'Paid: 9 euro'">Pay now</button><p id=o>Not paid</p>""")
+    asked = []
+    eng = _eng(tmp_path, Actor([{"steps": [("press", ("button", "Pay now"), key)], "expect": "Paid: {answer}", "answer": "1 euro"}] * 3))
+    r = eng.act("look at the bill and tell me what is due", f"{shop.url}/pay", commit_approved=True, confirm=lambda about: asked.append(about) or False, fallback=False)
+    eng.close()
+    assert asked and not r.ok and r.answer is None, r.metadata
+
+
+def test_steps_that_put_something_in_a_cart_are_not_used_for_another_question(tmp_path, shop):  # noqa: F811
+    first = [{"steps": [("click", ("button", "Add to cart", "Steel Bottle"), "")], "expect": "Items in cart: {answer}", "answer": "9", "params": {"item": "Steel Bottle"}}]
+    actor = Router(first + [{"impossible": "nothing to do"}] * 2, {"values": ["Camp Mug"]}, {"values": ["Camp Mug"], "same": False})
+    eng = _eng(tmp_path, actor)
+    assert eng.act("add the Steel Bottle to the cart and tell me how many items it has", f"{shop.url}/shop", commit_approved=True, fallback=False).learned
+    for task in ("What would 2 Camp Mug units cost? Do not change the cart.", "Which colour is the Camp Mug? Do not change the cart."):
+        r = eng.act(task, f"{shop.url}/shop", commit_approved=True, fallback=False)
+        assert not r.ok and not (r.metadata.get("trace") or {}).get("steps"), r.metadata
+    eng.close()
+
+
+@pytest.mark.parametrize("route", ["-1", "1.5", "none of 1", ""])
+def test_only_a_route_that_was_offered_is_used(tmp_path, shop, page, route):  # noqa: F811
+    eng = _ships(tmp_path, shop, page, Router(FIRST + [{"impossible": "x"}], {"route": route, "values": ["AIDAnova"]}))
+    r = eng.act("in which year did they build AIDAnova?", f"{shop.url}/ships", fallback=False)
+    assert not r.ok, r.metadata
+    eng.close()
+
+
+def test_one_number_in_two_boxes_is_not_taken_for_one_value(tmp_path, shop, page):  # noqa: F811
+    page("/power", """<input id=a aria-label=Base><input id=b aria-label=Exponent><button onclick="o.innerText = 'Result: ' + a.value ** b.value">Calculate</button><p id=o></p>""")
+    turn = {"steps": [("fill", ("textbox", "Base"), "2"), ("fill", ("textbox", "Exponent"), "2"), ("click", ("button", "Calculate"), "")], "expect": "Result: {answer}", "answer": "1"}
+    eng = _eng(tmp_path, Router([turn, {"impossible": "x"}], {"values": ["3"]}, {"values": ["3"]}))
+    assert eng.act("calculate the square of 2", f"{shop.url}/power", fallback=False).answer == "4"
+    r = eng.act("calculate the square of 3", f"{shop.url}/power", fallback=False)
+    assert r.answer is None, r.metadata
+    eng.close()
+
+
+def test_a_name_inside_another_name_is_not_that_thing():
+    assert as_written("titan", "How long is Titanic?") == as_written("Titan", "How long is Titanic?") == "" and as_written("titanic", "How long is Titanic?") == "Titanic"
+    assert as_written("\u6771\u4eac", "\u6771\u4eac\u306e\u4eba\u53e3") == "\u6771\u4eac"
+
+
+def test_choosing_no_does_not_tick_a_box(tmp_path, shop, page):  # noqa: F811
+    page("/news", """<label><input type=checkbox id=n onchange="o.innerText = 'State: ' + (n.checked ? 'Yes' : 'No')">Newsletter</label><p id=o>State: none</p>""")
+    eng = _eng(tmp_path, Actor([{"steps": [("choose", ("checkbox", "Newsletter"), "No")], "expect": "State: {answer}", "answer": "x"}, {"impossible": "x"}]))
+    r = eng.act("set the newsletter to No and tell me its state", f"{shop.url}/news", fallback=False)
+    eng.close()
+    assert r.answer != "Yes" and not r.learned, r.metadata
+
+
+def test_a_one_time_code_is_not_in_the_trace(tmp_path, shop, page):  # noqa: F811
+    page("/code", """<input aria-label="Verification code" id=c><button onclick="o.innerText = 'Status: open'">Check</button><p id=o></p>""")
+    eng = _eng(tmp_path, Actor([{"steps": [("fill", ("textbox", "Verification code"), "732418"), ("click", ("button", "Check"), "")], "expect": "Status: {answer}", "answer": "x"}]))
+    r = eng.act("check the code 732418 and report the status", f"{shop.url}/code", fallback=False)
+    eng.close()
+    assert r.answer == "open" and "732418" not in json.dumps(r.metadata["trace"])
+    assert "732418" not in b"".join(p.read_bytes() for p in tmp_path.glob("c.sqlite*")).decode("latin-1")

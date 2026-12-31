@@ -2472,6 +2472,8 @@ class Tab:
             on_still: Callable[[dict[str, Any]], None] | None = None) -> None:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
+        if verb == "press":
+            value = _key(value)  # before anything asks what the key does
         self._ask(verb, sel, value, cleared)
         if not self._waits:
             self._since = time.monotonic()
@@ -2591,9 +2593,9 @@ class Tab:
                 if loc is not None:
                     if re.fullmatch(r"enter", str(value or "Enter"), re.I) and "frame" not in str(sel) and loc.evaluate(WAY_OUT_JS, NOTICE_EL, timeout=1000):
                         raise PageError("covered by a cookie notice: close that first")  # many pages do nothing until it is answered
-                    loc.press(_key(value), timeout=6000)
+                    loc.press(str(value or "Enter"), timeout=6000)
                 else:
-                    tab.keyboard.press(_key(value))
+                    tab.keyboard.press(str(value or "Enter"))
             elif verb == "goto":
                 s._web._allowed(str(value))
                 if (getattr(s._web, "_state", None) or getattr(s._web, "basic", None)) and site_of(str(value)) != site_of(self.start_url):

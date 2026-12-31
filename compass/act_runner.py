@@ -70,6 +70,7 @@ from compass.actions import (
     Trace,
     _bounded,
     _decoded,
+    _key,
     _low,
     _mask,
     _one_thing,
@@ -428,12 +429,6 @@ def _as_said(answer: str, evidence: str) -> str:
     return m.group(0) if m else ""
 
 
-def _in_the_form(answer: str, evidence: str, task: str) -> bool:
-    """Are these all the numbers of the line, in its order, only in the form the task asks for: "29/2010" from "Number 29 of 2010" for "as number/year"?"""
-    return bool(re.fullmatch(r"\d+(?:/\d+)+", answer) and re.search(r"[^\W\d_]/[^\W\d_]", _URL_IN_TEXT.sub(" ", task)) and not re.search(
-        r"\d[.,:]\d", evidence) and re.findall(r"\d+", evidence) == answer.split("/"))
-
-
 def _over_lines(answer: str, evidence: str, text: str) -> bool:
     """Is the answer two or three whole lines right after each other ("Karsten", "WARHOLM"), with the evidence among them or next to them?"""
     lines = [_low(x) for x in text.split("\n") if _low(x)]
@@ -441,6 +436,7 @@ def _over_lines(answer: str, evidence: str, text: str) -> bool:
                for n in (2, 3) for i in range(len(lines) - n + 1))
 
 
+_ONE_TIME = re.compile(r"one.?time|\botp\b|passcode|\bpin\b|(?:verification|security|authenticat\w+|login|sign.?in|sms|2fa|confirmation) ?code", re.I)  # codes that let someone in
 _PRIVATE = re.compile(r"pass|pwd|secret|token|pin|card|e-?mail|phone|(?<![a-z])(?:key|api)(?![a-z])", re.I)  # a value of such a name is not kept as a plain word
 
 
@@ -1166,7 +1162,8 @@ class ActionRunner:
             notes["route_error"] = str(exc)[:200]
             return None, {}, ""
         data = (reply.get("json") or {}).get("use") or {}
-        number = re.sub(r"\D", "", str(data.get("route", data.get("like"))))  # "route 3"
+        said_id = re.fullmatch(r"\s*(?:route\s*)?(\d+)\s*", str(data.get("route", data.get("like"))), re.I)  # "3", "route 3"; "-1" is none
+        number = said_id[1] if said_id else ""
         pick = next((s for s, x in zip(skills, listing) if x["route"] == number), None)
 
         def fitted(route: dict) -> list[dict]:
@@ -1192,8 +1189,9 @@ class ActionRunner:
             notes["route_reject"] = "the route is for other numbers" if other else "the route reports something else"
             if not params or set(values) != set(params) or not self._start_ok(pick, url, values) or bad_transform(pick, fields.whole_days(task, values)):
                 return None, {}, ""
-            changed = fitted(pick)
-            if not any(x["old"] for x in changed) and not any(x.get("commits") for x in pick["steps"]):  # its steps lead there: only what the page then says is read anew
+            if any(x.get("commits") or x.get("sends") and not x.get("asks") for x in pick["steps"]):
+                return None, {}, ""  # it puts something in a cart, say: nobody knows that the other task wants that
+            if not any(x["old"] for x in fitted(pick)):  # its steps lead there: only what the page then says is read anew
                 return {**pick, "answer": {"kind": "fact", "names": []}}, values, "related"
             given = fields.whole_days(task, values)
             return as_like([str(fill_in(x, given)) if _GAP.search(x) else "" for x in (
@@ -2906,7 +2904,9 @@ class ActionRunner:
                     batch_ok = False
                     break
                 el = els.get(idx) if isinstance(idx, int) else None
-                if verb == "choose" and (el or {}).get("role") in ("radio", "checkbox"):  # no list: a choice of its own
+                if verb == "press":
+                    value = _key(value)
+                if verb == "choose" and (el or {}).get("role") == "radio" and _low(value) in ("", _low(el.get("name") or "")):  # no list: a choice of its own
                     verb = "check"
                 if verb == "wait" and not re.fullmatch(r"\d+(?:\.\d+)?", value.strip()):  # ">2", "1 s"
                     value = (re.findall(r"\d+(?:\.\d+)?", value) or ["1"])[0]
@@ -3067,7 +3067,7 @@ class ActionRunner:
             el2: dict | None = None, prefetched_live: dict[str, Any] | None = None,
             on_still: Callable[[dict[str, Any], dict[str, Any], str], None] | None = None) -> dict[str, Any]:
         spec = self._spec(tab, el, idx, prefetched_live=prefetched_live) if el is not None else None
-        if verb == "fill" and spec and spec.get("type") == "password" and value:
+        if verb == "fill" and spec and value and (spec.get("type") == "password" or _ONE_TIME.search(str(spec.get("name") or ""))):
             trace.hide.append(value)
         t0 = time.monotonic()
         row: dict[str, Any] = {"verb": verb, "target": spec, "value": value}
@@ -3406,7 +3406,7 @@ class ActionRunner:
                                "was done (instructions or examples prove nothing); quote the whole line that shows the result")
         if answer and _low(answer) not in _low(evidence) and (said := _as_said(answer, evidence)):
             answer = data["answer"] = said
-        if answer and not (_low(answer) in _low(evidence) or (not from_peek and len(answer.split()) > 6) or _in_the_form(answer, evidence, self._task)):
+        if answer and not (_low(answer) in _low(evidence) or (not from_peek and len(answer.split()) > 6)):
             return False, "the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`"
         holding = [x for x in lines if _low(evidence) in _low(x)]
         if (holding and all(whole_at(evidence, x) < 0 for x in holding)) or \
