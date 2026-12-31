@@ -48,7 +48,7 @@ def _ships(tmp_path, shop, page, actor):  # noqa: F811
 def test_a_value_copied_a_little_differently_is_still_the_one_in_the_task(tmp_path, shop, page, value):  # noqa: F811
     actor = Router(list(FIRST), {"values": [value], "same": True})
     eng = _ships(tmp_path, shop, page, actor)
-    r = eng.act("how long is AIDAnova, please?", f"{shop.url}/ships", fallback=False)
+    r = eng.act("AIDAnova: what length is given?", f"{shop.url}/ships", fallback=False)
     assert r.answer == "337 m" and r.source == "action_routed_replay" and actor.calls == 1, r.metadata
     eng.close()
 
@@ -151,7 +151,8 @@ def test_only_open_models_are_asked_in_that_form(tmp_path, shop, page, model):  
 
     def complete(**kw):
         asked.append((kw["tag"], kw["system"], json.dumps(kw["json_schema"])))
-        return actor(**kw)
+        reply = actor(**kw)
+        return {**reply, "json": {**reply["json"], "proven": True}} if kw["tag"] == "act_read" and model == OPEN else reply
     page("/ships", SHIPS)
     eng = Compass(db_path=tmp_path / "c.sqlite", complete=complete, model=model)
     r = eng.act("find the ship Costa Smeralda and tell me its length", f"{shop.url}/ships", fallback=False)
