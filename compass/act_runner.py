@@ -137,7 +137,7 @@ from compass.store import goal_key, page_in
 from compass.values import as_written, typed_values
 from compass.verify import PageEvidence, check_safe_request
 from compass.visual import VisualError, capture_visual_crop
-from compass.guards import only_reads
+from compass.guards import changes_something, only_reads
 
 if TYPE_CHECKING:
     from compass.engine import Compass, CompassResult
@@ -437,6 +437,13 @@ def _over_lines(answer: str, evidence: str, text: str) -> bool:
 
 
 _ONE_TIME = re.compile(r"one.?time|\botp\b|passcode|\bpin\b|(?:verification|security|authenticat\w+|login|sign.?in|sms|2fa|confirmation) ?code", re.I)  # codes that let someone in
+
+
+def _is_secret(target: dict | None) -> bool:
+    """Is it a box for a password or a one-time code? What goes into it is in no trace."""
+    return bool(target) and (target.get("type") == "password" or bool(_ONE_TIME.search(str(target.get("name") or ""))))
+
+
 _PRIVATE = re.compile(r"pass|pwd|secret|token|pin|card|e-?mail|phone|(?<![a-z])(?:key|api)(?![a-z])", re.I)  # a value of such a name is not kept as a plain word
 
 
@@ -970,7 +977,7 @@ class ActionRunner:
                 trace.record_phase("replay", max(0.0, time.monotonic() - t_rep - inner_s))
                 if ok:
                     self.eng.store.mark_action_skill(skill["skill_id"], True)
-                    if tab.picked and learn and login is None:
+                    if tab.picked and learn and login is None and how != "related":
                         self._keep_picks(skill, tab.picked)
                     if how == "routed" and learn and login is None:
                         self._also_said(skill, task, values)
@@ -1135,8 +1142,7 @@ class ActionRunner:
             # the way is known, only the question at its end is new: a name on the page may answer it, else one look at the text
             m, names = other_question(s["summary"], low_task) or (None, [])
             values = {n: task[slice(*m.span(n))].strip() for n in s.get("params") or [] if n in m.re.groupindex} if m else {}
-            if m and set(values) == set(s.get("params") or []) and all(values.values()) and self._start_ok(s, url, values) and not any(
-                    x.get("commits") for x in s["steps"]):
+            if m and set(values) == set(s.get("params") or []) and all(values.values()) and self._start_ok(s, url, values) and not changes_something(s["steps"]):
                 return {**s, "answer": {"kind": "fact", "names": names}}, values, "related"
         if not allow_model:  # an MCP client maps a reworded task itself (act_start with a skill_id)
             return None, {}, ""
@@ -1189,8 +1195,8 @@ class ActionRunner:
             notes["route_reject"] = "the route is for other numbers" if other else "the route reports something else"
             if not params or set(values) != set(params) or not self._start_ok(pick, url, values) or bad_transform(pick, fields.whole_days(task, values)):
                 return None, {}, ""
-            if any(x.get("commits") or x.get("sends") and not x.get("asks") for x in pick["steps"]):
-                return None, {}, ""  # it puts something in a cart, say: nobody knows that the other task wants that
+            if changes_something(pick["steps"]):
+                return None, {}, ""
             if not any(x["old"] for x in fitted(pick)):  # its steps lead there: only what the page then says is read anew
                 return {**pick, "answer": {"kind": "fact", "names": []}}, values, "related"
             given = fields.whole_days(task, values)
@@ -1783,10 +1789,10 @@ class ActionRunner:
                         step["after"]["url"], self._url(tab), values, ids_follow=follow or chosen_by_task(step)) and not \
                         _path_matches(step.get("before") or "", self._url(tab), values, ids_follow=follow):
                     ok, why = True, ""  # the click was reported late, but the page it leads to is open
-            if (step.get("target") or {}).get("type") == "password":
+            if _is_secret(step.get("target")):
                 trace.hide.extend(str(values[n]) for n in re.findall(r"\{(\w+)(?::\w+)?\}", str(step.get("value") or "")) if n in values)
             trace.add(verb=step["verb"], target=step.get("target"), value=fill_in(step.get("value"), values) if not
-                      (step.get("target") or {}).get("type") == "password" else "(secret)", ok=ok, check=why or "passed",
+                      _is_secret(step.get("target")) else "(secret)", ok=ok, check=why or "passed",
                       ms=round((time.monotonic() - t0) * 1000), url=self._url(tab), **info)
             if not ok and self._not_needed(tab, skill["steps"], i, why, values, follow or chosen_by_task(step)):
                 # an advert that did not come up this time, or a banner that is not there: go on after it
@@ -3067,7 +3073,7 @@ class ActionRunner:
             el2: dict | None = None, prefetched_live: dict[str, Any] | None = None,
             on_still: Callable[[dict[str, Any], dict[str, Any], str], None] | None = None) -> dict[str, Any]:
         spec = self._spec(tab, el, idx, prefetched_live=prefetched_live) if el is not None else None
-        if verb == "fill" and spec and value and (spec.get("type") == "password" or _ONE_TIME.search(str(spec.get("name") or ""))):
+        if verb == "fill" and spec and value and _is_secret(spec):
             trace.hide.append(value)
         t0 = time.monotonic()
         row: dict[str, Any] = {"verb": verb, "target": spec, "value": value}

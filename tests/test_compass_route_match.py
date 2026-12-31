@@ -10,9 +10,10 @@ import pytest
 from compass import open_models, spend
 from compass.act_runner import ACT_SCHEMA, READ_SCHEMA, ROUTE_SCHEMA
 from compass.engine import Compass
+from compass.guards import changes_something
 from compass.values import as_written, typed_values
 from test_compass_actions import Actor, _eng
-from test_compass_reuse import page, shop  # noqa: F401 - the fixtures
+from test_compass_reuse import Picker, page, shop  # noqa: F401 - the fixtures
 
 OPEN = "deepseek-ai/DeepSeek-V4.1-Flash-1214"
 SHIPS = """<input id=q aria-label="Ship name"><button onclick="location='/ships?n=' + encodeURIComponent(q.value)">Find</button><div id=o></div><script>
@@ -129,6 +130,8 @@ def test_a_result_that_the_page_does_not_prove_is_none():
     assert open_models.understood("read", {"json": {**said, "proven": False}, "usd": 1})["json"] == {"result": None}
     assert open_models.understood("read", {"json": {**said, "proven": True}})["json"] == {"result": said["result"]}
     assert open_models.understood("read", {"json": None}) == {"json": None}
+    for unclear in ({"proven": "false"}, {"proven": "true"}, {}):
+        assert open_models.understood("read", {"json": {**said, **unclear}})["json"] == {"result": None}
 
 
 @pytest.mark.parametrize("model", [OPEN, "gpt-6.2-sol"])
@@ -217,6 +220,7 @@ def test_one_number_in_two_boxes_is_not_taken_for_one_value(tmp_path, shop, page
 def test_a_name_inside_another_name_is_not_that_thing():
     assert as_written("titan", "How long is Titanic?") == as_written("Titan", "How long is Titanic?") == "" and as_written("titanic", "How long is Titanic?") == "Titanic"
     assert as_written("\u6771\u4eac", "\u6771\u4eac\u306e\u4eba\u53e3") == "\u6771\u4eac"
+    assert as_written("titan", "How long is Titan-X?") == "" and as_written("titan", "How long is the Titan?") == "Titan" and as_written("c", "books on C++") == ""
 
 
 def test_choosing_no_does_not_tick_a_box(tmp_path, shop, page):  # noqa: F811
@@ -227,10 +231,53 @@ def test_choosing_no_does_not_tick_a_box(tmp_path, shop, page):  # noqa: F811
     assert r.answer != "Yes" and not r.learned, r.metadata
 
 
-def test_a_one_time_code_is_not_in_the_trace(tmp_path, shop, page):  # noqa: F811
+def test_a_one_time_code_is_in_no_trace(tmp_path, shop, page):  # noqa: F811
     page("/code", """<input aria-label="Verification code" id=c><button onclick="o.innerText = 'Status: open'">Check</button><p id=o></p>""")
-    eng = _eng(tmp_path, Actor([{"steps": [("fill", ("textbox", "Verification code"), "732418"), ("click", ("button", "Check"), "")], "expect": "Status: {answer}", "answer": "x"}]))
-    r = eng.act("check the code 732418 and report the status", f"{shop.url}/code", fallback=False)
+    turn = lambda code: {"steps": [("fill", ("textbox", "Verification code"), code), ("click", ("button", "Check"), "")], "expect": "Status: {answer}", "answer": "x",  # noqa: E731
+                         "params": {"code": code}}
+    eng = _eng(tmp_path, Actor([turn("732418"), turn("841256")]))
+    for code in ("732418", "841256"):
+        r = eng.act(f"check the code {code} and report the status", f"{shop.url}/code", fallback=False)
+        assert r.answer == "open" and code not in json.dumps(r.metadata["trace"]), r.metadata
     eng.close()
-    assert r.answer == "open" and "732418" not in json.dumps(r.metadata["trace"])
-    assert "732418" not in b"".join(p.read_bytes() for p in tmp_path.glob("c.sqlite*")).decode("latin-1")
+    raw = b"".join(p.read_bytes() for p in tmp_path.glob("c.sqlite*"))
+    assert b"732418" not in raw and b"841256" not in raw
+
+
+def test_a_number_typed_again_later_is_not_taken_for_one_value():
+    box = {"verb": "fill", "target": {"role": "textbox", "name": "Number"}, "value": "2"}
+    press = {"verb": "click", "target": {"role": "button", "name": "Power"}, "value": ""}
+    assert typed_values("calculate the square of 2", [box, press, box]) == []
+    assert typed_values("calculate the square of 2", [box, box, press]) == [{"name": "number", "value": "2"}]  # typed again at once: a correction
+
+
+def test_a_cart_is_left_alone_when_only_the_end_of_the_task_differs(tmp_path, shop):  # noqa: F811
+    first = [{"steps": [("click", ("button", "Add to cart", "Steel Bottle"), "")], "expect": "Items in cart: {answer}", "answer": "9", "params": {"item": "Steel Bottle"}}]
+    eng = _eng(tmp_path, Actor(first + [{"impossible": "nothing to do"}]))
+    assert eng.act("tell me the total after adding the Steel Bottle", f"{shop.url}/shop", commit_approved=True, fallback=False).learned
+    r = eng.act("tell me the total without adding the Camp Mug", f"{shop.url}/shop", commit_approved=True, fallback=False)
+    assert not r.ok and not (r.metadata.get("trace") or {}).get("steps"), r.metadata
+    eng.close()
+
+
+def test_which_steps_change_something():
+    fill = lambda kind: {"verb": "fill", "target": {"name": "x", "type": kind}}  # noqa: E731
+    go = {"verb": "click", "target": {"name": "Go"}, "sends": True}
+    assert not changes_something([fill("text"), fill("password"), go]) and changes_something([fill("password"), go, go]) and changes_something([fill("text"), go])
+    assert not changes_something([fill("text"), {**go, "asks": True}]) and changes_something([{**go, "sends": False, "commits": "buy"}])
+
+
+def test_what_is_picked_for_another_question_is_not_saved_in_the_route(tmp_path, shop, page):  # noqa: F811
+    firms = ((11, "ACME PLC", "Leeds", 1985), (22, "BOLT PLC", "Hull", 1931), (23, "BOLT PLC", "York", 1992))
+    page("/firms", "".join(f"<div><h3><a href='/firm/{i}'>{n}</a></h3><p>Company {i}, {town}</p></div>" for i, n, town, _ in firms))
+    for i, n, town, year in firms:
+        page(f"/firm/{i}", f"<h2>{n}</h2><p>Incorporated on {year}</p><dl><dt>Location</dt><dd>{town}</dd></dl>")
+    actor = Picker([{"steps": [("click", ("link", "ACME PLC"), "")], "expect": "Incorporated on {answer}", "answer": "1985", "params": {"firm": "ACME PLC"}},
+                    {"read": {"answer": "York", "evidence": "York"}}], ["BOLT PLC @ York"])
+    eng = _eng(tmp_path, actor)
+    for task, answer in (("ACME PLC and tell me the year it was incorporated", "1985"), ("BOLT PLC and tell me its location", "York"),
+                         ("ACME PLC and tell me the year it was incorporated", "1985")):
+        r = eng.act(f"open {task}", f"{shop.url}/firms", fallback=False)
+        assert r.answer == answer, r.metadata
+    assert actor.choices
+    eng.close()

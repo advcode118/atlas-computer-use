@@ -69,6 +69,6 @@ def understood(name: str, reply: dict[str, Any]) -> dict[str, Any]:
     data = {k: v for k, v in data.items() if k not in ("why", "seen")}
     if name == "act" and isinstance(data.get("then"), dict):
         data["then"] = {k: v for k, v in data["then"].items() if k != "kind"}
-    if name == "read" and not data.pop("proven", True):
+    if name == "read" and data.pop("proven", None) is not True:
         data["result"] = None
     return {**reply, "json": data}

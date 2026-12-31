@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import unicodedata
+from collections import Counter
 from typing import Any
 
 from atlas.compass.pageweb import squash
@@ -40,7 +41,8 @@ def as_written(value: str, task: str) -> str:
     """A value that a model copied from the task, as the task writes it ("aidanova" for "AIDAnova", "298,000" for "298000"); "" when it is not there."""
     if re.search(r"\d", value) and (said := as_said(value, task)) != value:  # a number is a whole one: never the "450" of "27,450"
         return said
-    found = re.search(rf"(?<![^\W_]){re.escape(value)}(?![^\W_])", task) or re.search(rf"(?<![^\W_]){re.escape(value)}(?![^\W_])", task, re.I)
+    whole = rf"(?<![^\W_])(?<![^\W_][-\u2013&/.]){re.escape(value)}(?![^\W_]|[-\u2013&/.][^\W_]|[+#])"  # nor the "Titan" of "Titan-X"
+    found = re.search(whole, task) or re.search(whole, task, re.I)
     if found and value:
         return found[0]
     return value if value in task and _NO_SPACES.search(value) else ""  # never the "Titan" of "Titanic"
@@ -56,13 +58,15 @@ def _bare(value: Any) -> str:
 def typed_values(task: str, recorded: list[dict[str, Any]]) -> list[dict[str, str]]:
     """What was typed or chosen that the task says, for a client that named no values: called after the boxes it went into."""
     out: dict[str, str] = {}
-    boxes: dict[str, set[str]] = {}  # the 2 of "the square of 2" in two boxes: nobody knows which of them is the task's
+    times: Counter[str] = Counter()  # the 2 of "the square of 2" typed twice: nobody knows which of them is the task's
+    last = None
     for row in recorded:
-        if row.get("verb") in ("fill", "choose"):
-            boxes.setdefault(_bare(row.get("value")), set()).add(json.dumps(row.get("target") or {}, sort_keys=True, default=str))
+        this = (_bare(row.get("value")), json.dumps(row.get("target") or {}, sort_keys=True, default=str)) if row.get("verb") in ("fill", "choose") else None
+        times[this[0] if this and this != last else ""] += 1  # typed again at once is a correction
+        last = this
     for row in recorded:
         value, target = squash(str(row.get("value") or "")), row.get("target") or {}
-        if row.get("verb") not in ("fill", "choose") or len(boxes[_bare(value)]) > 1 or target.get("type") == "password" or len(value) < 2 and not value.isdigit():
+        if row.get("verb") not in ("fill", "choose") or times[_bare(value)] > 1 or target.get("type") == "password" or len(value) < 2 and not value.isdigit():
             continue
         said = as_said(value, task)
         if said and said not in out.values() and len(re.findall(rf"(?<![\w.,]){re.escape(said.casefold())}(?![\w]|[.,]\d)", task.casefold())) == 1:

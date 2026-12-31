@@ -125,6 +125,16 @@ _PERSONAL = re.compile(r"password|e-?mail|courriel|correo|phone|\btel\b|t[e\u00e
 _MOVES_ON = re.compile(r"^\W*(?:next|continue|apply (?:the )?filters?)\W*$", re.I)
 
 
+def changes_something(steps: list[dict[str, Any]]) -> bool:
+    """Does a saved route do more than look, ask and sign in: put something in a cart, say? Nobody knows that a task with another question wants that."""
+    signs_in = False
+    for step in steps:
+        if step.get("commits") or step.get("sends") and not step.get("asks") and not signs_in:
+            return True
+        signs_in = (step.get("target") or {}).get("type") == "password" or signs_in and not step.get("sends")
+    return False
+
+
 def only_reads(route: dict[str, Any]) -> bool:
     """May the steps of a saved route be done for a task that asks something else? Only when they sent nothing at all but the
     answer to a cookie notice, and no name or address among them can be taken for doing something. In doubt they may not: a page
