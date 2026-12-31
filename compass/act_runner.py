@@ -1844,6 +1844,7 @@ class ActionRunner:
                  if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
         end = time.monotonic() + (0 if by_model or not cands else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
+        tab.other_row = False
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
         most = time.monotonic() + COUNTS_S
         while True:
@@ -1854,9 +1855,8 @@ class ActionRunner:
                 if exact and best_by_place(cand, True) and cand["answer"]["page"] != here:
                     continue  # "the highest": another one may be it by now
                 answer, line, how = self._read(tab, cand, text, values, by_position, exact, before)
-                if how == "row":
-                    first = None  # nor is what was read before the page changed
-                    break  # that row is about something else here: no other route's row number is any better
+                if tab.other_row:
+                    break
                 if answer is not None and not exact and how == "line" and typed and _low(answer) == _low(cand["answer"].get("answer")) and _low(line) in {
                         _low(x) for x in tab.start_text.split("\n")} and "{" not in str(cand["answer"].get("pre")) + str(cand["answer"].get("post")):
                     continue  # other values were typed, and here is the same answer in a line that was there before: it proves nothing
@@ -1876,6 +1876,9 @@ class ActionRunner:
                     if how != "line":
                         trace.add(verb="read", check="passed", ok=True, how=how)
                     return first
+            if tab.other_row:  # the row that was learned is about something else here: whoever asked looks for himself, and nothing else is read
+                first = None
+                break
             if moves and time.monotonic() < most:
                 continue
             # the last step may still be at work ("Adding..."): look again when the page changes, for a moment
@@ -2024,9 +2027,12 @@ class ActionRunner:
         """Note the same fact of this page as when the route was saved, once the page shows it."""
         end = time.monotonic() + ANSWER_WAIT_S
         most = end + COUNTS_S
+        tab.other_row = False
         while True:
             text = tab.state()[1]
             answer, line, _ = self._read(tab, {**skill, "answer": step["fact"]}, text, values, by_position, exact)
+            if tab.other_row:
+                return False
             if answer is not None and not tab.rested(answer):
                 if time.monotonic() > most:
                     return False
@@ -2190,7 +2196,8 @@ class ActionRunner:
         if got[2] in ("position", "beside") and not spec.get("cross"):
             way = fill_in(spec["beside"], values) if spec.get("beside") else None
             if not tab.in_its_row(fill_in(spec["el"], values) if spec.get("el") else None, str(values.get((way or {}).get("param")) or ""), way if got[2] == "beside" else None):
-                return None, "", "row"
+                tab.other_row = True
+                return None, "", ""
         if exact or got[0] is None or got[2] not in ("position", "line", "beside", "card", "label") or A_FIRST.search(str(skill.get("summary") or "")):
             return got
         # a button in the card of that name was pressed: what came of it is about that one. A cell known by its row and its column was
@@ -2253,11 +2260,11 @@ class ActionRunner:
             if spec.get("cells"):
                 rows_, line = [], ""
                 for r in spec["cells"]:
-                    got = [("", "", "") if c.get("kept", 0) is None else (tab.kept[c["kept"]]["answer"], tab.kept[c["kept"]]["line"], "") if "kept" in c else
-                           (fill_in(c["text"], values), "", "") if "text" in c else
-                           ActionRunner._read(tab, {**skill, "answer": c["fact"]}, text, values, by_position, exact, before) for c in r]
+                    got = [("", "") if c.get("kept", 0) is None else (tab.kept[c["kept"]]["answer"], tab.kept[c["kept"]]["line"]) if "kept" in c else
+                           (fill_in(c["text"], values), "") if "text" in c else
+                           ActionRunner._read(tab, {**skill, "answer": c["fact"]}, text, values, by_position, exact, before)[:2] for c in r]
                     if any(g[0] is None for g in got):
-                        return None, "", "row" if any(g[2] == "row" for g in got) else ""
+                        return None, "", ""
                     rows_.append([str(g[0]) for g in got])
                     line = " | ".join(dict.fromkeys(filter(None, [line, *(g[1] for g in got)])))
             elif spec.get("list") and (exact or by_position):
@@ -2346,9 +2353,8 @@ class ActionRunner:
             twice = not el.get("says") and not re.search(r"\b(?:first|top|1st)\b", str(skill.get("summary") or ""), re.I)
         value = in_place(fresh(tab.read_el(el))) if el else None
         if answer is None:
-            if value and by_position:
-                return (value, value, "position") if not twice else (None, "", "row" if el.get("over") else "")
-            return None, "", ""
+            tab.other_row = tab.other_row or bool(value and by_position and twice and el.get("over"))
+            return (value, value, "position") if value and by_position and not twice else (None, "", "")
         # The learned words are on the page. For another value they prove nothing by themselves: the author of the last
         # book may also be listed here. They must stand where the answer stood, or be a message without numbers.
         if exact or "{" in str(spec.get("line") or ""):

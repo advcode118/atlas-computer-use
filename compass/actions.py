@@ -609,8 +609,9 @@ _LABEL = r"""
     [...row.children].forEach((c, n) => { if (c.contains(e)) return;
       const t = inCell(c).find(t => { const w = t.match(/\p{L}{3,}/gu); return w && !/\d|^(?:first|second|third|last|next|top)$/.test(t) && said.includes(' ' + w.join(' ') + ' '); }); if (t) all.push([n, t]); });
     return all.length ? { up, tr, all } : null; };
+  const noS = t => t.replace(/s$/, '');
   const stillSays = (e, says) => { let row = says.tr ? e.closest('tr,[role=row]') : e; for (let k = says.tr ? 0 : says.up; row && k > 0; k--) row = row.parentElement;
-    return !!row && says.all.every(([n, t]) => inCell(row.children[n]).some(x => x === t || x.startsWith(t + ' '))); };  // "Central Station" for "Central"
+    return !!row && says.all.every(([n, t]) => inCell(row.children[n]).some(x => x.startsWith(t + ' ') || noS(x) === noS(t))); };  // "Central Station" for "Central", "Adults" for "Adult"
 """
 
 # Where an answer sits in the page structure: a selector down to it, numbered where siblings repeat (the 2nd book).
@@ -1694,6 +1695,7 @@ class Tab:
         self.table: Any = None  # the last answer when it was more than one value: a dict, or one for each thing of a list
         self.told_more = False  # whether the model was asked if the list goes on
         self.strayed = False  # a list was read on: the page is no longer where the steps led
+        self.other_row = False  # the row that the answer stood in was read, and it is about something else here
         self.kept: list[dict[str, str]] = []  # values noted on earlier pages, in the order of the route's ``keep`` steps
         self.peeked: list[dict[str, str]] = []  # read-only pages fetched in parallel via ``peek``
         self._say = ""  # what the step being done answers a prompt() with

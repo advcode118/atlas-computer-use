@@ -493,3 +493,24 @@ def test_what_was_read_before_the_row_changed_is_no_answer(tmp_path, shop, page)
     assert acts.done(start("Paris", "Matinee|14:00|40", "Evening|20:00|55")["session_id"], "40", "Matinee 14:00 40")["ok"]
     out = start("London", "Matinee|14:30|0", "Evening|20:00|85", later="<td>Gala</td><td>14:30</td><td>27</td>")
     assert out.get("answer") is None, out  # neither the 0 of a moment ago nor what the gala has
+
+
+@pytest.mark.parametrize("how", ["years", "later"])
+def test_a_refusal_is_final(tmp_path, shop, page, how):  # noqa: F811
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+
+    def start(city, *rows, later=()):
+        at, body = f"/{'passes' if city == 'York' else 'entry'}/{city.lower()}", _grid("Category|Access|Amount", *rows)
+        if how == "years":
+            body = f"<h2>2027</h2>{body}<h2>2028</h2><p>Not yet published</p>"
+        if later:
+            body += f"<script>setTimeout(() => document.querySelector('table').outerHTML = '{_grid('Category|Access|Amount', *later)}', 1250)</script>"
+        page(at, f"<title>{city} museum admission</title><h1>{'Admission' if how == 'years' else city}</h1>{body}")
+        return acts.start(f"How much is adult admission in {city}{' in 2027' if how == 'years' else ''}?", shop.url + at, values={"city": city})
+
+    if how == "years":  # an older route, by another address and with another row
+        assert acts.done(start("York", "Child|General|$9", "Adults|General|$24", "Senior|General|$14")["session_id"], "$24", "Adults General $24")["ok"]
+    assert acts.done(start("Dover", "Adult|Regular|$22", "Child|Regular|$11", "Senior|Regular|$16")["session_id"], "$22", "Adult Regular $22")["ok"]
+    later = ["Adult companion|Standard|$8", "Grown-ups|Standard|$28", "Child|Standard|$12"] if how == "later" else ()
+    out = start("Bath", "Grown-ups|Standard|$28", "Child|Standard|$12", "Senior|Standard|$19", later=later)
+    assert out.get("answer") in (None, "$28"), out
