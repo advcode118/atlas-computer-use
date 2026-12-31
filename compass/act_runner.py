@@ -846,6 +846,7 @@ class ActionRunner:
         self.picture = picture_path(picture) if picture else None
         self.download_dir = download_dir
         self._task = ""
+        self._said_twice: set[str] = set()  # answers that were called into question once
         self._given: dict[str, str] = {}  # those the caller named
         self._named: dict[str, str] = {}  # the task's values, as named so far
         self._ahead: Future | None = None  # the start page, being opened while the model looks for a route
@@ -2415,9 +2416,21 @@ class ActionRunner:
 
     # ---- the model at the wheel -----------------------------------------------------------------------------------------
 
-    def _cold(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
-              values: dict | None = None, hint: str = "", read_first: bool = False, like: dict | None = None) -> dict[str, Any]:
+    def _cold(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, **kw: Any) -> dict[str, Any]:
+        try:
+            return self._drive(tab, task, url, trace, meter, deadline, **kw)
+        except (BudgetExceeded, AuthenticationError):
+            raise
+        except Exception as exc:  # noqa: BLE001
+            if "Target crashed" not in str(exc) and tab.is_alive():
+                raise
+            trace.failure = "session_lost"  # a page too heavy for the browser: no answer, but no error of the caller's either
+            return {"ok": False, "why": "the page crashed in the browser"}
+
+    def _drive(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
+               values: dict | None = None, hint: str = "", read_first: bool = False, like: dict | None = None) -> dict[str, Any]:
         self._task, tab.words, tab.brisk = task, task_words(task), False
+        self._said_twice = set()
         if not prefix:
             tab.kept = []
         tab.peeked = []
@@ -2627,6 +2640,8 @@ class ActionRunner:
                 ok, why = self._proven(tab, data)
                 if ok:
                     return self._finish(tab, task, data, recorded, prefix, values)
+                if " stands under " in why:  # it has been told: the second time counts
+                    self._said_twice.add(_low(data["answer"]))
                 if not data.get("table") and sum(bool(k.get("aside")) for k in tab.kept) > 1 and re.search(r"\d", data["answer"]):
                     why += "; a difference or total that no line shows goes in `worked`, with `of` the noted values themselves"
                 feedback = f"NOT DONE YET: {why}. Look at PAGE TEXT again; only claim done with a line copied from it."
@@ -3480,6 +3495,8 @@ class ActionRunner:
             return False, "that is only part of a number on the page; give the whole number"
         if answer and cuts_a_word(answer, evidence):
             return False, f"{answer[:40]!r} is only part of a longer word in that line; quote the line where it stands by itself (it may still be loading)"
+        if answer and not from_peek and _low(answer) not in self._said_twice and (other := tab.other_column(answer, evidence, self._task)):
+            return False, f"{other}. If {answer!r} is right all the same, give it again"
         return True, ""
 
     @staticmethod

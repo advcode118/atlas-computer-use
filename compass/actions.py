@@ -680,6 +680,11 @@ STRUCK_JS = "(said) => {" + _PRELUDE + r""" const want = low(said); let struck =
 # Does this stand under another name than ``col`` in every table that has it?
 ELSEWHERE_JS = "([said, col]) => {" + _PRELUDE + _LABEL + r""" const over = [...document.querySelectorAll('td')].filter(e => low(e.innerText) === low(said) && vis(e)).map(headOf).filter(Boolean);
   return over.length > 0 && !over.includes(low(col)); }"""
+# The row of a table in which ``line`` stands, as [the column's name, what the cell says], the answer's own cell first.
+UNDER_JS = "([answer, line]) => {" + _PRELUDE + _LABEL + r""" const flat = t => low(t).replace(/\s+/g, '');
+  const cells = [...document.querySelectorAll('td')].filter(e => low(e.innerText) === low(answer) && vis(e) && headOf(e) && flat(e.parentElement.innerText).includes(flat(line)));
+  if (cells.length !== 1) return [];
+  return [cells[0], ...[...cells[0].parentElement.cells].filter(c => c !== cells[0] && vis(c))].map(c => [headOf(c), word(c.innerText).slice(0, 60)]); }"""
 # Does the page say this (all of these parts in one block) only in the cards of other things ("People also buy: Kettle, Stock: 4"), while its
 # own heading is about one of ``things``? A card is a block under a heading that links elsewhere, without the page's own heading in it. A heading
 # in a block of its own with more text, or in a cell of a table's row beside others, says nothing about what comes after that block.
@@ -2862,6 +2867,21 @@ class Tab:
             return self.on(lambda tab: tab.evaluate(ANSWER_EL_JS, [answer, asked or []]))
         except Exception:  # noqa: BLE001
             return None
+
+    def other_column(self, answer: str, line: str, task: str) -> str:
+        """What is wrong when the answer stands under a column that the task does not name, and beside it is one that it does name:
+        28.3% under "Part.", where the task asks for "Str."."""
+        try:
+            row = self.on(lambda tab: tab.evaluate(UNDER_JS, [answer, line]))
+        except Exception:  # noqa: BLE001
+            return ""
+        said = re.findall(r"[^\W_]+", _low(_URL_IN_TEXT.sub(" ", task)))
+        words = lambda head: re.findall(r"[^\W_]+", _low(head))  # noqa: E731
+        near = lambda w: any(w == x or min(len(w), len(x)) > 2 and (x.startswith(w) or w.startswith(x)) for x in said)  # noqa: E731
+        if len(row) < 2 or not words(row[0][0]) or any(near(w) for w in words(row[0][0])):
+            return ""
+        named = [(head, cell) for head, cell in row[1:] if cell and words(head) and all(w in said for w in words(head)) and _low(cell) not in _low(task)]
+        return f"{answer!r} stands under {row[0][0]!r}, and the task names {named[0][0]!r}, where this row has {named[0][1]!r}" if len(named) == 1 else ""
 
     def heads(self) -> list[tuple[str, str]]:
         """The page's headings: which kind each is ("H1"), and its words."""
