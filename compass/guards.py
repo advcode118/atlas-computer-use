@@ -125,13 +125,17 @@ _PERSONAL = re.compile(r"password|e-?mail|courriel|correo|phone|\btel\b|t[e\u00e
 _MOVES_ON = re.compile(r"^\W*(?:next|continue|apply (?:the )?filters?)\W*$", re.I)
 
 
+_SIGN_IN = re.compile(r"\b(?:log|sign)(?:ging|ing)?[ -]?(?:in|on)\b|\blogin\b|\banmelden\b|\beinloggen\b|\bconnexion\b|\bse connecter\b|\biniciar sesi[o\u00f3]n\b|\baccedi\b", re.I)
+
+
 def changes_something(steps: list[dict[str, Any]]) -> bool:
     """Does a saved route do more than look, ask and sign in: put something in a cart, say? Nobody knows that a task with another question wants that."""
-    signs_in = False
+    password = False
     for step in steps:
-        if step.get("commits") or step.get("sends") and not step.get("asks") and not signs_in:
+        target = step.get("target") or {}
+        if step.get("commits") or step.get("sends") and not step.get("asks") and not (password and _SIGN_IN.search(str(target.get("name") or ""))):
             return True
-        signs_in = (step.get("target") or {}).get("type") == "password" or signs_in and not step.get("sends")
+        password = password or target.get("type") == "password"
     return False
 
 

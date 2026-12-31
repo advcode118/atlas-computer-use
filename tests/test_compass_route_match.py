@@ -221,6 +221,16 @@ def test_a_name_inside_another_name_is_not_that_thing():
     assert as_written("titan", "How long is Titanic?") == as_written("Titan", "How long is Titanic?") == "" and as_written("titanic", "How long is Titanic?") == "Titanic"
     assert as_written("\u6771\u4eac", "\u6771\u4eac\u306e\u4eba\u53e3") == "\u6771\u4eac"
     assert as_written("titan", "How long is Titan-X?") == "" and as_written("titan", "How long is the Titan?") == "Titan" and as_written("c", "books on C++") == ""
+    for x in ("Titan_X", "Titan\u2011X", "Titan.X", "Titan/X", "Titan&X", "Titan+", "Titan'X", "X-Titan"):
+        assert as_written("titan", f"How long is {x}?") == as_written("Titan", f"How long is {x}?") == "", x
+    for x in ("Titan", "'Titan'", "\u201cTitan\u201d", "(Titan)", "Titan's length", "Titan, please", "Titan."):
+        assert as_written("titan", f"How long is {x}") == "Titan", x
+
+
+def test_a_number_keeps_its_sign():
+    assert as_written("1234", "What is double -1,234?") == as_written("5", "add \u22125 to it") == as_written("5", "add - 5 to it") == as_written("5", "-5 times 2") == ""
+    assert as_written("-5", "add -5 to it") == "-5" and as_written("1995", "from 1990-1995") == "1995" and as_written("2010", "the act of 2010") == "2010"
+    assert as_written("1995", "from 1990 - 1995") == "1995"
 
 
 def test_choosing_no_does_not_tick_a_box(tmp_path, shop, page):  # noqa: F811
@@ -248,7 +258,8 @@ def test_a_number_typed_again_later_is_not_taken_for_one_value():
     box = {"verb": "fill", "target": {"role": "textbox", "name": "Number"}, "value": "2"}
     press = {"verb": "click", "target": {"role": "button", "name": "Power"}, "value": ""}
     assert typed_values("calculate the square of 2", [box, press, box]) == []
-    assert typed_values("calculate the square of 2", [box, box, press]) == [{"name": "number", "value": "2"}]  # typed again at once: a correction
+    assert typed_values("calculate the square of 2", [box, box, press]) == []  # a calculator may go on to the next number by itself
+    assert typed_values("calculate the square of 2", [box, press]) == [{"name": "number", "value": "2"}]
 
 
 def test_a_cart_is_left_alone_when_only_the_end_of_the_task_differs(tmp_path, shop):  # noqa: F811
@@ -262,8 +273,9 @@ def test_a_cart_is_left_alone_when_only_the_end_of_the_task_differs(tmp_path, sh
 
 def test_which_steps_change_something():
     fill = lambda kind: {"verb": "fill", "target": {"name": "x", "type": kind}}  # noqa: E731
-    go = {"verb": "click", "target": {"name": "Go"}, "sends": True}
-    assert not changes_something([fill("text"), fill("password"), go]) and changes_something([fill("password"), go, go]) and changes_something([fill("text"), go])
+    go, enter = ({"verb": "click", "target": {"name": n}, "sends": True} for n in ("Add to cart", "Sign in"))
+    assert not changes_something([fill("text"), fill("password"), enter]) and changes_something([fill("password"), enter, go]) and changes_something([fill("password"), go])
+    assert changes_something([fill("text"), enter])
     assert not changes_something([fill("text"), {**go, "asks": True}]) and changes_something([{**go, "sends": False, "commits": "buy"}])
 
 
