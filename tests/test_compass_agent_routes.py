@@ -514,3 +514,17 @@ def test_a_refusal_is_final(tmp_path, shop, page, how):  # noqa: F811
     later = ["Adult companion|Standard|$8", "Grown-ups|Standard|$28", "Child|Standard|$12"] if how == "later" else ()
     out = start("Bath", "Grown-ups|Standard|$28", "Child|Standard|$12", "Senior|Standard|$19", later=later)
     assert out.get("answer") in (None, "$28"), out
+
+
+def test_a_refusal_is_no_failure_of_the_route(tmp_path, shop, page):  # noqa: F811
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+
+    def start(city, *rows):
+        page(f"/in/{city.lower()}", f"<title>{city}</title><h1>{city}</h1>{_grid('Type|Zone|Amount', *rows)}")
+        return acts.start(f"How much is a daily parking permit in {city}?", f"{shop.url}/in/{city.lower()}", values={"city": city})
+
+    assert acts.done(start("Denver", "Daily|Blue|$21", "Hourly|Blue|$5", "Weekly|Blue|$80")["session_id"], "$21", "Daily Blue $21")["ok"]
+    for city in ("Boston", "Chicago"):
+        assert start(city, "Hourly|Red|$7", "Daily|Red|$24", "Weekly|Red|$96").get("answer") in (None, "$24")
+    assert [s["failures"] for s in acts.eng.store.all_action_skills()] == [0]
+    assert start("Austin", "Daily|Red|$33", "Hourly|Red|$9", "Weekly|Red|$120").get("answer") == "$33"

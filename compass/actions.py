@@ -611,7 +611,7 @@ _LABEL = r"""
     return all.length ? { up, tr, all } : null; };
   const noS = t => t.replace(/s$/, '');
   const stillSays = (e, says) => { let row = says.tr ? e.closest('tr,[role=row]') : e; for (let k = says.tr ? 0 : says.up; row && k > 0; k--) row = row.parentElement;
-    return !!row && says.all.every(([n, t]) => inCell(row.children[n]).some(x => x.startsWith(t + ' ') || noS(x) === noS(t))); };  // "Central Station" for "Central", "Adults" for "Adult"
+    return !!row && says.all.every(([n, t]) => inCell(row.children[n]).some(x => (' ' + x + ' ').includes(' ' + t + ' ') || noS(x) === noS(t))); };  // "City Marina" for "Marina", "Adults" for "Adult"
 """
 
 # Where an answer sits in the page structure: a selector down to it, numbered where siblings repeat (the 2nd book).

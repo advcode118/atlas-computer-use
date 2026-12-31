@@ -983,7 +983,7 @@ class ActionRunner:
                 away = tab.refused() if tab is not None and why not in ("approval", "frozen") else ""
                 if away:  # nothing is wrong with the route: the site is not there, or not for this browser
                     trace.failure, trace.outcome = "external", "human_check"
-                elif why != "external" and (how != "related" or why != "answer_missing"):  # that question was never the route's own
+                elif why != "external" and (how != "related" or why != "answer_missing") and not (tab is not None and tab.other_row):  # that question was never the route's own, nor is another order of rows
                     self.eng.store.mark_action_skill(skill["skill_id"], False)
                 notes["replay_failed"] = {"at": trace.failed_at, "why": why}
                 deadline += self._take_waited()
