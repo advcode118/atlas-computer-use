@@ -1,5 +1,6 @@
 """Open models ("maker/model") go to Nebius with the Nebius key; everything else goes to OpenAI as before."""
 import json
+import time
 
 import httpx
 import pytest
@@ -49,3 +50,40 @@ def test_the_openai_key_is_never_used_for_nebius(sent, monkeypatch):
 def test_openai_only_surcharges_are_not_added_to_nebius_prices():
     assert spend.price_usd("zai-org/GLM-5.4", 1_000_000, 0, 0, 500_000) == pytest.approx(1.40)
     assert spend.price_usd("gpt-6.2-sol", 1_000_000, 0) == pytest.approx(4.0)
+
+
+class Stalls:
+    """Each request takes as long as ``waits`` says, then answers with its number, or fails when that is an exception."""
+
+    def __init__(self, *waits):
+        self.waits, self.n = waits, 0
+
+    def post(self, *a, **k):
+        self.n += 1
+        n, wait = self.n, self.waits[self.n - 1]
+        if isinstance(wait, Exception):
+            raise wait
+        time.sleep(wait)
+        return httpx.Response(200, json={"output_text": str(n), "usage": {"input_tokens": 1000, "output_tokens": 100}})
+
+
+@pytest.mark.parametrize("waits, answer, requests", [((0,), "1", 1), ((1.5, 0), "2", 2), ((0.5, 1.5), "1", 2), ((0.5, httpx.ReadTimeout("x")), "1", 2)])
+def test_a_stalled_open_model_is_asked_a_second_time_and_the_first_reply_counts(monkeypatch, sent, tmp_path, waits, answer, requests):
+    http = Stalls(*waits)
+    monkeypatch.setattr(spend, "_http_client", lambda: http)
+    ledger = spend.SpendLedger(tmp_path / "l.json", cap_usd=1.0)
+    began = time.monotonic()
+    r = ask("deepseek-ai/DeepSeek-V4.1-Flash-1214", timeout=0.2, ledger=ledger)
+    data = json.loads((tmp_path / "l.json").read_text())
+    assert r["text"] == answer and http.n == requests and time.monotonic() - began < 1.2
+    assert not data["reservations"] and data["spent_usd"] == pytest.approx(r["usd"], abs=2e-6)  # the one not waited for is paid as well
+
+
+def test_no_second_request_beyond_the_cap_and_none_to_openai(monkeypatch, sent, tmp_path):
+    http = Stalls(0.5)
+    monkeypatch.setattr(spend, "_http_client", lambda: http)
+    model = "deepseek-ai/DeepSeek-V4.1-Flash-1214"
+    worst = spend._worst_case_usd(model, 1000, 8000)
+    assert ask(model, timeout=0.2, ledger=spend.SpendLedger(tmp_path / "l.json", cap_usd=worst * 1.5))["text"] == "1" and http.n == 1
+    http.n = 0
+    assert ask("gpt-6.2-sol", timeout=0.2)["text"] == "1" and http.n == 1
