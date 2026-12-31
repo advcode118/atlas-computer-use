@@ -597,16 +597,20 @@ _LABEL = r"""
   // how many of its kind stand in the same running text ("Directed by <a>..</a> and <a>..</a>"); 0: it stands in none
   const inText = e => { const p = e.parentElement; return p && [...p.childNodes].some(n => n.nodeType === 3 && /\p{L}/u.test(n.data)) ?
     [...p.children].filter(x => x.tagName === e.tagName && x.getClientRects().length).length : 0; };
-  // The task's own words in a cell of the answer's row ("National Day" beside "Wednesday"): they say which row it is, and its number does not.
-  const inRow = (row, e) => [...row.querySelectorAll('*')].filter(x => !x.contains(e) && !e.contains(x) && (x.textContent || '').length <= 200 && vis(x)).map(x => word(x.innerText)).filter(t => t && t.length <= 60);
-  const rowSays = (e, asked) => { let row = e.closest('tr,[role=row]'), up = 0; const own = low(e.innerText);
-    if (!row) for (let p = e, k = 0; p && p !== document.body && k < 5 && !row; k++, p = p.parentElement)
+  // The task's own words in another cell of the answer's row ("National Day" beside "Wednesday"): they say which row it is, and its number does not.
+  const noMark = t => word(t).replace(/(?:\s*(?:\[\w{1,3}\]|[*\u2020\u2021\u00a7\u00b9\u00b2\u00b3]))+$/, '');  // "National Day*"
+  const inCell = c => !c || (c.textContent || '').length > 200 || !vis(c) ? [] : [c, ...c.querySelectorAll('*')].map(x => noMark(x.innerText || '')).filter(t => t && t.length <= 60);
+  const rowSays = (e, asked) => { let row = e.closest('tr,[role=row]'), up = 0; const own = low(e.innerText), tr = !!row;
+    for (let p = e, k = 0; !row && p.parentElement && p !== document.body && k < 5; k++, p = p.parentElement)
       if (low(p.innerText) !== own && [...p.parentElement.children].some(x => x !== p && x.tagName === p.tagName)) row = p;
     if (!row || row === e || (row.innerText || '').length > 600) return null;
     for (let p = e; p !== row; p = p.parentElement) up++;
-    const said = ' ' + asked.join(' ') + ' ', all = [...new Set(inRow(row, e))].filter(t => { const w = t.match(/\p{L}{3,}/gu); return w && !/\d/.test(t) && said.includes(' ' + w.join(' ') + ' '); });
-    return all.length ? { up, all } : null; };
-  const stillSays = (e, says) => { let row = e; for (let k = says.up; row && k > 0; k--) row = row.parentElement; const now = row ? new Set(inRow(row, e)) : null; return !!now && says.all.every(t => now.has(t)); };
+    const said = ' ' + asked.join(' ') + ' ', all = [];
+    [...row.children].forEach((c, n) => { if (c.contains(e)) return;
+      const t = inCell(c).find(t => { const w = t.match(/\p{L}{3,}/gu); return w && !/\d|^(?:first|second|third|last|next|top)$/.test(t) && said.includes(' ' + w.join(' ') + ' '); }); if (t) all.push([n, t]); });
+    return all.length ? { up, tr, all } : null; };
+  const stillSays = (e, says) => { let row = says.tr ? e.closest('tr,[role=row]') : e; for (let k = says.tr ? 0 : says.up; row && k > 0; k--) row = row.parentElement;
+    return !!row && says.all.every(([n, t]) => inCell(row.children[n]).includes(t)); };
 """
 
 # Where an answer sits in the page structure: a selector down to it, numbered where siblings repeat (the 2nd book).
@@ -657,9 +661,10 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
   const spots = cands.filter(([e, a]) => a === 'text' && !cands.some(([x]) => x !== e && e.contains(x)));
   const single = e => { const b = part(e, false); return b.includes('.') && document.querySelectorAll(b).length === 1; };
   const named_ = e => { const p = factOf(e, block); return !!p && word(p[0].innerText) === out.label; };  // the head of a table is over all of its rows
-  let own = !!out.short || !!out.label && spots.filter(([e]) => named_(e)).length < 2 || !!out.lead || /^H[1-3]$/.test(el.tagName);
+  const alone_ = () => { let n = 0; return !spots.some(([e]) => named_(e) && ++n > 1); };
+  let own = !!out.short || !!out.label && alone_() || !!out.lead || /^H[1-3]$/.test(el.tagName);
   for (let e = el, k = 0; !own && e && k < 4 && low(e.innerText) === want; k++, e = e.parentElement) own = !!(e.id && stable(e.id)) || single(e);
-  if (attr === 'text' && spots.length > 1 && !own) out.many = spots.length;
+  if (attr === 'text' && spots.length > 1 && !own) { out.many = spots.length; if (out.label) out.over = true; }
   const rowOf_ = attr === 'text' && rowSays(el, asked); if (rowOf_) out.says = rowOf_;
   return out;
 }"""
@@ -705,7 +710,7 @@ READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 
     if (spec.label) { const pair = factOf(e, spec.block); if (!pair || word(pair[0].innerText) !== low(spec.label)) return null; }  // another fact stands here
     if (spec.lead ? leadOf(e) !== low(spec.lead) : spec.alone && inText(e) > 1) return null;
     if (spec.col && headOf(e) !== low(spec.col)) return null;  // another column stands here now
-    if (spec.says && !stillSays(e, spec.says)) return null;  // another row does
+    if (spec.says && !stillSays(e, spec.says)) return null;  // only asked by ``in_its_row``
     if (spec.rows) { const tr = e.closest && e.closest('tr'); const sec = tr && tr.parentElement;
       if (!sec || [...sec.children].filter(x => x.tagName === 'TR' && shown(x)).length !== spec.rows) return null; }
     const v = norm(attr === 'title' ? e.getAttribute('title') : attr === 'value' ? e.value : e.innerText);
@@ -762,7 +767,7 @@ _BESIDE = _LABEL + r"""
       const pair = b.label && f.length === 1 ? pairOf(f[0]) : null;
       if (b.label && !(pair && word(pair[0].innerText) === low(b.label))) continue;  // another fact stands there
       if (b.col && f.length === 1 && headOf(f[0]) !== low(b.col)) continue;  // another column stands there now
-      if (b.says && f.length === 1 && !stillSays(f[0], b.says)) continue;  // another row does
+      if (b.says && f.length === 1 && !stillSays(f[0], b.says)) return null;  // only asked by ``in_its_row``
       if (f.length === 1 && vis(f[0]) && norm(f[0].innerText)) got.add(whole(norm(f[0].innerText), f[0])); }
     return got.size === 1 ? [...got][0] : null; };
 """
@@ -2918,8 +2923,8 @@ class Tab:
         except Exception:  # noqa: BLE001
             return False
 
-    def read_el(self, el: dict) -> str | None:
-        got = self._read_el(el)
+    def read_el(self, el: dict, says: bool = False) -> str | None:
+        got = self._read_el(el if says else {k: v for k, v in el.items() if k != "says"})
         return got.strip(" " + _QUOTES) if got and el.get("quoted") else got
 
     def _read_el(self, el: dict) -> str | None:
@@ -3101,11 +3106,18 @@ class Tab:
         except Exception:  # noqa: BLE001
             return False
 
-    def read_beside(self, value: str, way: dict) -> str | None:
+    def read_beside(self, value: str, way: dict, says: bool = False) -> str | None:
         try:
-            return self.on(lambda tab: tab.evaluate(READ_BESIDE_JS, [value, way]))
+            return self.on(lambda tab: tab.evaluate(READ_BESIDE_JS, [value, way if says else {k: v for k, v in way.items() if k != "says"}]))
         except Exception:  # noqa: BLE001
             return None
+
+    def in_its_row(self, el: dict | None, value: str, way: dict | None) -> bool:
+        """Does the row that is read now still say the words of the task that the learned one said ("National Day")? It takes an
+        answer away and never gives another one."""
+        got = [(self.read_el(el), lambda: self.read_el(el, True))] if el and el.get("says") else []
+        got += [(self.read_beside(value, way), lambda: self.read_beside(value, way, True))] if way and way.get("says") else []
+        return not any(plain for plain, _ in got) or any(plain and plain == strict() for plain, strict in got)
 
     def block_lines(self, idx: Any) -> list[str]:
         return self.on(lambda tab: self._in(tab, self._at(idx)).evaluate(BLOCK_JS, str(idx)))

@@ -414,3 +414,42 @@ def test_a_row_number_is_no_answer_where_that_row_is_about_something_else(tmp_pa
     assert out.get("answer") in (None, "Saturday"), out
     if learned == ("France",):  # the same row there: it is still read without a model
         assert acts.start(ask("Norway"), f"{shop.url}/of/norway", values={"country": "Norway"}).get("answer") == "Sunday"
+
+
+def _grid(head, *rows):
+    line = lambda xs, tag: "<tr>" + "".join(f"<{tag}>{x}</{tag}>" for x in xs.split("|")) + "</tr>"  # noqa: E731
+    return f"<table><thead>{line(head, 'th')}</thead><tbody>{''.join(line(r, 'td') for r in rows)}</tbody></table>"
+
+
+def _shadow(body):
+    return f"<x-info></x-info><script>document.querySelector('x-info').attachShadow({{mode: 'open'}}).innerHTML = `{body}`</script>"
+
+
+BUS, FARE, SHOP = "Route|From|To|Departure", "Destination|Class|Departure|Fare", "Product|Color|Price"
+ROWS = [  # question, two values, the page of each, what was answered on the first, and what may be answered on the second
+    ("What time does route {} depart from Central?", ("110", "120"), _grid(BUS, "110|Central|West|09:15", "110|South|East|09:45"),  # "Central" is where that one goes to
+     _grid(BUS, "120|Central*|West|10:15", "120|South|Central|10:45"), ("09:15", "110 Central West 09:15"), (None, "10:15")),
+    ("What is the fare on the first listed flight to {}?", ("Paris", "Berlin"), _grid(FARE, "Paris|First|09:00|$75", "Paris|Economy|11:00|$35"),  # a class, not the first one
+     _grid(FARE, "Berlin|Economy|07:00|$45", "Berlin|First|12:00|$96"), ("$75", "Paris First 09:00 $75"), (None, "$45")),
+    ("What is the fare on the first listed flight to {}?", ("Paris", "Berlin"), _grid(FARE, "Paris|First|09:00|$75", "Paris|Economy|11:00|$35"),
+     _grid(FARE, "Berlin|Economy|07:00|$45", "Berlin|Business|12:00|$96"), ("$75", "Paris First 09:00 $75"), ("$45",)),
+    ("What is the price of the first listed product in {}?", ("Lighting", "Kitchen"), _grid(SHOP, "Lamp|Blue|$25", "Light|Black|$25", "Bulb|White|$12"),  # the first is the first
+     _grid(SHOP, "Kettle|Silver|$39", "Pots|Black|$55", "Cups|White|$6"), ("$25", "Lamp Blue $25"), ("$39",)),
+    ("What is the current price for {}?", ("Kettle", "Toaster"), "<h2>Current offer</h2>" + _shadow("<div><span>Kettle</span> <span>Standard</span> <b>$75</b></div>"),
+     "<h2>Current offer</h2>" + _shadow("<div><span>Toaster</span> <span>Deluxe</span> <b>$46</b></div>") + "<h2>Expired offers</h2><p>Toaster Standard $82</p>",
+     ("$75", "Kettle Standard $75"), (None, "$46")),
+]
+
+
+@pytest.mark.parametrize("ask, names, one, two, said, right", ROWS)
+def test_a_row_that_is_refused_lets_no_other_answer_through(tmp_path, shop, page, ask, names, one, two, said, right):  # noqa: F811
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+
+    def start(name, body):
+        at, head = (f"/of/{name.lower()}", name) if ask.endswith("in {}?") else ("/list", "List")
+        page(at, f"<title>{head}</title><h1>{head}</h1>{body}")
+        return acts.start(ask.format(name), shop.url + at, values={"name": name})
+
+    assert acts.done(start(names[0], one)["session_id"], *said)["ok"]
+    out = start(names[1], two)
+    assert out.get("answer") in right, out

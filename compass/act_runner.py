@@ -1854,6 +1854,8 @@ class ActionRunner:
                 if exact and best_by_place(cand, True) and cand["answer"]["page"] != here:
                     continue  # "the highest": another one may be it by now
                 answer, line, how = self._read(tab, cand, text, values, by_position, exact, before)
+                if how == "row":
+                    break  # that row is about something else here: no other route's row number is any better
                 if answer is not None and not exact and how == "line" and typed and _low(answer) == _low(cand["answer"].get("answer")) and _low(line) in {
                         _low(x) for x in tab.start_text.split("\n")} and "{" not in str(cand["answer"].get("pre")) + str(cand["answer"].get("post")):
                     continue  # other values were typed, and here is the same answer in a line that was there before: it proves nothing
@@ -2184,6 +2186,10 @@ class ActionRunner:
         if spec.get("over") and got[2] in ("line", "position") and not (
                 _low(got[1]) == _low(own := line_under(spec["over"], text, values)) or got[2] == "position" and whole_at(got[0], own) >= 0):
             return None, "", ""  # not under the words of the task that it stood under
+        if got[2] in ("position", "beside"):
+            way = fill_in(spec["beside"], values) if spec.get("beside") else None
+            if not tab.in_its_row(fill_in(spec["el"], values) if spec.get("el") else None, str(values.get((way or {}).get("param")) or ""), way if got[2] == "beside" else None):
+                return None, "", "row"
         if exact or got[0] is None or got[2] not in ("position", "line", "beside", "card", "label") or A_FIRST.search(str(skill.get("summary") or "")):
             return got
         # a button in the card of that name was pressed: what came of it is about that one. A cell known by its row and its column was
@@ -2332,7 +2338,7 @@ class ActionRunner:
         # The same element, read again (the second book of another category). Only when the task was matched word
         # for word, so the position it asks for is the one saved; never after a model mapped a reworded task.
         # Not if the learned answer stood in several places alike ("Burst", a tag and the class): which one was meant?
-        by_position = by_position and not rows and (exact or not el.get("many"))
+        by_position = by_position and not rows and (exact or not el.get("many") or bool(el.get("over")) and re.search(r"\b(?:first|top|1st)\b", str(skill.get("summary") or ""), re.I) is not None)
         value = in_place(fresh(tab.read_el(el))) if el else None
         if answer is None:
             return (value, value, "position") if value and by_position else (None, "", "")
