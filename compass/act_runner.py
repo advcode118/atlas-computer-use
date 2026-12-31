@@ -132,7 +132,7 @@ from compass.actions import (
 from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use_sync, validate_fallback_outcome
 from compass.lists import NO_LIST
 from compass.pieces import could_be
-from compass.spend import AuthenticationError, BudgetExceeded, price_usd
+from compass.spend import AuthenticationError, BudgetExceeded, is_nebius, price_usd
 from compass.store import goal_key, page_in
 from compass.values import as_written, typed_values
 from compass.verify import PageEvidence, check_safe_request
@@ -218,6 +218,7 @@ _GAP = re.compile(r"\{\w+(?::\w+)?\}")
 _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 
 
+OPEN_TURNS = 2  # open models take smaller steps, at a second and a tenth of a cent each
 STUCK_TURNS = 3  # this many turns in a row with nothing new on the page
 NO_PROGRESS_LIMIT = 3  # repeating the exact same failing or no-op step this many times stops early
 WAKE_S = 45.0  # how long a page that says it is still starting may take, waited for without the model
@@ -854,7 +855,7 @@ class ActionRunner:
         self._spec_waste = 0  # shared per-run discarded speculative call budget across act + pick
         self._waited = 0.0  # seconds spent waiting for someone's yes or no, not yet given back to the run
         self.effort = effort
-        self.max_turns = max_turns
+        self.max_turns = max_turns * (OPEN_TURNS if is_nebius(engine.model) else 1)
         self.enable_vision = bool(enable_vision)
         env_dir = os.environ.get("COMPASS_TRACE_DIR", "")
         self.trace_dir = Path(trace_dir) if trace_dir else (Path(env_dir) if env_dir else None)
@@ -2422,7 +2423,12 @@ class ActionRunner:
         tab.peeked = []
         recorded: list[dict] = []
         history: list[str] = []
-        so_far = lambda: "DONE SO FAR:\n" + "\n".join(history[-12:])  # noqa: E731
+
+        def so_far(done: list[str] | None = None) -> str:
+            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" for k in tab.kept if k.get("aside")))
+            return "DONE SO FAR:\n" + "\n".join((history if done is None else done)[-12:]) + (
+                "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-20:]) if noted else "")
+
         if read_first:  # every saved step was done, only the result is in doubt: that takes a look at the text, no more
             got = self._look(tab, task, hint, trace, meter, deadline)
             if got:
@@ -2608,6 +2614,12 @@ class ActionRunner:
                        **({"vision_crop": vision_meta} if vision_meta else {}))
             if data.get("steps") and all(s.get("verb") == "wait" for s in data["steps"]):
                 trace.turns[-1]["waited"] = True
+            if notes := data.pop("keep", None):
+                self._named = {**(values or {}), **_params_from(data, task)}
+                self._keep_aside(tab, notes, trace, recorded, history)
+            if data.get("impossible") and turn == 0 and not prefix and is_nebius(self.eng.model):  # open models give up at the first look
+                feedback = f"NOT SO FAST: nothing was tried yet ({str(data['impossible'])[:120]}). Use the page's filters, search box, menus or another page of this site first."
+                continue
             if data.get("impossible"):
                 trace.failure, trace.outcome = "gave_up", "impossible"
                 return {"ok": False, "why": f"impossible: {data['impossible']}"[:300]}
@@ -2615,6 +2627,8 @@ class ActionRunner:
                 ok, why = self._proven(tab, data)
                 if ok:
                     return self._finish(tab, task, data, recorded, prefix, values)
+                if not data.get("table") and sum(bool(k.get("aside")) for k in tab.kept) > 1 and re.search(r"\d", data["answer"]):
+                    why += "; a difference or total that no line shows goes in `worked`, with `of` the noted values themselves"
                 feedback = f"NOT DONE YET: {why}. Look at PAGE TEXT again; only claim done with a line copied from it."
                 continue
             gap = "{answer}" in str(data.get("expect") or "")
@@ -2674,7 +2688,7 @@ class ActionRunner:
                     f"START: {url}",
                     *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else []),
                     *([hint] if hint else []),
-                    "DONE SO FAR:\n" + "\n".join(pred_hist[-12:]),
+                    so_far(pred_hist),
                     *([_render_peeked(tab.peeked, tab.words, str(snap.get("text") or ""))] if tab.peeked else []),
                     render_observation(snap),
                 ]
@@ -3262,6 +3276,36 @@ class ActionRunner:
         trace.add(verb="keep", value=value[:200], ok=not why, check=why or "passed", ms=0, url=row["url_after"])
         return row
 
+    def _keep_aside(self, tab: Tab, notes: list[str], trace: Trace, recorded: list[dict], history: list[str]) -> None:
+        """Facts an open model noted beside its steps. Each must stand on the page. Those the answer is not made of are dropped at the end."""
+        for said in notes[:6]:
+            got = _low(squash(str(said)).partition("=" if "=" in str(said) else ":")[2])
+            if not got or any(_low(k["answer"]) == got and k.get("url") == self._url(tab) for k in tab.kept):
+                continue
+            row = self._keep(tab, str(said), trace)
+            if row["ok"]:
+                tab.kept[-1].update(aside=True, url=self._url(tab))
+                recorded.append({**row, "aside": tab.kept[-1]})
+
+    @staticmethod
+    def _by_note(tab: Tab, table: dict) -> None:
+        """A noted fact given by its whole line, or as "name = value", put as the value itself."""
+        for row in table["rows"]:
+            for i, v in enumerate(row):
+                own = [k for k in tab.kept if k.get("aside") and re.search(r"\d", k["answer"]) and _low(v) in (_low(k["line"]), _low(f"{k['name']} = {k['answer']}"))]
+                if own:
+                    row[i] = min((k["answer"] for k in own), key=len)
+
+    def _needed(self, tab: Tab, data: dict, answer: str, recorded: list[dict], url: str, text: str) -> list[dict]:
+        """``recorded`` without the facts noted aside that the answer is not made of, or that this page shows by itself."""
+        if not data.get("table") and self._verdict(tab, answer):
+            return recorded
+        cells = {_low(v) for r in (data.get("table") or {}).get("rows") or [] for v in r if v}
+        drop = [k for k in tab.kept if k.get("aside") and (
+            _low(k["answer"]) not in cells or k["url"] == url and any(whole_at(k["answer"], x) >= 0 for x in text.split("\n")))]
+        tab.kept = [k for k in tab.kept if not any(k is x for x in drop)]
+        return [r for r in recorded if not any(r.get("aside") is x for x in drop)]
+
     @staticmethod
     def _chosen(table: dict, pick: list[dict], top: int) -> str:
         """What the task picks from the whole list in ``table``, put in its place. Returns the line that shows it."""
@@ -3276,7 +3320,7 @@ class ActionRunner:
         if pick and not table.get("list") and len(rows) < 2:
             return "to `pick` from a list, give its first rows (at least 2) as they stand on the page"
         if table.get("list") or len(rows) < 2 or not more and (
-                tab.told_more or tab.kept or not several.asked(self._task) or several.one_page(self._task) or several.says_how_many(self._task, len(rows))):
+                tab.told_more or any(not k.get("aside") for k in tab.kept) or not several.asked(self._task) or several.one_page(self._task) or several.says_how_many(self._task, len(rows))):
             return ""
         found = tab.learn_list(rows) if all(map(all, rows)) else None
         if not more:  # it says that this is all; does the page?
@@ -3312,6 +3356,10 @@ class ActionRunner:
         Returns ``(lines, why, from_peek, sources)`` where ``sources`` is a list of ``(url, snippet)`` pairs.
         """
         elsewhere = self._elsewhere_said(tab)
+        if tab.kept and all(k.get("aside") for k in tab.kept):  # what the page itself shows is held to the page
+            lines, why = several.lines_of(table, evidence, live_text, whole_at, {})
+            if not why:
+                return lines, "", False, []
         lines, why = several.lines_of(table, evidence, live_text, whole_at, elsewhere)
         if not why or not (allow_peek and tab.peeked):
             return lines, why, False, []
@@ -3365,6 +3413,8 @@ class ActionRunner:
         tab.catch_up()
         if data.get("table"):
             live_url, live_text = tab.state()
+            if data["table"].get("how"):
+                self._by_note(tab, data["table"])
             all_texts = [live_text, *(p["text"] for p in tab.peeked)] if allow_peek else [live_text]
             low_all = "\n".join(_low(t) for t in all_texts)
             lost = [v for r in data["table"]["rows"] for v in r if v and _low(v) not in low_all]
@@ -3375,7 +3425,12 @@ class ActionRunner:
             )
             if (how := data["table"].get("how")) and not why:
                 try:
-                    data["table"]["work"] = choose.worked(how, data["table"]["rows"][0], data["answer"])
+                    given = list(row := data["table"]["rows"][0])
+                    if not re.search(r"\d", data["answer"]):
+                        data["answer"] = choose.work_out(how, row) or data["answer"]
+                    data["table"]["work"] = choose.worked(how, row, data["answer"])
+                    if row != given:  # their lines go with them
+                        data["evidence"] = "\n".join(reversed(str(data.get("evidence") or "").split("\n")))
                 except ValueError as exc:
                     return False, str(exc)
             if not why and not from_peek:
@@ -3448,6 +3503,7 @@ class ActionRunner:
                 values: dict | None) -> dict[str, Any]:
         url, text = tab.state()
         answer = squash(str(data.get("answer") or ""))
+        recorded = self._needed(tab, data, answer, recorded, url, text)
         params = _params_from(data, task)
         params.update({n: v for n, v in self._given.items() if v not in params.values() and v in task})
         if not params and not values:  # the model named none: what was typed as the task says it is what another task would change
