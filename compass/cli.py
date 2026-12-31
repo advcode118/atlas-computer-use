@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> None:
     p_run.add_argument("task", help="Task / question to answer")
     p_run.add_argument("--url", "-u", default="", help="Starting URL")
     p_run.add_argument("--db", default=None, help="Path to local SQLite DB")
-    p_run.add_argument("--model", default="gpt-6.2-sol", help="OpenAI model (default: gpt-6.2-sol)")
+    p_run.add_argument("--model", default="gpt-6.2-sol", help="OpenAI model, or maker/model for an open one on Nebius (needs NEBIUS_API_KEY; default: gpt-6.2-sol)")
     p_run.add_argument("--no-fallback", action="store_true", help="Return 'unsure' instead of falling back to Browser Use")
     p_run.add_argument("--no-learn", action="store_true", help="Do not save learned skills")
     p_run.add_argument("--json", action="store_true", dest="as_json", help="Print full JSON result")
@@ -107,7 +107,7 @@ def main(argv: list[str] | None = None) -> None:
     p_act.add_argument("--each", action="append", default=[], metavar="THING", help="Do the task for each of these (give it several times): the task "
                        "has the thing as a gap, e.g. \"the price of {product}\". Only for tasks that read")
     p_act.add_argument("--db", default=None, help="Path to local SQLite DB")
-    p_act.add_argument("--model", default="gpt-6.2-sol", help="OpenAI model (default: gpt-6.2-sol)")
+    p_act.add_argument("--model", default="gpt-6.2-sol", help="OpenAI model, or maker/model for an open one on Nebius (needs NEBIUS_API_KEY; default: gpt-6.2-sol)")
     p_act.add_argument("--no-fallback", action="store_true", help="Return 'unsure' instead of falling back to Browser Use")
     p_act.add_argument("--no-learn", action="store_true", help="Do not save the route")
     p_act.add_argument("--picture", default=None, metavar="FILE", help="Save the page that shows the answer to this .png, .jpg or .pdf file")
@@ -122,7 +122,7 @@ def main(argv: list[str] | None = None) -> None:
     p_watch.add_argument("--max-usd", type=float, default=0.25, help="Stop once the looks have cost this much (default: 0.25); the look under way is finished first. They cost nothing while the saved steps work")
     p_watch.add_argument("--session", default="", metavar="NAME", help="Look signed in with a session saved by `compass login`")
     p_watch.add_argument("--db", default=None, help="Path to local SQLite DB")
-    p_watch.add_argument("--model", default="gpt-6.2-sol", help="OpenAI model (default: gpt-6.2-sol)")
+    p_watch.add_argument("--model", default="gpt-6.2-sol", help="OpenAI model, or maker/model for an open one on Nebius (needs NEBIUS_API_KEY; default: gpt-6.2-sol)")
     p_watch.add_argument("--json", action="store_true", dest="as_json", help="Print each answer as one line of JSON")
     add_browser_flags(p_watch)
 

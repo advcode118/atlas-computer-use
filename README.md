@@ -164,6 +164,8 @@ print(second.answer, second.source, second.elapsed_s)
 
 If Compass isn't sure of an answer, it hands the question to [Browser Use](https://github.com/browser-use/browser-use) and learns from that run.
 
+**Cheaper open models:** `Compass(model="deepseek-ai/DeepSeek-V4.1-Flash-1214")`, or `--model` on the command line, uses an open model served by [Nebius](https://tokenfactory.nebius.com/) with the key in `NEBIUS_API_KEY`. On 106 of our own test tasks that one cost about a third as much as the default model and got 95 right, against 101. Every result above is from the default model.
+
 ### Replace Browser Use's `Agent`
 
 Change one import:

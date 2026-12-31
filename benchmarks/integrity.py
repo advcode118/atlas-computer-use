@@ -17,7 +17,6 @@ import hashlib
 import importlib.util
 import json
 import math
-import os
 import re
 import sys
 import unicodedata
@@ -1678,6 +1677,7 @@ def preflight_check(
     ledger_path: Path | str | None = None,
     cap_usd: float | None = None,
     require_api_key: bool = False,
+    model: str = "gpt-6.2-sol",
     require_browser: bool = False,
     require_browser_use: bool = False,
     require_packages: Sequence[str] = (),
@@ -1780,17 +1780,15 @@ def preflight_check(
             warnings.append(f"spend ledger does not exist yet (will be created): {lp}")
 
     if require_api_key:
-        has_key = bool((os.environ.get("OPENAI_API_KEY") or "").strip())
-        if not has_key:
-            try:
-                from compass.spend import resolve_openai_key
+        try:
+            from compass.spend import resolve_key
 
-                has_key = bool(resolve_openai_key())
-            except Exception:  # noqa: BLE001
-                has_key = False
+            has_key = bool(resolve_key(model))
+        except Exception:  # noqa: BLE001
+            has_key = False
         checks["api_key"] = {"ok": has_key}
         if not has_key:
-            errors.append("OPENAI_API_KEY is required for model-driven benchmark arms but was not found")
+            errors.append(f"{'NEBIUS_API_KEY' if '/' in model else 'OPENAI_API_KEY'} is required for model-driven benchmark arms but was not found")
 
     if require_browser:
         browser_ok = False
