@@ -4075,10 +4075,10 @@ def title_beside(spec: dict[str, Any], task: str, params: dict[str, str]) -> str
         return ""
     words = re.findall(r"[^\W_]+(?:['\u2019-][^\W_]+)*", _PLACE.sub(" \n ", spec.get("pre") or "").split("\n")[-1])
     rest = _URL_IN_TEXT.sub(" \n ", task)
-    for n in range(len(words), 1, -1):
+    for n in range(min(len(words), len(rest.split())), 1, -1):  # a line may be a whole description
         for i in range(len(words) - n + 1):
             name = " ".join(words[i:i + n])
-            if sum(w[0].isupper() for w in words[i:i + n]) >= 2 and len(re.findall(_bounded(name), rest)) == 1 and not any(
+            if name in rest and sum(w[0].isupper() for w in words[i:i + n]) >= 2 and len(re.findall(_bounded(name), rest)) == 1 and not any(
                     _low(name) in _low(v) or _low(v) in _low(name) for v in params.values()):
                 if squash(spec["pre"]).endswith(name + ":"):
                     return ""  # "Listing Date: 25 January 1954" says what it is, whatever it is about
