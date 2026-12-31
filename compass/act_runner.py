@@ -70,6 +70,7 @@ from compass.actions import (
     Trace,
     _bounded,
     _decoded,
+    _key,
     _low,
     _mask,
     _one_thing,
@@ -133,9 +134,10 @@ from compass.lists import NO_LIST
 from compass.pieces import could_be
 from compass.spend import AuthenticationError, BudgetExceeded, price_usd
 from compass.store import goal_key, page_in
+from compass.values import as_written, typed_values
 from compass.verify import PageEvidence, check_safe_request
 from compass.visual import VisualError, capture_visual_crop
-from compass.guards import only_reads
+from compass.guards import changes_something, only_reads
 
 if TYPE_CHECKING:
     from compass.engine import Compass, CompassResult
@@ -432,6 +434,14 @@ def _over_lines(answer: str, evidence: str, text: str) -> bool:
     lines = [_low(x) for x in text.split("\n") if _low(x)]
     return any(" ".join(lines[i:i + n]) == _low(answer) and _low(evidence) in [_low(answer), *lines[max(0, i - 2):i + n + 2]]
                for n in (2, 3) for i in range(len(lines) - n + 1))
+
+
+_ONE_TIME = re.compile(r"one.?time|\botp\b|passcode|\bpin\b|(?:verification|security|authenticat\w+|login|sign.?in|sms|2fa|confirmation) ?code", re.I)  # codes that let someone in
+
+
+def _is_secret(target: dict | None) -> bool:
+    """Is it a box for a password or a one-time code? What goes into it is in no trace."""
+    return bool(target) and (target.get("type") == "password" or bool(_ONE_TIME.search(str(target.get("name") or ""))))
 
 
 _PRIVATE = re.compile(r"pass|pwd|secret|token|pin|card|e-?mail|phone|(?<![a-z])(?:key|api)(?![a-z])", re.I)  # a value of such a name is not kept as a plain word
@@ -967,7 +977,7 @@ class ActionRunner:
                 trace.record_phase("replay", max(0.0, time.monotonic() - t_rep - inner_s))
                 if ok:
                     self.eng.store.mark_action_skill(skill["skill_id"], True)
-                    if tab.picked and learn and login is None:
+                    if tab.picked and learn and login is None and how != "related":
                         self._keep_picks(skill, tab.picked)
                     if how == "routed" and learn and login is None:
                         self._also_said(skill, task, values)
@@ -1132,8 +1142,7 @@ class ActionRunner:
             # the way is known, only the question at its end is new: a name on the page may answer it, else one look at the text
             m, names = other_question(s["summary"], low_task) or (None, [])
             values = {n: task[slice(*m.span(n))].strip() for n in s.get("params") or [] if n in m.re.groupindex} if m else {}
-            if m and set(values) == set(s.get("params") or []) and all(values.values()) and self._start_ok(s, url, values) and not any(
-                    x.get("commits") for x in s["steps"]):
+            if m and set(values) == set(s.get("params") or []) and all(values.values()) and self._start_ok(s, url, values) and not changes_something(s["steps"]):
                 return {**s, "answer": {"kind": "fact", "names": names}}, values, "related"
         if not allow_model:  # an MCP client maps a reworded task itself (act_start with a skill_id)
             return None, {}, ""
@@ -1159,27 +1168,52 @@ class ActionRunner:
             notes["route_error"] = str(exc)[:200]
             return None, {}, ""
         data = (reply.get("json") or {}).get("use") or {}
-        pick = next((s for s, x in zip(skills, listing) if x["route"] == data.get("route", data.get("like"))), None)
-        if pick is not None and "like" in data:
-            was = _GAP.sub(" ", pick["summary"])
+        said_id = re.fullmatch(r"\s*(?:route\s*)?(\d+)\s*", str(data.get("route", data.get("like"))), re.I)  # "3", "route 3"; "-1" is none
+        number = said_id[1] if said_id else ""
+        pick = next((s for s, x in zip(skills, listing) if x["route"] == number), None)
+
+        def fitted(route: dict) -> list[dict]:
+            was = _GAP.sub(" ", route["summary"])
             names = names_in(was) - _words(task)
-            like = self._plan([self._by_name(*x, names, {*task_words(was), *names} - _words(task), _words(task)) for x in zip(pick["steps"], [{}, *pick["steps"]])], data.get("steps") or [], task)
-            return ({**like, "whole": like["whole"] and bool(data.get("whole")), "said": data.get("params") or []}, {}, "like") if like else (None, {}, "")
+            return [self._by_name(*x, names, {*task_words(was), *names} - _words(task), _words(task)) for x in zip(route["steps"], [{}, *route["steps"]])]
+
+        def as_like(texts: list[str], said: list[str], all_of_it: bool):
+            like = self._plan(fitted(pick), texts, task)
+            return ({**like, "whole": like["whole"] and all_of_it, "said": said}, {}, "like") if like else (None, {}, "")
+        if pick is not None and "like" in data:
+            return as_like(data.get("steps") or [], data.get("params") or [], bool(data.get("whole")))
         if pick is None or pick not in whole:
             return None, {}, ""
-        said = data.get("values") or []
-        values = {n: v for n, v in zip(pick.get("params") or [], said) if v and v in task} if len(said) == len(pick.get("params") or []) else {}
+        params, said = pick.get("params") or [], [str(v) for v in data.get("values") or []]
+        if len(said) == len(params):
+            said = [w if "same" in data or w == v else "" for v, w in ((v, as_written(v.removeprefix(n + "="), task)) for n, v in zip(params, said))]
+        values = {n: v for n, v in zip(params, said) if v} if len(said) == len(params) else {}
         plain = lambda t, vals: set(re.findall(r"(?<![\w.])\d[\d.,]*\b", _URL_IN_TEXT.sub(" ", functools.reduce(  # noqa: E731
             lambda x, v: x.replace(v, " "), sorted(vals, key=len, reverse=True), t))))
-        if plain(_GAP.sub(" ", pick["summary"]), []) != plain(task, values.values()):  # "the LCM of 21 and 36" typed as it was
-            notes["route_reject"] = "the route is for other numbers"
-            return None, {}, ""
+        other = plain(_GAP.sub(" ", pick["summary"]), []) != plain(task, values.values())  # "the LCM of 21 and 36" typed as it was
+        if other or data.get("same") is False:
+            notes["route_reject"] = "the route is for other numbers" if other else "the route reports something else"
+            if not params or set(values) != set(params) or not self._start_ok(pick, url, values) or bad_transform(pick, fields.whole_days(task, values)):
+                return None, {}, ""
+            if changes_something(pick["steps"]):
+                return None, {}, ""
+            if not any(x["old"] for x in fitted(pick)):  # its steps lead there: only what the page then says is read anew
+                return {**pick, "answer": {"kind": "fact", "names": []}}, values, "related"
+            given = fields.whole_days(task, values)
+            return as_like([str(fill_in(x, given)) if _GAP.search(x) else "" for x in (
+                str(x.get("value") or "") if x["verb"] in ("fill", "choose", "goto") else str((x.get("target") or {}).get("name") or "") for x in pick["steps"])],
+                [f"{n}={v}" for n, v in values.items()], True)
         if not pick.get("params") and names_in(pick["summary"]) != names_in(task):
             notes["route_reject"] = "the route is for one thing only, and the task names another"
             return None, {}, ""
         if set(values) != set(pick.get("params") or []) or not self._start_ok(pick, url, values) or bad_transform(pick, fields.whole_days(task, values)):
             notes["route_reject"] = "values not all copied from the task"
             return None, {}, ""
+        if "same" in data and changes_something(pick["steps"]):
+            notes["route_reject"] = "the route changes something, and only the model says that the task asks for it"
+            return None, {}, ""
+        if "same" in data:  # an open model's word is no proof that it asks for the same thing: the page is read, and what it says is saved with this wording
+            return {**pick, "answer": {"kind": "fact", "names": []}}, values, "related"
         return pick, values, "routed"
 
     def _also_said(self, skill: dict, task: str, values: dict[str, str]) -> None:
@@ -1760,10 +1794,10 @@ class ActionRunner:
                         step["after"]["url"], self._url(tab), values, ids_follow=follow or chosen_by_task(step)) and not \
                         _path_matches(step.get("before") or "", self._url(tab), values, ids_follow=follow):
                     ok, why = True, ""  # the click was reported late, but the page it leads to is open
-            if (step.get("target") or {}).get("type") == "password":
+            if _is_secret(step.get("target")):
                 trace.hide.extend(str(values[n]) for n in re.findall(r"\{(\w+)(?::\w+)?\}", str(step.get("value") or "")) if n in values)
             trace.add(verb=step["verb"], target=step.get("target"), value=fill_in(step.get("value"), values) if not
-                      (step.get("target") or {}).get("type") == "password" else "(secret)", ok=ok, check=why or "passed",
+                      _is_secret(step.get("target")) else "(secret)", ok=ok, check=why or "passed",
                       ms=round((time.monotonic() - t0) * 1000), url=self._url(tab), **info)
             if not ok and self._not_needed(tab, skill["steps"], i, why, values, follow or chosen_by_task(step)):
                 # an advert that did not come up this time, or a banner that is not there: go on after it
@@ -2881,6 +2915,12 @@ class ActionRunner:
                     batch_ok = False
                     break
                 el = els.get(idx) if isinstance(idx, int) else None
+                if verb == "press":
+                    value = _key(value)
+                if verb == "choose" and (el or {}).get("role") == "radio" and _low(value) in ("", _low(el.get("name") or "")):  # no list: a choice of its own
+                    verb = "check"
+                if verb == "wait" and not re.fullmatch(r"\d+(?:\.\d+)?", value.strip()):  # ">2", "1 s"
+                    value = (re.findall(r"\d+(?:\.\d+)?", value) or ["1"])[0]
                 if verb in ("click", "double_click", "right_click") and el is None and value.strip():  # named by its text: it has no number
                     text, _, near = value.rpartition(" @ ") if " @ " in value else (value, "", "")
                     got = tab.text_el(text, near, max([*els, 0]) + 1)
@@ -3038,7 +3078,7 @@ class ActionRunner:
             el2: dict | None = None, prefetched_live: dict[str, Any] | None = None,
             on_still: Callable[[dict[str, Any], dict[str, Any], str], None] | None = None) -> dict[str, Any]:
         spec = self._spec(tab, el, idx, prefetched_live=prefetched_live) if el is not None else None
-        if verb == "fill" and spec and spec.get("type") == "password" and value:
+        if verb == "fill" and spec and value and _is_secret(spec):
             trace.hide.append(value)
         t0 = time.monotonic()
         row: dict[str, Any] = {"verb": verb, "target": spec, "value": value}
@@ -3214,7 +3254,7 @@ class ActionRunner:
         lines, why = several.lines_of({"rows": [[squash(got)]]}, "", text, whole_at) if got else ([], 'value must be "name = value"')
         row: dict[str, Any] = {"verb": "keep", "value": squash(value)[:200], "ok": not why, "url_before": self._url(tab), "url_after": self._url(tab)}
         if why:
-            row["error"] = why
+            row["error"] = why if not got else f'{why}: after the "=" goes one value only, exactly as PAGE TEXT writes it, without the words or unit beside it; once you know what to do next, go on without it'
         else:
             fact = {"answer": squash(got), "evidence": lines[0][0], **self._where(tab, squash(got), self._task, self._named)}
             row.update(value=name, fact=fact, final_text=text, start_text=tab.start_text)
@@ -3410,6 +3450,8 @@ class ActionRunner:
         answer = squash(str(data.get("answer") or ""))
         params = _params_from(data, task)
         params.update({n: v for n, v in self._given.items() if v not in params.values() and v in task})
+        if not params and not values:  # the model named none: what was typed as the task says it is what another task would change
+            params = _params_from({"params": [x for x in typed_values(task, recorded) if not fields.dates_in(x["value"]) and not fields.times_in(x["value"])]}, task)  # days have gaps of their own
         where = lambda v: self._where(tab, v, task, {**(values or {}), **params})  # noqa: E731
         tab.table = None
         table, evidence = data.get("table"), squash(str(data.get("evidence") or ""))

@@ -2,6 +2,7 @@
 
 import json
 import threading
+import time
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote, urlsplit
@@ -134,6 +135,9 @@ def test_a_label_in_capitals_is_no_title():
     task = "On what date was {} first listed (the 'Listing Date')?"
     assert title_beside(spec, task.format("Smeaton's Tower"), {"b": "Smeaton's Tower"}) == ""
     assert title_beside({**spec, "pre": "The Murder on the Links ("}, "when did The Murder on the Links appear?", {}) == "The Murder on the Links"
+    began = time.monotonic()  # a museum's description took minutes
+    assert title_beside({**spec, "pre": "The Great Hall Of Mirrors " * 200 + "The Murder on the Links ("}, "when did The Murder on the Links appear?", {}) == "The Murder on the Links"
+    assert time.monotonic() - began < 5
 
 
 @pytest.mark.parametrize("a, b, same", [("2025/26", "25/26", True), ("2025-2026", "2025/26", True), ("2024/25", "25/26", False), ("2025/26", "2025", False),
