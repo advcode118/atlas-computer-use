@@ -381,3 +381,36 @@ def test_a_label_that_only_one_of_the_places_has_still_tells_them_apart(tmp_path
     of = [f"<table><tr><td>{a}</td><td>{b}</td><td>{c}</td></tr></table>" for a, b, c in (("Alice", "London", "East"), ("Clara", "Zurich", "North"))]
     out = _first_and_other(tmp_path, page, shop, {"Canada": canada.format(*of), "Switzerland": swiss.format(*of)}, "Who is the first of the managers listed for {}?", "Alice", "Alice London East")
     assert out.get("answer") in right, out
+
+
+TABLE = "<table><thead><tr><th>Day</th><th>Date</th><th>Holiday</th></tr></thead><tbody>{}</tbody></table>"
+
+
+def _days(rows, kind):
+    if kind == "table":
+        return TABLE.format("".join("<tr>" + "".join(f"<td>{x}</td>" for x in r.split("|")) + "</tr>" for r in rows))
+    return "<div>" + "".join("<div>" + "".join(f"<span>{x}</span> " for x in r.split("|")) + "</div>" for r in rows) + "</div>"
+
+
+@pytest.mark.parametrize("kind", ["table", "divs"])
+@pytest.mark.parametrize("learned", [("France",), ("France", "Canada"), ("Canada", "France")])
+def test_a_row_number_is_no_answer_where_that_row_is_about_something_else(tmp_path, shop, page, learned, kind):  # noqa: F811
+    lists = {"France": ["Monday|Jun 01|Town Day", "Tuesday|Jul 14|National Day", "Friday|Dec 25|Christmas"],
+             "Canada": ["Wednesday|Jul 01|National Day", "Wednesday|Jul 08|Town Day", "Friday|Dec 25|Christmas"],
+             "Switzerland": ["Saturday|Aug 01|National Day", "Sunday|Nov 01|All Saints", "Friday|Dec 25|Christmas"],
+             "Norway": ["Friday|May 01|Labour Day", "Sunday|May 17|National Day", "Friday|Dec 25|Christmas"]}
+    for c, rows in lists.items():
+        page(f"/of/{c.lower()}", f"<title>{c}</title><h1>{c}</h1>{_days(rows, kind)}")
+    acts = AgentActions(_eng(tmp_path, Actor([])))
+    ask = "What weekday does the holiday National Day fall on in {}?".format
+    for c in learned:
+        got = acts.start(ask(c), f"{shop.url}/of/{c.lower()}", values={"country": c}, skill_id="new")
+        line = next(r for r in lists[c] if "National Day" in r).replace("|", " ")
+        if "session_id" not in got:  # "Wednesday Jul 01 National Day" is a line like the one that was learned
+            assert got["answer"] == line.split()[0], got
+            continue
+        assert acts.done(got["session_id"], line.split()[0], line)["ok"]
+    out = acts.start(ask("Switzerland"), f"{shop.url}/of/switzerland", values={"country": "Switzerland"})
+    assert out.get("answer") in (None, "Saturday"), out
+    if learned == ("France",):  # the same row there: it is still read without a model
+        assert acts.start(ask("Norway"), f"{shop.url}/of/norway", values={"country": "Norway"}).get("answer") == "Sunday"

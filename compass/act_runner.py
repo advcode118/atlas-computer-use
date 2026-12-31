@@ -3374,7 +3374,7 @@ class ActionRunner:
         if not answer or len(answer) > 200:
             return {"beside": {}, "answer_el": None, "cross": None}
         words = re.findall(r"[^\W\d_]{3,}", _low(templatize(re.sub(r"https?://\S+", " ", task), params)))
-        ways = {n: tab.beside(answer, v) for n, v in params.items() if _low(v) not in _low(answer)}
+        ways = {n: tab.beside(answer, v, words) for n, v in params.items() if _low(v) not in _low(answer)}
         el = tab.answer_el(answer, words)
         for a, b in ([] if el else ('""', "\u201c\u201d", "''")):  # the whole element is the answer in quotes
             if el := tab.answer_el(a + answer + b, words):
