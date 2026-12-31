@@ -461,7 +461,7 @@ def responses_call(
                     time.sleep(1.0 * (attempt + 1))
                     continue
                 raise
-            if resp.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+            if resp.status_code in (429, 500, 502, 503, 504, 529) and attempt < 2:
                 time.sleep(1.5 * (attempt + 1))
                 continue
             if resp.status_code >= 400:

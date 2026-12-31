@@ -131,8 +131,9 @@ from compass.actions import (
 from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use_sync, validate_fallback_outcome
 from compass.lists import NO_LIST
 from compass.pieces import could_be
-from compass.spend import AuthenticationError, BudgetExceeded, price_usd
+from compass.spend import AuthenticationError, BudgetExceeded, is_nebius, price_usd
 from compass.store import goal_key, page_in
+from compass.values import as_written, typed_values
 from compass.verify import PageEvidence, check_safe_request
 from compass.visual import VisualError, capture_visual_crop
 from compass.guards import only_reads
@@ -209,8 +210,14 @@ A name that only goes on with details of the same thing (size, colour, equipment
 PICK_SCHEMA: dict[str, Any] = {"type": "object", "additionalProperties": False, "required": ["el"], "properties": {"el": {"type": "integer"}}}
 PICKS = 100  # how many things a route remembers the link of
 
-ROUTE_SCHEMA = _obj(use={"anyOf": [{"type": "null"}, _obj(route=_TEXT, values=_TEXTS), _obj(
-    like=_TEXT, steps=_TEXTS, params=_TEXTS, whole={"type": "boolean"})]})
+_LIKE = _obj(like=_TEXT, steps=_TEXTS, params=_TEXTS, whole={"type": "boolean"})
+ROUTE_SCHEMA = _obj(use={"anyOf": [{"type": "null"}, _obj(route=_TEXT, values=_TEXTS), _LIKE]})
+# Open models think at length before a short reply, or say null at once when kept from it. A few words first do better than either.
+ROUTE_WHY = """
+`why` comes first, at most 12 words: what the new task wants, and what the nearest route gives.
+A route with `params` whose steps lead to the page the new task needs is a `route`, also when the new task asks for something else on that page. `same` is true only when the very same thing is reported (the same field, role, unit and period), else false.
+Another item, year, amount or filter for a route without `params`, or for a step without a {gap}, is a `like`: change those steps. null only when no route even begins the way."""
+ROUTE_SCHEMA_WHY = _obj(why=_TEXT, use={"anyOf": [{"type": "null"}, _obj(route=_TEXT, same={"type": "boolean"}, values=_TEXTS), _LIKE]})
 
 _GAP = re.compile(r"\{\w+(?::\w+)?\}")
 _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
@@ -1149,8 +1156,9 @@ class ActionRunner:
         listing = [{"route": str(n), "task": s["summary"], **({"params": s.get("params") or []} if s in whole else {}),
                     "steps": [_describe(x) + _beside(x, b) for x, b in zip(s["steps"], [{}, *s["steps"]])][:14]} for n, s in enumerate(skills, 1)]
         try:
-            reply = self.eng._call_llm(meter, system=ROUTE_SYSTEM, max_out=600, effort="low", tag="act_route",
-                                       deadline=deadline, most_s=SHORT_S, json_schema=ROUTE_SCHEMA, schema_name="route",
+            brief = is_nebius(self.eng.model)
+            reply = self.eng._call_llm(meter, system=ROUTE_SYSTEM + (ROUTE_WHY if brief else ""), max_out=600, effort="none" if brief else "low", tag="act_route",
+                                       deadline=deadline, most_s=SHORT_S, json_schema=ROUTE_SCHEMA_WHY if brief else ROUTE_SCHEMA, schema_name="route",
                                        messages=[{"role": "user", "content": json.dumps({
                                            "new_task": task, "start_url": url, "routes": listing})}])
         except (TimeoutError, BudgetExceeded):
@@ -1159,21 +1167,39 @@ class ActionRunner:
             notes["route_error"] = str(exc)[:200]
             return None, {}, ""
         data = (reply.get("json") or {}).get("use") or {}
-        pick = next((s for s, x in zip(skills, listing) if x["route"] == data.get("route", data.get("like"))), None)
-        if pick is not None and "like" in data:
-            was = _GAP.sub(" ", pick["summary"])
+        number = re.sub(r"\D", "", str(data.get("route", data.get("like"))))  # "route 3"
+        pick = next((s for s, x in zip(skills, listing) if x["route"] == number), None)
+
+        def fitted(route: dict) -> list[dict]:
+            was = _GAP.sub(" ", route["summary"])
             names = names_in(was) - _words(task)
-            like = self._plan([self._by_name(*x, names, {*task_words(was), *names} - _words(task), _words(task)) for x in zip(pick["steps"], [{}, *pick["steps"]])], data.get("steps") or [], task)
-            return ({**like, "whole": like["whole"] and bool(data.get("whole")), "said": data.get("params") or []}, {}, "like") if like else (None, {}, "")
+            return [self._by_name(*x, names, {*task_words(was), *names} - _words(task), _words(task)) for x in zip(route["steps"], [{}, *route["steps"]])]
+
+        def as_like(texts: list[str], said: list[str], all_of_it: bool):
+            like = self._plan(fitted(pick), texts, task)
+            return ({**like, "whole": like["whole"] and all_of_it, "said": said}, {}, "like") if like else (None, {}, "")
+        if pick is not None and "like" in data:
+            return as_like(data.get("steps") or [], data.get("params") or [], bool(data.get("whole")))
         if pick is None or pick not in whole:
             return None, {}, ""
-        said = data.get("values") or []
-        values = {n: v for n, v in zip(pick.get("params") or [], said) if v and v in task} if len(said) == len(pick.get("params") or []) else {}
+        params, said = pick.get("params") or [], [str(v) for v in data.get("values") or []]
+        if len(said) == len(params):
+            said = [as_written(v.removeprefix(n + "="), task) for n, v in zip(params, said)]
+        values = {n: v for n, v in zip(params, said) if v} if len(said) == len(params) else {}
         plain = lambda t, vals: set(re.findall(r"(?<![\w.])\d[\d.,]*\b", _URL_IN_TEXT.sub(" ", functools.reduce(  # noqa: E731
             lambda x, v: x.replace(v, " "), sorted(vals, key=len, reverse=True), t))))
-        if plain(_GAP.sub(" ", pick["summary"]), []) != plain(task, values.values()):  # "the LCM of 21 and 36" typed as it was
-            notes["route_reject"] = "the route is for other numbers"
-            return None, {}, ""
+        other = plain(_GAP.sub(" ", pick["summary"]), []) != plain(task, values.values())  # "the LCM of 21 and 36" typed as it was
+        if other or data.get("same") is False:
+            notes["route_reject"] = "the route is for other numbers" if other else "the route reports something else"
+            if not params or set(values) != set(params) or not self._start_ok(pick, url, values) or bad_transform(pick, fields.whole_days(task, values)):
+                return None, {}, ""
+            changed = fitted(pick)
+            if not any(x["old"] for x in changed) and not any(x.get("commits") for x in pick["steps"]):  # its steps lead there: only what the page then says is read anew
+                return {**pick, "answer": {"kind": "fact", "names": []}}, values, "related"
+            given = fields.whole_days(task, values)
+            return as_like([str(fill_in(x, given)) if _GAP.search(x) else "" for x in (
+                str(x.get("value") or "") if x["verb"] in ("fill", "choose", "goto") else str((x.get("target") or {}).get("name") or "") for x in pick["steps"])],
+                [f"{n}={v}" for n, v in values.items()], True)
         if not pick.get("params") and names_in(pick["summary"]) != names_in(task):
             notes["route_reject"] = "the route is for one thing only, and the task names another"
             return None, {}, ""
@@ -3410,6 +3436,8 @@ class ActionRunner:
         answer = squash(str(data.get("answer") or ""))
         params = _params_from(data, task)
         params.update({n: v for n, v in self._given.items() if v not in params.values() and v in task})
+        if not params and not values:  # the model named none: what was typed as the task says it is what another task would change
+            params = _params_from({"params": typed_values(task, recorded)}, task)
         where = lambda v: self._where(tab, v, task, {**(values or {}), **params})  # noqa: E731
         tab.table = None
         table, evidence = data.get("table"), squash(str(data.get("evidence") or ""))
