@@ -913,7 +913,7 @@ WAY_OUT_JS = "(e, i) => {" + _PRELUDE + r"""
   while (t && t !== document.body && !t.shadowRoot && !['fixed', 'sticky'].includes(getComputedStyle(t).position)) t = t.parentElement;
   if (!t || t === document.body) return null;
   // the words may stand in a box of their own beside the grey layer that covers the page
-  const own = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(x => vis(x) && !x.contains(e));
+  const own = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]'), ...((t.innerText || '').trim() || t.parentElement === document.body ? [] : t.parentElement.children)].filter(x => vis(x) && !x.contains(e));
   const no = /^(?:(?:reject|decline|deny|refuse)(?: (?:all|optional|non-essential|additional|cookies|and close|all cookies|optional cookies))*|disagree|do not consent|(?:accept |allow |use )?(?:only )?(?:strictly )?(?:necessary|essential)(?: cookies)?(?: only)?)$/;
   const shut = /^(?:(?:close|dismiss)(?: (?:this|the|dialog|form|sign.?in|log.?in|sign.?up|information|info|offer|popup|pop-up|banner|notice|message|window|modal))*\.?|no,? thanks|not now|maybe later|[\u00d7\u2715\u2716x])$/;
   const yes = /^(?:(?:i )?(?:accept|allow|agree|consent)(?: (?:all|cookies|all cookies|and close|& close|and continue|& continue))*|got it!?|ok(?:ay)?|i understand|continue with recommended cookies)$/;

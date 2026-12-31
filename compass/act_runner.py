@@ -2954,12 +2954,16 @@ class ActionRunner:
                     text, _, near = value.rpartition(" @ ") if " @ " in value else (value, "", "")
                     got = tab.text_el(text, near, max([*els, 0]) + 1)
                     if not got.get("el"):
-                        history.append(f"- {verb} {value!r}: {got.get('n', 0)} places say that; nothing done"
-                                       + (' (add " @ " and a line from the same card)' if got.get("n", 0) > 1 else ""))
+                        history.append(f"- {verb} {value!r}: {got['n']} places say that; nothing done (add \" @ \" and a line from the same card)" if got.get("n", 0) > 1
+                                       else f"- {verb} {value!r}: nothing on the page says that, so it is not needed; nothing done")
                         batch_ok = False
                         break
                     el, idx, value = got["el"], got["el"]["i"], ""
                     els[idx] = el
+                elif verb in ("click", "check", "uncheck") and el is not None and value.strip() and _low(value) != _low(el.get("name") or ""):
+                    named = [e for e in els.values() if e.get("role") == el.get("role") and _low(e.get("name") or "") == _low(value)]
+                    if len(named) == 1:  # "check [49] 18th century", where 49 is the 7th century: the name is what it means
+                        el, idx, value = named[0], named[0]["i"], ""
                 if verb == "keep":
                     row = self._keep(tab, value, trace)
                     history.append(f"- keep {value!r} -> " + ("ok" if row["ok"] else f"FAILED: {row['error']}"))
@@ -3471,6 +3475,10 @@ class ActionRunner:
         if not _shown(evidence, text, loose=False):
             hit_peek = next((p for p in reversed(tab.peeked) if _shown(evidence, p["text"], loose=False)), None) if allow_peek else None
             if hit_peek is None:
+                noted = [k for k in tab.kept if k.get("aside") and _low(answer) in (_low(k["answer"]), _low(k["line"]), _low(f"{k['name']} = {k['answer']}"))]
+                if noted:  # the answer itself was noted on a page before this one
+                    data["answer"], data["table"] = noted[-1]["answer"], {"names": [noted[-1]["name"]], "rows": [[noted[-1]["answer"]]]}
+                    return self._proven(tab, data, allow_peek=allow_peek)
                 return False, f"the line {evidence[:80]!r} is not on the page"
             source_text = hit_peek["text"]
             from_peek = True

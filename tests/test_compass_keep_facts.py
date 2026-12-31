@@ -61,6 +61,27 @@ def test_noted_facts_are_shown_again_and_read_afresh_on_a_repeat(tmp_path, site)
     assert b"prize of" not in (tmp_path / "c.sqlite").read_bytes()  # what the answer is not made of is no part of the route
 
 
+def test_an_answer_noted_on_an_earlier_page_counts_and_is_read_there_again(tmp_path, site):
+    turns = _both("Marie", "Irene", {"done": True, "answer": "1867", "evidence": "birth year of Marie = 1867"})
+    eng, _ = _eng(tmp_path, turns)
+    for calls in (4, 0):
+        r = _go(eng, site, "of Marie and Irene, take the one who was born first; what is the birth year?")
+        assert (r.answer, r.model_calls) == ("1867", calls), r.metadata
+    eng.close()
+
+
+def test_the_name_counts_when_the_number_is_of_another_element(tmp_path, site):
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Marie"), "Niels")], "expect": "Born: 1885", "answer": "1885"}])
+    assert _go(eng, site, "when was Niels born?").answer == "1885" and actor.calls == 1
+    eng.close()
+
+
+def test_a_button_that_is_nowhere_is_not_needed(tmp_path, site):
+    eng, actor = _eng(tmp_path, [{"steps": [("click", None, "Accept all cookies")]}, {"steps": [("click", ("link", "Niels"), "")], "expect": "Born: 1885", "answer": "1885"}])
+    assert _go(eng, site, "when was Niels born?").answer == "1885" and "nothing on the page says that, so it is not needed" in actor.seen[1]
+    eng.close()
+
+
 def test_a_difference_of_noted_years_in_the_other_order(tmp_path, site):
     end = {"done": True, "worked": "30", "how": "difference", "of": ["1867", "1897"], "evidence": "Born: 1867\nBorn: 1897"}
     eng, _ = _eng(tmp_path, _both("Marie", "Irene", end))
@@ -123,4 +144,14 @@ def test_a_page_that_crashes_gives_no_answer_and_no_error(tmp_path, site, monkey
     monkeypatch.setattr(Tab, "other_column", crash)
     r = _go(eng, site, "what was the Str. of Rome?", "/results")
     assert r.status == "unsure" and "crashed" in r.reason and r.answer is None
+    eng.close()
+
+
+def test_a_cookie_notice_beside_its_grey_layer_is_answered(tmp_path, site, monkeypatch):
+    wall = """<h1>Match</h1><button onclick="document.getElementById('o').textContent='Score 4-2'">Show score</button><p id=o></p>
+<div id=sdk><div style="position:fixed;inset:0;background:#0008"></div><div role=region aria-label="Cookie banner" style="position:fixed;bottom:0;left:0;background:#fff">We use cookies.
+<button onclick="document.getElementById('sdk').remove()">Accept All</button><button onclick="document.getElementById('sdk').remove()">Essential Only</button></div></div>"""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/match", ("Match", wall))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", None, "Show score")], "expect": "Score 4-2", "answer": "4-2"}])
+    assert _go(eng, site, "press Show score and give the score", "/match").answer == "4-2" and actor.calls == 1
     eng.close()
