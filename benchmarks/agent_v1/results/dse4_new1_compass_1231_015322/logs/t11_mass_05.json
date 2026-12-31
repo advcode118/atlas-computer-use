@@ -1,0 +1,69 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the pounds-to-kilograms converter at https://www.kylesconverter.com/mass/pounds-to-kilograms to find how many pounds are 80 kilograms. Give the answer to two decimals.",
+   "start_url": "https://www.kylesconverter.com/mass/pounds-to-kilograms",
+   "values": {
+    "kilograms": "80"
+   }
+  },
+  "s": 2.58,
+  "chars": 3386,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e693a771d2ec4460\",\"hint\":\"A saved route for a task like this already did 0 step(s) on this page:\\nIts next step (fill textbox \\\"Pounds (lb av)\\\" = \\\"{amount}\\\") failed its check: off_route.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.kylesconverter.com/mass/pounds-to-kilograms\nTITLE: Pounds to Kilograms | Kyle's Converter\nELEMENTS (use the number in `el`):\n[3] link \"Kyle's Converter\" near \"Kyle's Converter >\" href=/\n[4] link \"Mass\"\n[5] link \"Pounds\" near \"Pounds >\"\n[6] link \"Pounds to Kilograms\" near \"Kyle's Converter > Mass > Pounds > Pounds to Kilograms\"\n[7] textbox \"Pounds (lb av)\" type=number near \"Pounds (lb av) Kilograms (kg)\"\n[8] textbox \"Kilograms (kg)\" type=number near \"Pounds (lb av) Kilograms (kg)\" value=\"0\"\n[9] combobox \"precision\" near \"Precision:\" value=\"2\" options=[\"0\", \"1\", \"2\", \"3\", \"4\", \"5\"] (13 in all)\n[10] link \"Kilograms to Pounds\"\n[11] link \"facebook\" href=https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fw…\n[12] link \"twitter\" href=https://twitter.com/intent/tweet?source=https%3A%2F%2Fwww.ky…\n[13] link \"reddit\" href=https://www.reddit.com/submit?url=https%3A%2F%2Fwww.kylescon…\n[14] link \"https://www.kylesconverter.com/mass/pounds-to-kilograms\" href=/mass/pounds-to-kilograms\n[16] link \"Pounds to Pounds (metric)\" near \"Pounds to Metric Pounds\"\n[17] link \"Pounds to Metric Pounds\" near \"Pounds to Pounds (metric)\"\n[63] link \"Privacy\" href=/policy\nPAGE TEXT:\nHome: Kyle's Converter\nKyle's Calculators\nKyle's Conversion Blog\nConvert Pounds to Kilograms\nKyle's Converter > Mass > Pounds > Pounds to Kilograms\nPounds (lb av)\tKilograms (kg)\nPrecision: \nReverse conversion?\nKilograms to Pounds (or just enter a value in the \"to\" field)\nPlease share if you found this tool useful:\n facebook\n twitter\n reddit\nUnit Descriptions\n1 Pound (avoirdupois):\n7000 grains\n1 Kilogram:\nThe kilogram is defined as being equal to the mass of the International Prototype Kilogram (IPK), which is almost exactly equal to the mass of one liter of water.\nLink to Your Exact Conversion\nhttps://www.kylesconverter.com/mass/pounds-to-kilograms\nAbout Pounds to Kilograms Conversion\nPounds (lb) and kilograms (kg) are perhaps the most common units of mass measure in their respective systems of measure. An accurate conversion between the two is therefore important for accurate trade, engineering, and science. Recognizing this fact, six nations convened in 1959 to agree upon an exact co\n…(further down)\nFor instance there are 16 ounces in a pound or put another way an ounce is 1/16 a pound. Therefore, an ounce is 0.45359237/16 a kilogram.\nCautions\n…(further down)\n1 In this example lets quickly estimate 120 pounds in kilograms 120 lb\n2 To use this trick take half of your original value 120/2 = 60\n3 You will also need 1/10 the value from step #2. Just move the decimal to the left one place 60/10 = 6\n4 Subtract the value in step #3 from the value in step #2 60 - 6 = 54\nNote the precise value of 120 pounds in kilograms is 54.4310844. Fairly close for a calculation that can be done mentally in a lot of cases.\n…(further down)\nAngle:\nRadians to Degrees Converter\n…(further down)\nThis work by www.kylesconverter.com is licensed under a Creative Commons Attribution 3.0 Unported License | Privacy\n…(more text below)\n(53 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e693a771d2ec4460",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 8,
+     "value": "80"
+    }
+   ]
+  },
+  "s": 0.97,
+  "chars": 3346,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e693a771d2ec4460\",\"did\":[\"- fill textbox \\\"Kilograms (kg)\\\" = \\\"80\\\" -> ok\"]}\nURL: https://www.kylesconverter.com/mass/pounds-to-kilograms\nTITLE: Pounds to Kilograms | Kyle's Converter\nELEMENTS (use the number in `el`):\n[3] link \"Kyle's Converter\" near \"Kyle's Converter >\" href=/\n[4] link \"Mass\"\n[5] link \"Pounds\" near \"Pounds >\"\n[6] link \"Pounds to Kilograms\" near \"Kyle's Converter > Mass > Pounds > Pounds to Kilograms\"\n[7] textbox \"Pounds (lb av)\" type=number near \"Pounds (lb av) Kilograms (kg)\" value=\"176.37\" invalid=\"Please enter a valid value. The two nearest valid values are 176 and 177.\"\n[8] textbox \"Kilograms (kg)\" type=number near \"Pounds (lb av) Kilograms (kg)\" value=\"80\"\n[9] combobox \"precision\" near \"Precision:\" value=\"2\" options=[\"0\", \"1\", \"2\", \"3\", \"4\", \"5\"] (13 in all)\n[10] link \"Kilograms to Pounds\"\n[11] link \"facebook\" href=https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fw…\n[12] link \"twitter\" href=https://twitter.com/intent/tweet?source=https%3A%2F%2Fwww.ky…\n[13] link \"reddit\" href=https://www.reddit.com/submit?url=https%3A%2F%2Fwww.kylescon…\n[14] link \"https://www.kylesconverter.com/mass/pounds-to-kilograms#176.37\" href=/mass/pounds-to-kilograms#176.37\n[16] link \"Pounds to Pounds (metric)\" near \"Pounds to Metric Pounds\"\n[20] link \"Pounds to Newtons\" near \"Pounds to Kilograms\"\n[63] link \"Privacy\" href=/policy\nPAGE TEXT:\nHome: Kyle's Converter\nKyle's Calculators\nKyle's Conversion Blog\nConvert Pounds to Kilograms\nKyle's Converter > Mass > Pounds > Pounds to Kilograms\nPounds (lb av)\tKilograms (kg)\nPrecision: \nReverse conversion?\nKilograms to Pounds (or just enter a value in the \"to\" field)\nPlease share if you found this tool useful:\n facebook\n twitter\n reddit\nUnit Descriptions\n1 Pound (avoirdupois):\n7000 grains\n1 Kilogram:\nThe kilogram is defined as being equal to the mass of the International Prototype Kilogram (IPK), which is almost exactly equal to the mass of one liter of water.\nLink to Your Exact Conversion\nhttps://www.kylesconverter.com/mass/pounds-to-kilograms#176.37\nAbout Pounds to Kilograms Conversion\nPounds (lb) and kilograms (kg) are perhaps the most common units of mass measure in their respective systems of measure. An accurate conversion between the two is therefore important for accurate trade, engineering, and science. Recognizing this fact, six nations convened in 1959 to agree upon an e\n…(further down)\nFor instance there are 16 ounces in a pound or put another way an ounce is 1/16 a pound. Therefore, an ounce is 0.45359237/16 a kilogram.\nCautions\n…(further down)\n1 In this example lets quickly estimate 120 pounds in kilograms 120 lb\n2 To use this trick take half of your original value 120/2 = 60\n3 You will also need 1/10 the value from step #2. Just move the decimal to the left one place 60/10 = 6\n4 Subtract the value in step #3 from the value in step #2 60 - 6 = 54\nNote the precise value of 120 pounds in kilograms is 54.4310844. Fairly close for a calculation that can be done mentally in a lot of cases.\n…(further down)\nAngle:\nRadians to Degrees Converter\n…(further down)\nThis work by www.kylesconverter.com is licensed under a Creative Commons Attribution 3.0 Unported License | Privacy\n…(more text below)\n(53 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"Pounds (lb av)\": 176.37"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e693a771d2ec4460",
+   "answer": "176.37",
+   "evidence": "Pounds (lb av): 176.37"
+  },
+  "s": 0.04,
+  "chars": 318,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"e693a771d2ec4460\",\"error\":\"not proven: the line 'Pounds (lb av): 176.37' is not on the page\"}\nURL: https://www.kylesconverter.com/mass/pounds-to-kilograms\nTITLE: Pounds to Kilograms | Kyle's Converter\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "e693a771d2ec4460",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "176.37"
+    }
+   ]
+  },
+  "s": 0.02,
+  "chars": 1069,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e693a771d2ec4460\"}\n[7] textbox \"Pounds (lb av)\" type=number near \"Pounds (lb av) Kilograms (kg)\" value=\"176.37\" invalid=\"Please enter a valid value. The two nearest valid values are 176 and 177.\"\n[14] link \"https://www.kylesconverter.com/mass/pounds-to-kilograms#176.37\" href=/mass/pounds-to-kilograms#176.37\nBox \"Pounds (lb av)\": 176.37\nHome: Kyle's Converter\nKyle's Calculators\n…\nThe kilogram is defined as being equal to the mass of the International Prototype Kilogram (IPK), which is almost exactly equal to the mass of one liter of water.\nLink to Your Exact Conversion\nhttps://www.kylesconverter.com/mass/pounds-to-kilograms#176.37\nAbout Pounds to Kilograms Conversion\nPounds (lb) and kilograms (kg) are perhaps the most common units of mass measure in their respective systems of measure. An accurate conversion between the two is therefore important for accurate trade, engineering, and science. Recognizing this fact, six nations convened in 1959 to agree upon an exact conversion between the pound and the kilogram."
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "e693a771d2ec4460",
+   "answer": "176.37",
+   "evidence": "Box \"Pounds (lb av)\": 176.37"
+  },
+  "s": 0.15,
+  "chars": 181,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"176.37\",\"evidence\":\"Box \\\"Pounds (lb av)\\\": 176.37\",\"url\":\"https://www.kylesconverter.com/mass/pounds-to-kilograms\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,152 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the field elevation in feet for KPDX airport on AirNav?",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KPDX"
+   },
+   "look": "field elevation"
+  },
+  "s": 6.32,
+  "chars": 1725,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5d04b1531f9ca7b6\",\"saved_routes\":[{\"skill_id\":\"act_a66b45c14bb38175\",\"task\":\"Look up airport {airport} on airnav.com and find its surveyed elevation in feet\",\"params\":[\"airport\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.airnav.com/airports/\nTITLE: AirNav: Airport Information\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/\n[1] link \"Everest Fuels\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[11] textbox \"Airport ID or name\" near \"Identifier, name or city:\"\n[12] button \"submit\" type=image near \"Identifier, name or city:\"\n[22] link \"Contact\"\nPAGE TEXT:\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n3546 users online  \nAirport Information\nIdentifier, name or city: \t\t\nExamples: \tKBOS\nBOS\nVAN NUYS\t\n\tBrowse by U.S. State\nBrowse by country/territory\nAdvanced Search\nIdentifier Changes\nCopyright © AirNav, LLC. All rights reserved.\tPrivacy Policy  Contact\n(No line says \"field elevation\".)\n(13 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the field elevation in feet for KPDX airport on AirNav?",
+   "skill_id": "act_a66b45c14bb38175",
+   "values": {
+    "airport": "KPDX"
+   }
+  },
+  "s": 25.34,
+  "chars": 72,
+  "text": "{\"ok\":false,\"status\":\"error\",\"error\":\"the saved route failed: external\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the field elevation in feet for KPDX airport on AirNav?",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KPDX"
+   },
+   "look": "field elevation"
+  },
+  "s": 25.32,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the field elevation in feet for KPDX airport on AirNav?",
+   "start_url": "https://www.airnav.com/airport/KPDX",
+   "values": {
+    "airport": "KPDX"
+   },
+   "look": "field elevation"
+  },
+  "s": 25.33,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the field elevation in feet for KPDX airport on AirNav?",
+   "continue_session": "5d04b1531f9ca7b6",
+   "values": {
+    "airport": "KPDX"
+   }
+  },
+  "s": 0.0,
+  "chars": 137,
+  "text": "{\"ok\":false,\"status\":\"session_lost\",\"error\":\"browser session was lost or closed; call act_start without continue_session to start fresh\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the field elevation in feet for KPDX airport on AirNav?",
+   "start_url": "https://www.airnav.com/airport/KPDX",
+   "values": {
+    "airport": "KPDX"
+   },
+   "look": "field elevation"
+  },
+  "s": 25.5,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the field elevation in feet for KPDX airport on AirNav?",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KPDX"
+   }
+  },
+  "s": 16.39,
+  "chars": 1703,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"219d27a3816cc4cc\",\"saved_routes\":[{\"skill_id\":\"act_a66b45c14bb38175\",\"task\":\"Look up airport {airport} on airnav.com and find its surveyed elevation in feet\",\"params\":[\"airport\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.airnav.com/airports/\nTITLE: AirNav: Airport Information\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/\n[1] link \"Duncan Aviation - Near you to keep you flying\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[11] textbox \"Airport ID or name\" near \"Identifier, name or city:\"\n[12] button \"submit\" type=image near \"Identifier, name or city:\"\nPAGE TEXT:\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n3319 users online  \nAirport Information\nIdentifier, name or city: \t\t\nExamples: \tKBOS\nBOS\nVAN NUYS\t\n\tBrowse by U.S. State\nBrowse by country/territory\nAdvanced Search\nIdentifier Changes\nCopyright © AirNav, LLC. All rights reserved.\tPrivacy Policy  Contact\n(14 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "219d27a3816cc4cc",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "KPDX"
+    },
+    {
+     "verb": "press",
+     "el": 11,
+     "value": "Enter"
+    }
+   ]
+  },
+  "s": 2.3,
+  "chars": 4266,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"219d27a3816cc4cc\",\"did\":[\"- fill textbox \\\"Airport ID or name\\\" = \\\"KPDX\\\" -> ok\",\"- press textbox \\\"Airport ID or name\\\" = \\\"Enter\\\" -> ok\"]}\nURL: https://www.airnav.com/airport/KPDX\nTITLE: AirNav: KPDX - Portland International Airport\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" href=/\n[1] link \"Everest Fuels\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[6] link \"Hotels\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[21] link \"1\" near \"2 pages: [1] [2] (521KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00330HHOOD.PDF\n[22] link \"2\" near \"2 pages: [1] [2] (521KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00330HHOOD_C.PDF\n[23] link \"1\" near \"2 pages: [1] [2] (362KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00330KRATR.PDF\n[24] link \"2\" near \"2 pages: [1] [2] (362KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00330KRATR_C.PDF\n[26] link \"1\" near \"2 pages: [1] [2] (446KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00330TMBRS.PDF\n[27] link \"2\" near \"2 pages: [1] [2] (446KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00330TMBRS_C.PDF\n[59] link \"1\" near \"2 pages: [1] [2] (382KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00330PORTLAND.PDF\n[60] link \"2\" near \"2 pages: [1] [2] (382KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00330PORTLAND_C.PDF\n[79] img \"Area around KPDX (Portland International Airport)\"\n[83] img \"Aerial photo of KPDX (Portland International Airport)\" near \"WARNING: Photo may not be current or correct\"\n[85] img \"Diagram of KPDX (Portland International Airport)\"\n[87] textbox \"distance_from\" near \"From to KPDX\"\n[88] button \"calculatedistance\" type=image near \"From to KPDX\"\n[117] img \"World Fuel Services\" near \"FS $8.85 $6.60\"\n[132] img \"Titan\" near \"Jet A\"\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KPDX (Portland International Airport)\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n3320 users online  \nKPDX\tPortland International Airport\nPortland, Oregon, USA\t\nGOING TO PORTLAND?\nReserve a Hotel Room\nWhere will you pickup your Hertz vehicle?\n• Atlantic Aviation\n• Hertz location serving airline terminal\nFAA INFORMATION EFFECTIVE 24 DECEMBER 2026\nLocation\nFAA Identifier: \tPDX\nLat/Long: \t45-35-19.3519N 122-35-48.7299W\n45-35.322532N 122-35.812165W\n45.5887089,-122.5968694\n(estimated)\nElevation: \t30.8 ft. / 9.4 m (surveyed)\nVariation: \t16E (2010)\nFrom city: \t4 miles NE of PORTLAND, OR\nTime zone: \tUTC -8 (UTC -7 during Daylight Saving Time)\nZip code: \t97218\nAirport Operations\nAirport use: \tOpen to the public\nActivation date: \t03/1940\nControl tower: \tyes\nARTCC: \tSEATTLE CENTER\nFSS: \tMC MINNVILLE FLIGHT SERVICE STATION\nNOTAMs facility: \tPDX (NOTAM-D service available)\nAttendance: \tCONT\n…(further down)\nE94 WSFO/WSO/FW/RFC.\n- UNCONTROLLED TFC AT PEARSON FIELD VANCOUVER WA 3 NM W OF RY 10L THLD ON EXTDD CNTRLN.\n- AREA OF TWY T BTN M & E3 NOT VSB FM TWR.\n- ACFT AUTHORIZED TO UTILIZE THE NORTHWEST RAMP WILL BE TOWED TO/FROM THIS RAMP.\n…(further down)\n- PDX HAS FAC CONSTRAINTS THAT LMT ITS ABILITY TO ACCOMMODATE DIVD FLTS & MNTN THE ARPT SAFE OPN DUR IREG OPS. ACFT OPRS SHUD CTC THE ARPT DUTY MGR AT (503) 460-4236 TO COORD DIVD FLTS EXC IN THE CASE OF A DECLARED IN-FLT EMERG.\n- ACFT WITH WINGSPAN GREATER THAN 118 FEET ARE PROHIBITED FROM TURNING EASTBOUND ON TWY C FROM SOUTHWESTBOUND ON TWY F UNLESS UNDER TOW.\n- TWY A3 BTN TWY A & THE GA RAMP CLSD TO ACFT WITH WINGSPAN GTR THAN 135 FEET UNLESS UNDER TOW.\n…(further down)\nOther nearby airports with instrument procedures:\nKVUO - Pearson Field Airport (3 nm NW)\nKTTD - Portland-Troutdale Airport (9 nm E)\nKHIO - Portland-Hillsboro Airport (15 nm W)\n…(more text below)\n(124 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "219d27a3816cc4cc",
+   "answer": "30.8 ft (surveyed)",
+   "evidence": "Elevation: \t30.8 ft. / 9.4 m (surveyed)",
+   "params": [
+    {
+     "name": "airport",
+     "value": "KPDX"
+    }
+   ]
+  },
+  "s": 0.13,
+  "chars": 370,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"219d27a3816cc4cc\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.airnav.com/airport/KPDX\nTITLE: AirNav: KPDX - Portland International Airport\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "219d27a3816cc4cc",
+   "answer": "30.8 ft.",
+   "evidence": "Elevation: \t30.8 ft. / 9.4 m (surveyed)",
+   "params": [
+    {
+     "name": "airport",
+     "value": "KPDX"
+    }
+   ]
+  },
+  "s": 0.36,
+  "chars": 171,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"30.8 ft.\",\"evidence\":\"Elevation: 30.8 ft. / 9.4 m (surveyed)\",\"url\":\"https://www.airnav.com/airport/KPDX\",\"by\":\"you\",\"saved\":true}"
+ }
+]

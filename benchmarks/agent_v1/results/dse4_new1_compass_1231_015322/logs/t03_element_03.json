@@ -1,0 +1,32 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find how well tungsten conducts heat, in W/(m K), from its technical data on periodictable.com.",
+   "start_url": "https://periodictable.com/",
+   "values": {
+    "element": "tungsten",
+    "property": "thermal conductivity",
+    "unit": "W/(m K)"
+   },
+   "look": "tungsten | thermal conductivity"
+  },
+  "s": 7.12,
+  "chars": 1634,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"e816fdf3334eba1c\",\"saved_routes\":[{\"skill_id\":\"act_4edc3963ad9833ff\",\"task\":\"Find the technical data of {element} on periodictable.com: its {property} in W/(m K)\",\"params\":[\"element\",\"property\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://periodictable.com/\nTITLE: The Photographic Periodic Table of the Elements\nELEMENTS (use the number in `el`):\n[0] link \"Newest samples\"\n[1] link \"What you'll find on this site\"\n[2] link \"My Popular Science Column\"\n[3] link \"Buy Posters, Card Decks and Books!\" href=https://home.theodoregray.com/products\n[4] link \"Banner\" href=https://home.theodoregray.com/products\n[5] link \"periodic table posters\" href=https://home.theodoregray.com/products\n[9] link \"Hydrogen\"\n[82] link \"Tungsten\" href=Elements/074/index.html\n[158] textbox \"q\" near \"Website created with Mathematica Sponsored by\"\n[159] button \"Search\" near \"Website created with Mathematica Sponsored by\" value=\"Search\"\nPAGE TEXT:\nClick any element below to see more.\nNewest samples 28 October, 2017\nWhat you'll find on this site\nMy Popular Science Column\nBuy Posters, Card Decks and Books!\t\t\nDon't miss the most\nBeautiful periodic table\nposters and card decks plus\nreal elements and displays\nfrom the creators of this site.\t\nAbout Us    Students    Teachers    Scientists    Stock Photo & Video    Samples & Displays    The Wooden Periodic Table Table\nWebsite created with Mathematica Sponsored by\n(No line says \"tungsten | thermal conductivity\".)\n(150 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the technical data of tungsten on periodictable.com: its thermal conductivity in W/(m K)",
+   "values": {
+    "element": "tungsten",
+    "property": "thermal conductivity"
+   },
+   "skill_id": "act_4edc3963ad9833ff"
+  },
+  "s": 8.83,
+  "chars": 210,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"170 W/(m K)\",\"evidence\":\"Thermal Conductivity 170 W/(m K)\",\"url\":\"https://periodictable.com/Elements/074/data.html\",\"by\":\"saved route\",\"skill_id\":\"act_4edc3963ad9833ff\"}"
+ }
+]

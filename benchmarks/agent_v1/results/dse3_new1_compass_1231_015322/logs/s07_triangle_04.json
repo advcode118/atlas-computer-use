@@ -1,0 +1,62 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Right triangle legs 8 and 15: find the hypotenuse using the right triangle calculator",
+   "start_url": "https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html",
+   "values": {
+    "leg1": "8",
+    "leg2": "15"
+   }
+  },
+  "s": 19.76,
+  "chars": 4203,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0f8c7f3247d699ba\",\"saved_routes\":[{\"skill_id\":\"act_62aadfae32a349c3\",\"task\":\"Use the right triangle calculator: sides a = {a} and b = {b}. Find the hypotenuse.\",\"params\":[\"a\",\"b\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html\nTITLE: Right Triangle Problem Solver: 11 Solving Modes | Geometry Calculator\nELEMENTS (use the number in `el`):\n[0] link \"New: AnalyzeMath is now a free iPhone app, with 1,200+ practice problems. Get it\" href=/app/?from=bar\n[1] button \"Close this message\" near \"New: AnalyzeMath is now a free iPhone app, with 1,200+ pract\"\n[2] link \"ANALYZEMATH\"\n[3] button \"Lessons\" near \"Calculators\"\n[4] button \"Calculators\"\n[5] button \"Practice & Tests\"\n[6] link \"Free iPhone app\" href=/app/?from=menu\n[7] link \"Right Triangle Problems: Step-by-Step Solutions for 9 Different Cases\" near \"The math behind the present solver is in Right Triangle Prob\" href=/Triangle/right-triangle-case-studies.html\n[8] img \"Right triangle diagram: sides a, b, hypotenuse h, and angles A, B, C\" near \"Notation\"\n[9] combobox \"Step 1: Choose Your Input Mode\" near \"Two sides (a and b)\" value=\"Two sides (a and b)\" options=[\"Side (a) and hypotenuse (h)\", \"Hypotenuse (h) and angle (A)\", \"Hypotenuse (h) and area\", \"Hypotenuse (h) and perimeter\"] (11 in all)\n[10] button \"Load Example\" near \"Step 2: Enter Your Known Values\"\n[11] textbox \"Side a\" type=number near \"Side b\"\n[12] textbox \"Side b\" type=number near \"Side a\"\n[13] textbox \"Decimal Places\" type=number near \"Step 2: Enter Your Known Values\" value=\"2\"\n[14] button \"🔍 Solve Triangle\"\n[15] button \"🔄 Reset All\" near \"🔍 Solve Triangle\"\n[16] link \"Solve Right Triangle Problems - Step by Step\" near \"Area and Perimeter of Right Triangles\" href=http://www.analyzemath.com/Trigonometry_problems/solve-right-triangle-problems.html\n[17] link \"Area and Perimeter of Right Triangles\" near \"Solve Right Triangle Problems - Step by Step\" href=http://www.analyzemath.com/Geometry/area-and-perimeter-of-right-triangles-problems.html\n[18] link \"Online Geometry Calculators and Solvers\" near \"Solve Right Triangle Problems - Step by Step\" href=http://www.analyzemath.com/geometry_calculators.html\nPAGE TEXT:\nPicture \"Notation\": Right triangle diagram: sides a, b, hypotenuse h, and angles A, B, C\nNew: AnalyzeMath is now a free iPhone app, with 1,200+ practice problems. Get it on the App Store\n×\nCalculators\nFree iPhone app\nRight Triangle Problem Calculator and Solver\nThis comprehensive problem solver helps students and teachers generate and solve various right triangle scenarios. With 11 different solving modes, you can:\n📐 Create, explore, and solve custom right triangle problems\n✓ Given two sides, find everything\n✓ Given side and angle, find the rest\n✓ Given side and area, solve the triangle\n✓ Given side and perimeter, find all\n✓ Given area and angle, determine sides\n✓ Given perimeter and angle, solve\n✓ Given hypotenuse and area\n✓ Given hypotenuse and perimeter\n✓ Given perimeter and area\n✓ And many more combinations...\nPerfect for homework help, exam preparation, or exploring geometric relationships!\nThe math behind the present solver is in Right Triangle Problems: Step-by-Step Solutions fo\n…(further down)\nright_triangle_calculator-1.gif ( GIF image data, version 89a, 469 x 324 )\nNotation\nSides: a and b are the legs (forming the right angle). h is the hypotenuse.\nAngles: A is opposite side a, B is opposite side b, and C = 90°.\nRelations: a² + b² = h², A + B = 90°, Area = ½ab, Perimeter = a + b + h\nRight Triangle Problem Solver\nSelect what you know about your triangle\nStep 1: Choose Your Input Mode\nGiven two sides (a and b), find the hypotenuse, angles, area, and perimeter.\nStep 2: Enter Your Known Values\n…(further down)\n2\nThe fundamental relation for right triangles.\nTrigonometric Ratios\nsin\n…(further down)\nMore References and Links\nSolve Right Triangle Problems - Step by Step\nArea and Perimeter of Right Triangles\nOnline Geometry Calculators and Solvers\n…(more text below)\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "0f8c7f3247d699ba",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "8"
+    },
+    {
+     "verb": "fill",
+     "el": 12,
+     "value": "15"
+    },
+    {
+     "verb": "click",
+     "el": 14
+    }
+   ]
+  },
+  "s": 1.88,
+  "chars": 842,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"0f8c7f3247d699ba\",\"did\":[\"- fill textbox \\\"Side a\\\" = \\\"8\\\" -> ok\",\"- fill textbox \\\"Side b\\\" = \\\"15\\\" -> ok\",\"- click button \\\"🔍 Solve Triangle\\\" -> ok\"]}\nURL: https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html\nTITLE: Right Triangle Problem Solver: 11 Solving Modes | Geometry Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [10] button \"Load Example\" near \"Step 2: Enter Your Known Values\"\n- [11] textbox \"Side a\" type=number near \"Side b\"\n- [12] textbox \"Side b\" type=number near \"Side a\"\n+ [11] textbox \"Side a\" type=number near \"Side b\" value=\"8\"\n+ [12] textbox \"Side b\" type=number near \"Side a\" value=\"15\"\nNEW ON THE PAGE:\nSide a\n8.00\nSide b\n15.00\nHypotenuse (h)\n17.00\nAngle A\n28.07\nAngle B\n61.93\nAngle C\n90.00\nArea\n60.00\nPerimeter\n40.00"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "0f8c7f3247d699ba",
+   "answer": "17.00",
+   "evidence": "Hypotenuse (h)\n17.00",
+   "params": [
+    {
+     "name": "a",
+     "value": "8"
+    },
+    {
+     "name": "b",
+     "value": "15"
+    }
+   ]
+  },
+  "s": 0.18,
+  "chars": 194,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"17.00\",\"evidence\":\"Hypotenuse (h) 17.00\",\"url\":\"https://www.analyzemath.com/Geometry_calculators/right_triangle_calculator.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,89 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the elevation in feet above sea level of Seattle-Tacoma airport (KSEA) on AirNav.",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KSEA",
+    "name": "Seattle-Tacoma"
+   },
+   "look": "elevation"
+  },
+  "s": 6.49,
+  "chars": 1929,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f10a5039419c2a70\",\"saved_routes\":[{\"skill_id\":\"act_e4b31eea81ba3d6b\",\"task\":\"Look up airport {airport} on AirNav and find its surveyed elevation in feet\",\"params\":[\"airport\"],\"here\":false},{\"skill_id\":\"act_d067118c6058ea10\",\"task\":\"Look up airport {airport} on airnav.com and find its surveyed elevation in feet\",\"params\":[\"airport\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.airnav.com/airports/\nTITLE: AirNav: Airport Information\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/\n[1] link \"Everest Fuels\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[11] textbox \"Airport ID or name\" near \"Identifier, name or city:\"\n[12] button \"submit\" type=image near \"Identifier, name or city:\"\n[18] link \"Advanced Search\" href=/airports/search.html\n[22] link \"Contact\"\nPAGE TEXT:\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n3660 users online  \nAirport Information\nIdentifier, name or city: \t\t\nExamples: \tKBOS\nBOS\nVAN NUYS\t\n\tBrowse by U.S. State\nBrowse by country/territory\nAdvanced Search\nIdentifier Changes\nCopyright © AirNav, LLC. All rights reserved.\tPrivacy Policy  Contact\n(No line says \"elevation\".)\n(12 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "f10a5039419c2a70",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "KSEA"
+    },
+    {
+     "verb": "press",
+     "el": 11,
+     "value": "Enter"
+    }
+   ]
+  },
+  "s": 2.42,
+  "chars": 1828,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f10a5039419c2a70\",\"did\":[\"- fill textbox \\\"Airport ID or name\\\" = \\\"KSEA\\\" -> ok\",\"- press textbox \\\"Airport ID or name\\\" = \\\"Enter\\\" -> ok\"]}\nURL: https://www.airnav.com/airport/KSEA\nTITLE: AirNav: KSEA - Seattle-Tacoma International Airport\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" href=/\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[16] link \"SEA\" near \"SEA at field\" href=/cgi-bin/navaid-info?id=SEA&type=VORTAC&name=SEATTLE\n[107] textbox \"distance_from\" near \"From to KSEA\"\n[108] button \"calculatedistance\" type=image near \"From to KSEA\"\n[134] link \"www.portseattle.org/...\" href=/airportlink?5YDF9\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KSEA (Seattle-Tacoma International Airport)\nAirp\n…\nLINES THAT SAY \"elevation\":\n47.4498889,-122.3117778\n(estimated)\nElevation: \t432.3 ft. / 131.8 m (surveyed)\nVariation: \t16E (2020)\nFrom city: \t10 miles S of SEATTLE, WA\n…\nLatitude: \t47-27.827713N\t\t47-25.870337N\nLongitude: \t122-18.465013W\t\t122-18.482295W\nElevation: \t432.3 ft.\t\t346.7 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t164 magnetic, 180 true\t\t344 magnetic, 000 true\n…\nLatitude: \t47-27.828592N\t\t47-26.278277N\nLongitude: \t122-18.659025W\t\t122-18.672590W\nElevation: \t429.4 ft.\t\t362.9 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t164 magnetic, 180 true\t\t344 magnetic, 000 true\n…\nLatitude: \t47-27.830182N\t\t47-26.432028N\nLongitude: \t122-19.071410W\t\t122-19.083483W\nElevation: \t414.8 ft.\t\t356.2 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t164 magnetic, 180 true\t\t344 magnetic, 000 true\n(131 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "f10a5039419c2a70",
+   "answer": "432.3 ft (surveyed)",
+   "evidence": "Elevation: \t432.3 ft. / 131.8 m (surveyed)",
+   "params": [
+    {
+     "name": "airport",
+     "value": "KSEA"
+    }
+   ]
+  },
+  "s": 0.3,
+  "chars": 376,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"f10a5039419c2a70\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.airnav.com/airport/KSEA\nTITLE: AirNav: KSEA - Seattle-Tacoma International Airport\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "f10a5039419c2a70",
+   "answer": "432.3 ft. (surveyed)",
+   "evidence": "Elevation: 432.3 ft. / 131.8 m (surveyed)",
+   "params": [
+    {
+     "name": "airport",
+     "value": "KSEA"
+    }
+   ]
+  },
+  "s": 0.16,
+  "chars": 376,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"f10a5039419c2a70\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.airnav.com/airport/KSEA\nTITLE: AirNav: KSEA - Seattle-Tacoma International Airport\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "f10a5039419c2a70",
+   "answer": "432.3 ft.",
+   "evidence": "Elevation:\t432.3 ft. / 131.8 m (surveyed)",
+   "params": [
+    {
+     "name": "airport",
+     "value": "KSEA"
+    }
+   ]
+  },
+  "s": 0.52,
+  "chars": 175,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"432.3 ft.\",\"evidence\":\"Elevation: 432.3 ft. / 131.8 m (surveyed)\",\"url\":\"https://www.airnav.com/airport/KSEA\",\"by\":\"you\",\"saved\":true}"
+ }
+]

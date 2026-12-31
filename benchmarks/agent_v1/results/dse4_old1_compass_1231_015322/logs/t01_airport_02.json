@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up airport KDEN on AirNav and find its surveyed elevation in feet",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KDEN"
+   },
+   "look": "elevation"
+  },
+  "s": 7.3,
+  "chars": 1731,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5cb6c123b65749ed\",\"saved_routes\":[{\"skill_id\":\"act_a66b45c14bb38175\",\"task\":\"Look up airport {airport} on airnav.com and find its surveyed elevation in feet\",\"params\":[\"airport\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.airnav.com/airports/\nTITLE: AirNav: Airport Information\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/\n[1] link \"Duncan Aviation - Near you to keep you flying\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[11] textbox \"Airport ID or name\" near \"Identifier, name or city:\"\n[12] button \"submit\" type=image near \"Identifier, name or city:\"\nPAGE TEXT:\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n3675 users online  \nAirport Information\nIdentifier, name or city: \t\t\nExamples: \tKBOS\nBOS\nVAN NUYS\t\n\tBrowse by U.S. State\nBrowse by country/territory\nAdvanced Search\nIdentifier Changes\nCopyright © AirNav, LLC. All rights reserved.\tPrivacy Policy  Contact\n(No line says \"elevation\".)\n(14 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up airport KDEN on airnav.com and find its surveyed elevation in feet",
+   "skill_id": "act_a66b45c14bb38175",
+   "values": {
+    "airport": "KDEN"
+   }
+  },
+  "s": 11.18,
+  "chars": 206,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"5433.8 ft\",\"evidence\":\"Elevation: 5433.8 ft. / 1656.2 m (surveyed)\",\"url\":\"https://www.airnav.com/airport/KDEN\",\"by\":\"saved route\",\"skill_id\":\"act_a66b45c14bb38175\"}"
+ }
+]

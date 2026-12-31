@@ -1,0 +1,83 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Calculate LC resonance on daycounter calculator for L=820 nH and C=22 pF: how many MHz does it resonate?",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "values": {
+    "L": "820 nH",
+    "C": "22 pF"
+   }
+  },
+  "s": 12.21,
+  "chars": 1902,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4863e468194d3d5e\",\"saved_routes\":[{\"skill_id\":\"act_d880d334a56907e1\",\"task\":\"Use the LC resonance calculator to find the resonant frequency in MHz for capacitance {capacitance} and inductance {inductance}\",\"params\":[\"capacitance\",\"inductance\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\nELEMENTS (use the number in `el`):\n[0] link \"Daycounter - Engineering Resources\" href=/\n[1] link \"About\"\n[3] link \"Calculators\"\n[8] link \"Soil Moisture Sensor Probe\" near \"LC Resonance Calculator\" href=https://www.vegetronix.com/soil-moisture-sensor\n[9] textbox \"F\" near \"(MHz)\"\n[10] textbox \"C\" near \"(pF)\"\n[11] textbox \"L\" near \"(nH)\"\n[12] button \"Calculate\" near \"Frequency: (MHz)\" value=\"Calculate\"\n[13] link \"Water Level Sensor\" near \"LC Resonance Calculator\"\n[14] link \"Plant Database\" href=https://plants.vegeworx.com\n[15] link \"Soil Moisture Sensor\"\nPAGE TEXT:\nDaycounter - Engineering Resources\nCalculators\nLC Resonance Calculator\nWhen an inductor or capacitor are placed in series or parallel they will have a resonant frequency which is determined by the design equation below. LC resonant circuits are useful as notch filters or band pass filters. The are also found in oscillator circuits.\nEnter in any two parameters for a resonant circuit, and this calculator will calculate the third missing parameter.\nFrequency:\t (MHz)\nCapacitance:\t (pF)\nInductance:\t (nH)\nDesign Equations:\n2*pi*F= 1/sqrt(L*C)\n[Plant Database], [Soil Moisture Sensor] [Water Level Sensor] [Soil Moisture Meter]\n© Copyright 2024 Daycounter, Inc. All rights Reserved. There is no guarantee for any information on this website. Use at your own risk.\n(7 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "4863e468194d3d5e",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 10,
+     "value": "22"
+    },
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "820"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 1.3,
+  "chars": 721,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4863e468194d3d5e\",\"did\":[\"- fill textbox \\\"C\\\" = \\\"22\\\" -> ok\",\"- fill textbox \\\"L\\\" = \\\"820\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [8] link \"Soil Moisture Sensor Probe\" near \"LC Resonance Calculator\" href=https://www.vegetronix.com\n- [9] textbox \"F\" near \"(MHz)\"\n- [10] textbox \"C\" near \"(pF)\"\n- [11] textbox \"L\" near \"(nH)\"\n+ [9] textbox \"F\" near \"(MHz)\" value=\"37.5\"\n+ [10] textbox \"C\" near \"(pF)\" value=\"22.0\"\n+ [11] textbox \"L\" near \"(nH)\" value=\"820\"\nNEW ON THE PAGE:\nBox \"F\": 37.5\nBox \"C\": 22.0"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "4863e468194d3d5e",
+   "answer": "37.5 MHz",
+   "evidence": "Box \"F\": 37.5",
+   "params": [
+    {
+     "name": "capacitance",
+     "value": "22"
+    },
+    {
+     "name": "inductance",
+     "value": "820"
+    }
+   ]
+  },
+  "s": 0.04,
+  "chars": 381,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"4863e468194d3d5e\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "4863e468194d3d5e",
+   "answer": "37.5",
+   "evidence": "Box \"F\": 37.5",
+   "params": [
+    {
+     "name": "capacitance",
+     "value": "22"
+    },
+    {
+     "name": "inductance",
+     "value": "820"
+    }
+   ]
+  },
+  "s": 0.12,
+  "chars": 177,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"37.5\",\"evidence\":\"Box \\\"F\\\": 37.5\",\"url\":\"https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,50 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 61 degrees Celsius to Fahrenheit using the converter at https://www.albireo.ch/temperatureconverter/ and give the result to one decimal.",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "values": {
+    "celsius": "61"
+   }
+  },
+  "s": 4.26,
+  "chars": 1325,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"18ffc02b552b7033\",\"hint\":\"A saved route for a task like this already did 0 step(s) on this page:\\nIts next step (fill textbox \\\"F\\\" = \\\"{value}\\\") failed its check: off_route.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\nELEMENTS (use the number in `el`):\n[0] link \"albireo\"\n[1] button \"English\"\n[2] textbox \"F\" near \"Fahrenheit\"\n[3] button \"Convert\" near \"Fahrenheit\"\n[4] textbox \"C\" near \"Celsius\"\n[5] button \"Convert\" near \"Celsius\"\n[6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" checked\n[7] link \"Formula\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/formula.html\n[8] link \"Conversion Table\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/table.html\n[9] link \"More Converters\" near \"Formula Conversion Table More Converters\" href=../index.html\nPAGE TEXT:\nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Convert\nrounded results\nFormula Conversion Table More Converters\n© Copyright 1998 - 2020 Ch. Schlup / info@albireo.ch\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "18ffc02b552b7033",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 4,
+     "value": "61"
+    },
+    {
+     "verb": "uncheck",
+     "el": 6
+    },
+    {
+     "verb": "click",
+     "el": 5
+    }
+   ]
+  },
+  "s": 1.72,
+  "chars": 1218,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"18ffc02b552b7033\",\"did\":[\"- fill textbox \\\"C\\\" = \\\"61\\\" -> ok\",\"- uncheck checkbox \\\"rounded\\\" -> ok\",\"- click button \\\"Convert\\\" -> ok\"]}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\nELEMENTS (use the number in `el`):\n[0] link \"albireo\"\n[1] button \"English\"\n[2] textbox \"F\" near \"Fahrenheit\" value=\"141.8\"\n[3] button \"Convert\" near \"Fahrenheit\"\n[4] textbox \"C\" near \"Celsius\" value=\"61\"\n[5] button \"Convert\" near \"Celsius\"\n[6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" unchecked\n[7] link \"Formula\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/formula.html\n[8] link \"Conversion Table\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/table.html\n[9] link \"More Converters\" near \"Formula Conversion Table More Converters\" href=../index.html\nPAGE TEXT:\nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Convert\nrounded results\nFormula Conversion Table More Converters\n© Copyright 1998 - 2020 Ch. Schlup / info@albireo.ch\nNEW ON THE PAGE:\nBox \"F\": 141.8"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "18ffc02b552b7033",
+   "answer": "141.8",
+   "evidence": "Box \"F\": 141.8"
+  },
+  "s": 0.21,
+  "chars": 155,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"141.8\",\"evidence\":\"Box \\\"F\\\": 141.8\",\"url\":\"https://www.albireo.ch/temperatureconverter/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

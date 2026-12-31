@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the temperature converter to convert 100 degrees Fahrenheit to degrees Celsius, two decimals.",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "values": {
+    "value": "100",
+    "from": "Fahrenheit",
+    "to": "Celsius"
+   },
+   "look": "Celsius"
+  },
+  "s": 7.79,
+  "chars": 1335,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"73f11ad5a5615af5\",\"saved_steps\":{\"for\":\"Use the temperature converter at https://www.albireo.ch/temperatureconverter/ to convert {temperature} degrees {from_unit} to degrees Celsius.\",\"done_with\":{\"from_unit\":\"Fahrenheit\",\"temperature\":\"100\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\nELEMENTS (use the number in `el`):\n[1] button \"English\"\n[2] textbox \"F\" near \"Fahrenheit\" value=\"100\"\n[3] button \"Convert\" near \"Fahrenheit\"\n[4] textbox \"C\" near \"Celsius\" value=\"37.78\"\n[5] button \"Convert\" near \"Celsius\"\n[6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" unchecked\n[9] link \"More Converters\" near \"Formula Conversion Table More Converters\" href=../index.html\nPAGE TEXT:\nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Co\n…\nLINES THAT SAY \"Celsius\":\n English \nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Convert\n rounded results\n(3 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"C\": 37.78"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "73f11ad5a5615af5",
+   "answer": "37.78",
+   "evidence": "Box \"C\": 37.78"
+  },
+  "s": 0.13,
+  "chars": 155,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"37.78\",\"evidence\":\"Box \\\"C\\\": 37.78\",\"url\":\"https://www.albireo.ch/temperatureconverter/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

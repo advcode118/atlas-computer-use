@@ -1,0 +1,47 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up airport KDEN on AirNav and find its surveyed elevation in feet",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KDEN"
+   },
+   "look": "elevation"
+  },
+  "s": 5.63,
+  "chars": 1719,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"843e433a1eb0c77d\",\"saved_routes\":[{\"skill_id\":\"act_d067118c6058ea10\",\"task\":\"Look up airport {airport} on airnav.com and find its surveyed elevation in feet\",\"params\":[\"airport\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.airnav.com/airports/\nTITLE: AirNav: Airport Information\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/\n[1] link \"Everest Fuels\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[11] textbox \"Airport ID or name\" near \"Identifier, name or city:\"\n[12] button \"submit\" type=image near \"Identifier, name or city:\"\n[22] link \"Contact\"\nPAGE TEXT:\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n3695 users online  \nAirport Information\nIdentifier, name or city: \t\t\nExamples: \tKBOS\nBOS\nVAN NUYS\t\n\tBrowse by U.S. State\nBrowse by country/territory\nAdvanced Search\nIdentifier Changes\nCopyright © AirNav, LLC. All rights reserved.\tPrivacy Policy  Contact\n(No line says \"elevation\".)\n(13 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "843e433a1eb0c77d",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "KDEN"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 2.88,
+  "chars": 2287,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"843e433a1eb0c77d\",\"did\":[\"- fill textbox \\\"Airport ID or name\\\" = \\\"KDEN\\\" -> ok\",\"- click button \\\"submit\\\" -> ok\"]}\nURL: https://www.airnav.com/airport/KDEN\nTITLE: AirNav: KDEN - Denver International Airport\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" href=/\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[156] textbox \"distance_from\" near \"From to KDEN\"\n[157] button \"calculatedistance\" type=image near \"From to KDEN\"\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KDEN (Denver International Airport)\nAirports Nav\n…\nLINES THAT SAY \"elevation\":\n39.8616667,-104.6731667\n(estimated)\nElevation: \t5433.8 ft. / 1656.2 m (surveyed)\nVariation: \t08E (2015)\nFrom city: \t16 miles NE of DENVER, CO\n…\nLatitude: \t39-53.747817N\t\t39-51.113210N\nLongitude: \t104-41.765010W\t\t104-41.795277W\nElevation: \t5321.8 ft.\t\t5327.0 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t173 magnetic, 181 true\t\t353 magnetic, 001 true\n…\nLatitude: \t39-50.456703N\t\t39-50.439445N\nLongitude: \t104-43.599383W\t\t104-41.036187W\nElevation: \t5350.2 ft.\t\t5355.0 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t082 magnetic, 090 true\t\t263 magnetic, 271 true\n…\nLatitude: \t39-52.653348N\t\t39-52.634615N\nLongitude: \t104-39.733778W\t\t104-37.169132W\nElevation: \t5354.3 ft.\t\t5294.4 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t083 magnetic, 091 true\t\t263 magnetic, 271 true\n…\nLatitude: \t39-53.822168N\t\t39-51.846238N\nLongitude: \t104-41.208330W\t\t104-41.231303W\nElevation: \t5349.9 ft.\t\t5353.7 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t173 magnetic, 181 true\t\t353 magnetic, 001 true\n…\nLatitude: \t39-51.897145N\t\t39-49.921178N\nLongitude: \t104-38.478265W\t\t104-38.502590W\nElevation: \t5328.1 ft.\t\t5370.0 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t173 magnetic, 181 true\t\t353 magnetic, 001 true\n…\nLatitude: \t39-51.674702N\t\t39-49.698770N\nLongitude: \t104-39.609268W\t\t104-39.633068W\nElevation: \t5377.9 ft.\t\t5433.8 ft.\nTraffic pattern: \tleft\t\tleft\nRunway heading: \t173 magnetic, 181 true\t\t353 magnetic, 001 true\n(153 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "843e433a1eb0c77d",
+   "answer": "5433.8 ft",
+   "evidence": "Elevation: \t5433.8 ft. / 1656.2 m (surveyed)"
+  },
+  "s": 0.63,
+  "chars": 177,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"5433.8 ft\",\"evidence\":\"Elevation: 5433.8 ft. / 1656.2 m (surveyed)\",\"url\":\"https://www.airnav.com/airport/KDEN\",\"by\":\"you\",\"saved\":true}"
+ }
+]

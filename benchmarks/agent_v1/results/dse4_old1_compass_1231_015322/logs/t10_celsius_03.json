@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 350 degrees Fahrenheit to Celsius using the temperature converter",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "values": {
+    "temperature": "350",
+    "from": "Fahrenheit",
+    "to": "Celsius"
+   }
+  },
+  "s": 4.97,
+  "chars": 186,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"176.67\",\"evidence\":\"Box \\\"C\\\": 176.67\",\"url\":\"https://www.albireo.ch/temperatureconverter/\",\"by\":\"saved route\",\"skill_id\":\"act_bd13dee873fa514f\"}"
+ }
+]

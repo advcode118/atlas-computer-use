@@ -1,0 +1,18 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 60 metres to feet using the converter at https://www.unitjuggler.com/convert-length-from-m-to-ft.html, two decimals.",
+   "start_url": "https://www.unitjuggler.com/convert-length-from-m-to-ft.html",
+   "values": {
+    "value": "60",
+    "from": "m",
+    "to": "ft"
+   },
+   "look": "feet | ft | result"
+  },
+  "s": 4.39,
+  "chars": 222,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"196.85039370079 ft\",\"evidence\":\"196.85039370079 ft\",\"url\":\"https://www.unitjuggler.com/convert-length-from-m-to-ft.html?val=60\",\"by\":\"saved route\",\"skill_id\":\"act_9c241359c0e755ed\"}"
+ }
+]

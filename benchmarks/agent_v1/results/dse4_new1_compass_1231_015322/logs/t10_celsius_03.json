@@ -1,0 +1,114 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 350 degrees Fahrenheit to Celsius using the temperature converter",
+   "start_url": "https://www.albireo.ch/temperatureconverter/?",
+   "values": {
+    "value": "350",
+    "from": "Fahrenheit"
+   }
+  },
+  "s": 9.64,
+  "chars": 180,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"177\",\"evidence\":\"Box \\\"C\\\": 177\",\"url\":\"https://www.albireo.ch/temperatureconverter/\",\"by\":\"saved route\",\"skill_id\":\"act_2babc1c11af40919\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 350 degrees Fahrenheit to Celsius using the temperature converter, check the value shown",
+   "start_url": "https://www.albireo.ch/temperatureconverter/?",
+   "values": {
+    "value": "350",
+    "from": "Fahrenheit"
+   },
+   "skill_id": "new"
+  },
+  "s": 25.27,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 350 degrees Fahrenheit to Celsius using the temperature converter, check the value shown",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "values": {
+    "value": "350",
+    "from": "Fahrenheit"
+   }
+  },
+  "s": 15.5,
+  "chars": 180,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"177\",\"evidence\":\"Box \\\"C\\\": 177\",\"url\":\"https://www.albireo.ch/temperatureconverter/\",\"by\":\"saved route\",\"skill_id\":\"act_2babc1c11af40919\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Type 350 in the Fahrenheit box on the temperature converter page and read the Celsius box",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "values": {
+    "value": "350",
+    "from": "Fahrenheit"
+   },
+   "skill_id": "new"
+  },
+  "s": 1.21,
+  "chars": 1092,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a28999b153b269ce\"}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\nELEMENTS (use the number in `el`):\n[0] link \"albireo\"\n[1] button \"English\"\n[2] textbox \"F\" near \"Fahrenheit\"\n[3] button \"Convert\" near \"Fahrenheit\"\n[4] textbox \"C\" near \"Celsius\"\n[5] button \"Convert\" near \"Celsius\"\n[6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" checked\n[7] link \"Formula\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/formula.html\n[8] link \"Conversion Table\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/table.html\n[9] link \"More Converters\" near \"Formula Conversion Table More Converters\" href=../index.html\nPAGE TEXT:\nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Convert\nrounded results\nFormula Conversion Table More Converters\n© Copyright 1998 - 2020 Ch. Schlup / info@albireo.ch\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a28999b153b269ce",
+   "steps": [
+    {
+     "verb": "uncheck",
+     "el": 6
+    },
+    {
+     "verb": "fill",
+     "el": 2,
+     "value": "350"
+    },
+    {
+     "verb": "click",
+     "el": 3
+    }
+   ]
+  },
+  "s": 1.25,
+  "chars": 1222,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a28999b153b269ce\",\"did\":[\"- uncheck checkbox \\\"rounded\\\" -> ok\",\"- fill textbox \\\"F\\\" = \\\"350\\\" -> ok\",\"- click button \\\"Convert\\\" -> ok\"]}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\nELEMENTS (use the number in `el`):\n[0] link \"albireo\"\n[1] button \"English\"\n[2] textbox \"F\" near \"Fahrenheit\" value=\"350\"\n[3] button \"Convert\" near \"Fahrenheit\"\n[4] textbox \"C\" near \"Celsius\" value=\"176.67\"\n[5] button \"Convert\" near \"Celsius\"\n[6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" unchecked\n[7] link \"Formula\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/formula.html\n[8] link \"Conversion Table\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/table.html\n[9] link \"More Converters\" near \"Formula Conversion Table More Converters\" href=../index.html\nPAGE TEXT:\nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Convert\nrounded results\nFormula Conversion Table More Converters\n© Copyright 1998 - 2020 Ch. Schlup / info@albireo.ch\nNEW ON THE PAGE:\nBox \"C\": 176.67"
+ },
+ {
+  "tool": "act_forget",
+  "args": {
+   "skill_id": "act_2babc1c11af40919"
+  },
+  "s": 0.01,
+  "chars": 25,
+  "text": "{\"ok\":true,\"forgotten\":1}"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "a28999b153b269ce",
+   "answer": "176.67",
+   "evidence": "Box \"C\": 176.67",
+   "params": [
+    {
+     "name": "value",
+     "value": "350"
+    },
+    {
+     "name": "from",
+     "value": "Fahrenheit"
+    }
+   ]
+  },
+  "s": 0.14,
+  "chars": 157,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"176.67\",\"evidence\":\"Box \\\"C\\\": 176.67\",\"url\":\"https://www.albireo.ch/temperatureconverter/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

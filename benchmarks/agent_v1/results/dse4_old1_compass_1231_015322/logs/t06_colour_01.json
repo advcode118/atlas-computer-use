@@ -1,0 +1,124 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the color 2e8b57 on color-hex.com and find which web safe color it gives for it",
+   "start_url": "https://www.color-hex.com/color/2e8b57",
+   "values": {
+    "color": "2e8b57"
+   },
+   "look": "web safe"
+  },
+  "s": 28.34,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the color 2e8b57 on color-hex.com and find which web safe color it gives for it",
+   "start_url": "https://www.color-hex.com/",
+   "values": {
+    "color": "2e8b57"
+   },
+   "look": "web safe"
+  },
+  "s": 25.21,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the color 2e8b57 on color-hex.com and find which web safe color it gives for it",
+   "start_url": "https://www.color-hex.com/color/2e8b57",
+   "values": {
+    "color": "2e8b57"
+   },
+   "look": "web safe"
+  },
+  "s": 25.32,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the color 2e8b57 on color-hex.com and find which web safe color it gives for it",
+   "start_url": "https://www.color-hex.com/color/2e8b57",
+   "values": {
+    "color": "2e8b57"
+   },
+   "look": "web safe"
+  },
+  "s": 25.38,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the color 2e8b57 on color-hex.com and find which web safe color it gives for it",
+   "start_url": "https://color-hex.com/color/2e8b57",
+   "values": {
+    "color": "2e8b57"
+   },
+   "look": "web safe"
+  },
+  "s": 25.26,
+  "chars": 139,
+  "text": "{\"ok\":false,\"status\":\"external\",\"error\":\"the page did not finish loading in time (Timeout 25000ms). Try again later, or check the address\"}"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the color 2e8b57 on color-hex.com and find which web safe color it gives for it",
+   "start_url": "https://www.color-hex.com/color/2e8b57",
+   "values": {
+    "color": "2e8b57"
+   },
+   "look": "web safe"
+  },
+  "s": 2.12,
+  "chars": 2081,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f99a1b7dfdd0a111\"}\nURL: https://www.color-hex.com/color/2e8b57\nTITLE: #2e8b57 Color Hex SeaGreen4\nELEMENTS (use the number in `el`):\n[0] link \"Color Hex Logo\" href=/\n[1] textbox \"Color hex, name, RGB, HSL or HSV\" near \"Get Info\"\n[2] button \"▼\"\n[3] button \"Get Info\"\n[6] link \"Colors\" href=/popular-colors.php\n[8] link \"Color Hex\" near \"Color Hex »\" href=/\n[9] link \"Color Names\" near \"Color Names »\" href=/color-names.html\n[10] link \"0 Comments\" near \"36 Favorites 0 Comments\"\n[11] link \"#2e8b57 Color\"\n[14] link \"Color Schemes\" near \"#2e8b57 Color\"\n[15] link \"Color Preview\" near \"#2e8b57 Color\"\n[17] link \"Color Palettes\" near \"#2e8b57 Color\"\n[18] link \"Related Colors\" near \"#2e8b57 Color\"\n[22] link \"#2e8b57\" near \"Shades of #2e8b57\" href=/color/2e8b57\n[78] link \"Color Hex on Facebook\" href=https://www.facebook.com/Colorhexcom\n[79] link \"Color Hex on Twitter\" href=https://twitter.com/ColorHex\n[80] link \"Color Hex on Instagram\" href=https://www.instagram.com/colorhexcom/\n[82] button \"DISABLE\" near \"We rely on ads to keep creating quality content for you to e\"\n[83] button \"Continue without supporting us\"\n[87] button \"Accept All\" in frame \"sp_message_iframe_1546513\"\n[88] button \"Reject All\" in frame \"sp_message_iframe_1546513\"\n[89] button \"Manage My Choices\" in frame \"sp_message_iframe_1546513\"\nPAGE TEXT:\n▼\n Get Info\nLatest Palettes\nPalettes \nColors \nLogin\nColor Hex » Color Names » SeaGreen4\n#2e8b57 Color Hex SeaGreen4\n#2E8\n…\nLINES THAT SAY \"web safe\":\n#2e8b57 color RGB value is (46,139,87). #2e8b57 color name is SeaGreen4 color.\n#2e8b57 hex color red value is 46, green value is 139 and the blue value of its RGB is 87. Cylindrical-coordinate representations (also known as HSL) of color #2e8b57 hue: 0.41 , saturation: 0.50 and the lightness value of 2e8b57 is 0.36.\nThe process color (four color CMYK) of #2e8b57 color hex is 0.67, 0.00, 0.37, 0.45. Web safe color of #2e8b57 is #339966. Color #2e8b57 contains mainly GREEN color.\nBase Numbers\nBase\tRed\tGreen\tBlue\n(68 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "f99a1b7dfdd0a111",
+   "answer": "#339966",
+   "evidence": "Web safe color of #2e8b57 is #339966."
+  },
+  "s": 0.36,
+  "chars": 438,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"f99a1b7dfdd0a111\",\"error\":\"not proven: 'Web safe color of #2e8b57 is #339966.' is only part of a longer line that was on the page before anything was done (instructions or examples prove nothing); quote the whole line that shows the result\"}\nURL: https://www.color-hex.com/color/2e8b57\nTITLE: #2e8b57 Color Hex SeaGreen4\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "f99a1b7dfdd0a111",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "web safe"
+    }
+   ]
+  },
+  "s": 0.12,
+  "chars": 578,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f99a1b7dfdd0a111\"}\n#2e8b57 color RGB value is (46,139,87). #2e8b57 color name is SeaGreen4 color.\n#2e8b57 hex color red value is 46, green value is 139 and the blue value of its RGB is 87. Cylindrical-coordinate representations (also known as HSL) of color #2e8b57 hue: 0.41 , saturation: 0.50 and the lightness value of 2e8b57 is 0.36.\nThe process color (four color CMYK) of #2e8b57 color hex is 0.67, 0.00, 0.37, 0.45. Web safe color of #2e8b57 is #339966. Color #2e8b57 contains mainly GREEN color.\nBase Numbers\nBase\tRed\tGreen\tBlue"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "f99a1b7dfdd0a111",
+   "answer": "#339966",
+   "evidence": "The process color (four color CMYK) of #2e8b57 color hex is 0.67, 0.00, 0.37, 0.45. Web safe color of #2e8b57 is #339966. Color #2e8b57 contains mainly GREEN color."
+  },
+  "s": 0.31,
+  "chars": 299,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"#339966\",\"evidence\":\"The process color (four color CMYK) of #2e8b57 color hex is 0.67, 0.00, 0.37, 0.45. Web safe color of #2e8b57 is #339966. Color #2e8b57 contains mainly GREEN color.\",\"url\":\"https://www.color-hex.com/color/2e8b57\",\"by\":\"you\",\"saved\":true}"
+ }
+]

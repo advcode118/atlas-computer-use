@@ -1,0 +1,141 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the LC resonance calculator to find the inductance in nH that resonates at 50 MHz with a capacitance of 80 pF.",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "values": {
+    "frequency": "50 MHz",
+    "capacitance": "80 pF"
+   },
+   "look": "inductance | nH | resonance"
+  },
+  "s": 8.84,
+  "chars": 1564,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"df5ec7f04f3fdb96\",\"saved_steps\":{\"for\":\"Calculate LC resonance on daycounter calculator for L={inductance} nH and C={capacitance} pF: how many MHz does it resonate?\",\"done_with\":{\"capacitance\":\"80 pF\",\"inductance\":\"50 MHz\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\nELEMENTS (use the number in `el`):\n[3] link \"Calculators\"\n[9] textbox \"F\" near \"(MHz)\" value=\"NaN\"\n[10] textbox \"C\" near \"(pF)\" value=\"NaN\"\n[11] textbox \"L\" near \"(nH)\" value=\"NaN\"\n[12] button \"Calculate\" near \"Frequency: (MHz)\" value=\"Calculate\"\nPAGE TEXT:\nCalculators\nLC Resonance Calculator\nWhen an inductor or capacitor are placed in series or parallel they will have a reso\n…\nLINES THAT SAY \"inductance | nH | resonance\":\nPart Sources\nSite Map\nLC Resonance Calculator\nWhen an inductor or capacitor are placed in series or parallel they will have a resonant frequency which is determined by the design equation below. LC resonant circuits are useful as notch filters or band pass filters. The are also found in oscillator circuits.\nEnter in any two parameters for a resonant circuit, and this calculator will calculate the third missing parameter.\nFrequency:\t (MHz)\nCapacitance:\t (pF)\nInductance:\t (nH)\nDesign Equations:\n2*pi*F= 1/sqrt(L*C)\n(13 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"F\": NaN\nBox \"C\": NaN\nBox \"L\": NaN"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "df5ec7f04f3fdb96",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "50"
+    },
+    {
+     "verb": "fill",
+     "el": 10,
+     "value": "80"
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 1.26,
+  "chars": 522,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"df5ec7f04f3fdb96\",\"did\":[\"- fill textbox \\\"F\\\" = \\\"50\\\" -> ok\",\"- fill textbox \\\"C\\\" = \\\"80\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [9] textbox \"F\" near \"(MHz)\" value=\"NaN\"\n- [10] textbox \"C\" near \"(pF)\" value=\"NaN\"\n+ [10] textbox \"C\" near \"(pF)\" value=\"80.0\"\nNEW ON THE PAGE:\nBox \"F\": NaN\nBox \"C\": 80.0"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "df5ec7f04f3fdb96",
+   "steps": [
+    {
+     "verb": "see",
+     "el": -1,
+     "value": ""
+    }
+   ]
+  },
+  "s": 0.08,
+  "chars": 181,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"df5ec7f04f3fdb96\",\"picture\":\"1280x898 of the 1280x1600 window, from 0,0; for what is below it give the value \\\"0,898,1280x702\\\"\"}\n[image]"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the LC resonance calculator to find the inductance in nH for a resonant frequency of 50 MHz and capacitance of 80 pF. Enter 50 for F and 80 for C, and calculate L.",
+   "start_url": "https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml",
+   "values": {
+    "frequency": "50",
+    "capacitance": "80"
+   },
+   "look": "Frequency | Capacitance | Inductance | Calculate"
+  },
+  "s": 8.0,
+  "chars": 1574,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7ae69f3c1d74c212\",\"saved_steps\":{\"for\":\"Use the LC resonance calculator to find the resonant frequency in MHz for capacitance {capacitance} and inductance {inductance}\",\"done_with\":{\"capacitance\":\"80\",\"inductance\":\"50\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\nELEMENTS (use the number in `el`):\n[3] link \"Calculators\"\n[9] textbox \"F\" near \"(MHz)\" value=\"79.6\"\n[10] textbox \"C\" near \"(pF)\" value=\"80.0\"\n[11] textbox \"L\" near \"(nH)\" value=\"50.0\"\n[12] button \"Calculate\" near \"Frequency: (MHz)\" value=\"Calculate\"\nPAGE TEXT:\nCalculators\nLC Resonance Calculator\nWhen an inductor or capacitor are placed in series or parallel they will have a reso\n…\nLINES THAT SAY \"Frequency | Capacitance | Inductance | Calculate\":\nSite Map\nLC Resonance Calculator\nWhen an inductor or capacitor are placed in series or parallel they will have a resonant frequency which is determined by the design equation below. LC resonant circuits are useful as notch filters or band pass filters. The are also found in oscillator circuits.\nEnter in any two parameters for a resonant circuit, and this calculator will calculate the third missing parameter.\nFrequency:\t (MHz)\nCapacitance:\t (pF)\nInductance:\t (nH)\nDesign Equations:\n2*pi*F= 1/sqrt(L*C)\n(13 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"F\": 79.6\nBox \"C\": 80.0\nBox \"L\": 50.0"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7ae69f3c1d74c212",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 9,
+     "value": "50"
+    },
+    {
+     "verb": "fill",
+     "el": 10,
+     "value": "80"
+    },
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": ""
+    },
+    {
+     "verb": "click",
+     "el": 12
+    }
+   ]
+  },
+  "s": 1.4,
+  "chars": 684,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7ae69f3c1d74c212\",\"did\":[\"- fill textbox \\\"F\\\" = \\\"50\\\" -> ok\",\"- fill textbox \\\"C\\\" = \\\"80\\\" -> ok\",\"- fill textbox \\\"L\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [3] link \"Calculators\"\n- [9] textbox \"F\" near \"(MHz)\" value=\"79.6\"\n+ [9] textbox \"F\" near \"(MHz)\" value=\"50.0\"\nafter: [10] textbox \"C\" near \"(pF)\" value=\"80.0\"\n- [11] textbox \"L\" near \"(nH)\" value=\"50.0\"\n+ [11] textbox \"L\" near \"(nH)\" value=\"127\"\nNEW ON THE PAGE:\nBox \"F\": 50.0\nBox \"C\": 80.0\nBox \"L\": 127"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "7ae69f3c1d74c212",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Inductance"
+    }
+   ]
+  },
+  "s": 0.01,
+  "chars": 155,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7ae69f3c1d74c212\"}\nFrequency:\t (MHz)\nCapacitance:\t (pF)\nInductance:\t (nH)\nDesign Equations:\n2*pi*F= 1/sqrt(L*C)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7ae69f3c1d74c212",
+   "answer": "127 nH",
+   "evidence": "Box \"L\": 127"
+  },
+  "s": 0.04,
+  "chars": 381,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"7ae69f3c1d74c212\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\nTITLE: LC Resonance Calculator\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "7ae69f3c1d74c212",
+   "answer": "127",
+   "evidence": "Box \"L\": 127"
+  },
+  "s": 0.23,
+  "chars": 175,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"127\",\"evidence\":\"Box \\\"L\\\": 127\",\"url\":\"https://www.daycounter.com/Calculators/LC-Resonance-Calculator.phtml\",\"by\":\"you\",\"saved\":true}"
+ }
+]

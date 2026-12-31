@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the VO2 max calculator on the page with HR max 184 and HR rest 69, and tell me the VO2 max as a whole number.",
+   "start_url": "https://www.brianmac.co.uk/vo2max.htm",
+   "values": {
+    "hr_max": "184",
+    "hr_rest": "69"
+   },
+   "look": "VO2 max | result | 184 | 69"
+  },
+  "s": 6.94,
+  "chars": 173,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"40\",\"evidence\":\"Box \\\"vo2\\\": 40\",\"url\":\"https://www.brianmac.co.uk/vo2max.htm\",\"by\":\"saved route\",\"skill_id\":\"act_c7188be9967a4b5b\"}"
+ }
+]

@@ -1,0 +1,53 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What VO2 max do a max heart rate of 200 beats per minute and a resting heart rate of 50 give? Whole number.",
+   "start_url": "https://www.brianmac.co.uk/vo2max.htm",
+   "values": {
+    "max_hr": "200",
+    "resting_hr": "50"
+   },
+   "look": "VO2 max | heart rate"
+  },
+  "s": 7.53,
+  "chars": 3956,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c209854ea9285b13\",\"saved_routes\":[{\"skill_id\":\"act_c7188be9967a4b5b\",\"task\":\"Use the VO2 max calculator on this page with HR max {hr_max} and HR rest {hr_rest}, and tell me the VO2 max as a whole number.\",\"params\":[\"hr_max\",\"hr_rest\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.brianmac.co.uk/vo2max.htm\nTITLE: VO2 Max\nELEMENTS (use the number in `el`):\n[21] link \"heart rate to between 65 and 85% of its maximum\" href=hrm1.htm\n[27] link \"maximum heart rate\" near \"As we get older, our VO2 max decreases. The decline is due t\" href=maxhr.htm\n[29] link \"vVO2 max\" near \"VO2 max on its own is a poor predictor of performance, but u\" href=vvo2max.htm\n[30] link \"tlimvVO2 max\" near \"VO2 max on its own is a poor predictor of performance, but u\" href=vvo2max.htm\n[33] link \"Astrand 6-minute Cycle test\" near \"Astrand 6-minute Cycle test - VO2 max test on a static bike.\" href=cycle6min.htm\n[34] link \"Balke VO2 max test\" near \"Balke VO2 max test - suitable for endurance sports.\" href=balke.htm\n[37] link \"Cooper VO2 max test\" near \"Cooper VO2 max test - suitable for endurance sports.\" href=gentest.htm\n[45] link \"Treadmill VO2 max test\" near \"Treadmill VO2 max test - VO2 max test.\" href=treadmill.htm\n[52] textbox \"hrm\" near \"HRmax bpm\"\n[53] textbox \"hrr\" near \"HRrest bpm\"\n[54] button \"Calculate\" near \"HRmax bpm HRrest bpm VO2max ml/kg/min\" value=\"Calculate\"\n[55] textbox \"vo2\" near \"ml/kg/min\"\n[57] textbox \"rage\" near \"Age yrs\"\n[58] textbox \"rkg\" near \"Body Mass kg\"\n[59] textbox \"rhrr\" near \"HRrest bpm\"\n[60] button \"Calculate\" near \"Age yrs Body Mass kg HRrest bpm VO2max L/min ml/kg/min\" value=\"Calculate\"\n[61] textbox \"rlm\" near \"L/min\"\n[62] textbox \"rvo2\" near \"ml/kg/min\"\n[65] combobox \"age\" near \"13-19\" value=\"13-19\" options=[\"13-19\", \"20-29\", \"30-39\", \"40-49\", \"50-59\", \"60-69\"] (7 in all)\n[66] combobox \"gender\" near \"Female\" value=\"Male\" options=[\"Female\", \"Male\"]\n[67] textbox \"dist\" near \"VO2max ml/kg/min\"\n[69] textbox \"assess\" near \"Assessment -\"\n[70] textbox \"assess1\" near \"Assessment -\"\n[77] textbox \"conv\" near \"MHR\"\n[78] combobox \"con\" near \"MHR\" value=\"VO2max\" options=[\"MHR\", \"VO2max\"]\n[80] textbox \"ans2\" near \"Value = %\"\n[81] textbox \"ans3\" near \"Value = %\"\nPAGE TEXT:\nTOPICS\nA-Z Page Index\nArticle Library\nAnatomy & Physiology\nCoaching\nFitness Development\nFitness Testing\nNutrition\nPlanni\n…\nLINES THAT SAY \"VO2 max | heart rate\":\nWebsite Information\nWeb Links\nVO2 max\nFitness can be measured by the volume of oxygen you can consume while exercising at your maximum capacity. VO2 max is the maximum amount of oxygen in millilitres one can use in one minute per kilogram of body weight. Those who are fit have higher VO2 max values and can exercise more intensely than those who are not as well-conditioned. Numerous studies show that you can increase your VO2 max by wo\nFactors affecting VO2 max\nThe physical limitations that restrict the rate at which energy can be released aerobically are dependent upon:\nThe chemical ability of the muscular cellular tissue system to use oxygen in breaking down fuels.\nThe combined ability of cardiovascular and pulmonary systems to transport oxygen to the muscular tissue system.\nVarious physiological factors combine to determine VO2 max, for which there are two theories: Utilization Theory and Presentation Theory.\nUtilization theory maintains that VO2 max is determined by the body's ability to utilize the available oxygen, whereas Presentation Theory maintains the body's cardiovascular system can deliver oxygen to active tissues.\nA study by Saltin and Rowell (1980)[3] concluded that delivering oxygen to active tissues is the primary limiting factor to VO2 max. Gollnick et al. (1972)[4] showed a weak relationship between the body's ability to utilize the available oxygen and VO2 max.\n(59 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "c209854ea9285b13",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 52,
+     "value": "200"
+    },
+    {
+     "verb": "fill",
+     "el": 53,
+     "value": "50"
+    },
+    {
+     "verb": "click",
+     "el": 54
+    }
+   ]
+  },
+  "s": 1.49,
+  "chars": 797,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c209854ea9285b13\",\"did\":[\"- fill textbox \\\"hrm\\\" = \\\"200\\\" -> ok\",\"- fill textbox \\\"hrr\\\" = \\\"50\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.brianmac.co.uk/vo2max.htm\nTITLE: VO2 Max\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [45] link \"Treadmill VO2 max test\" near \"Treadmill VO2 max test - VO2 max test.\" href=treadmill.htm\n- [52] textbox \"hrm\" near \"HRmax bpm\"\n- [53] textbox \"hrr\" near \"HRrest bpm\"\n+ [52] textbox \"hrm\" near \"HRmax bpm\" value=\"200\"\n+ [53] textbox \"hrr\" near \"HRrest bpm\" value=\"50\"\nafter: [54] button \"Calculate\" near \"HRmax bpm HRrest bpm VO2max ml/kg/min\" value=\"Calculate\"\n- [55] textbox \"vo2\" near \"ml/kg/min\"\n+ [55] textbox \"vo2\" near \"ml/kg/min\" value=\"60\"\nNEW ON THE PAGE:\nBox \"vo2\": 60"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "c209854ea9285b13",
+   "answer": "60",
+   "evidence": "Box \"vo2\": 60"
+  },
+  "s": 0.42,
+  "chars": 144,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"60\",\"evidence\":\"Box \\\"vo2\\\": 60\",\"url\":\"https://www.brianmac.co.uk/vo2max.htm\",\"by\":\"you\",\"saved\":true}"
+ }
+]

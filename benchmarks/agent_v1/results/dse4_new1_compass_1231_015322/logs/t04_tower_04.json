@@ -1,0 +1,178 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the Empire State Building's floors above ground on SkyscraperCenter.com",
+   "start_url": "https://www.skyscrapercenter.com/",
+   "values": {
+    "building": "Empire State Building",
+    "fact": "floors above ground"
+   },
+   "look": "Empire State Building floors above ground"
+  },
+  "s": 3.22,
+  "chars": 2370,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"37cfa4650b694d78\",\"saved_routes\":[{\"skill_id\":\"act_524f4d128fbee2e3\",\"task\":\"Look up the building {building} on skyscrapercenter.com and find how many floors it has above ground.\",\"params\":[\"building\"],\"here\":false},{\"skill_id\":\"act_9f2e83faffbef308\",\"task\":\"Look up the building {building} on skyscrapercenter.com and find how many floors it has above ground.\",\"params\":[\"building\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.skyscrapercenter.com/\nTITLE: The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] img \"Shanghai Skyline\"\n[10] link \"Building Details\" near \"Building Data\" href=/explore-data\n[11] link \"View Data\" near \"Building Data\" href=/explore-data\n[12] link \"Tallest Buildings\" href=/buildings\n[13] link \"View Data\" near \"Tallest Buildings\" href=/buildings\n[14] img \"Building Criteria\" near \"Building Criteria & Standards\"\n[15] link \"View Criteria\" near \"Building Criteria & Standards\" href=/criteria\n[16] link \"Torre Cepsa\" href=/building/torre-cepsa/878\n[38] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nExplore the World of Skyscrapers\nIndexing millions of data points across thousands of individual skyscrapers, this interactive database from the Council on Vertical Urbanism allows both professional and non-professional users to access all official information on these modern marvels of engineering.\nBuilding Data\nAccess detailed information on thousands of individual skyscrapers around the world, and even create custom lists, graphs, and maps.\nView Data\nTallest Buildings\nDiscover the tallest structures on the planet— organized by city, country, region, function, material, and more.\nView Data\nBuilding Criteria & Standards\nLearn about the Council for Vertical Urbanism's process for determining official building heights and rankings.\nView Criteria\nIconic Skyscrapers\nExplore stunning architectural marvels worldwide.\nMADRID\nTorre Cepsa\nADDIS ABABA\nAfrican Union Headquarters\nMALMÖ\nMalmö Live\nKUALA LUMPUR\nMenara TM\nBrowse by location\nIf you'd rather explore skyscrapers by \n…(more text below)\n(No line says \"Empire State Building floors above ground\".)\n(27 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the building Empire State Building on skyscrapercenter.com and find how many floors it has above ground.",
+   "values": {
+    "building": "Empire State Building"
+   },
+   "skill_id": "act_524f4d128fbee2e3"
+  },
+  "s": 56.21,
+  "chars": 1710,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"f64a293336e188c4\",\"note\":\"the site takes no more requests from here for now (too many in a short time). Wait some minutes, or use another source\",\"hint\":\"A saved route for a task like this already did 16 step(s) on this page:\\n  1. wait = \\\"5\\\"\\n  2. wait = \\\"5\\\"\\n  3. wait = \\\"5\\\"\\n  4. wait = \\\"5\\\"\\n  5. wait = \\\"5\\\"\\n  6. goto = \\\"https://www.skyscrapercenter.com/buildings\\\"\\n  7. scroll = \\\"Empire State Building\\\"\\n  8. goto = \\\"https://www.skyscrapercenter.com/building/empire-state-building/169\\\"\\nAll its steps passed, but the result it expected is not on the page.\\nDo not repeat what is already done. Carry on from the page as it is now.\"}\nURL: https://www.skyscrapercenter.com/building/empire-state-building/169\nTITLE: Access denied | www.skyscrapercenter.com used Cloudflare to restrict access | www.skyscrapercenter.com | Cloudflare\nELEMENTS (use the number in `el`):\n[0] link \"this troubleshooting page\" href=https://developers.cloudflare.com/support/troubleshooting/ht…\n[1] button \"Yes\" near \"Was this page helpful? Yes No\"\n[2] button \"No\" near \"Was this page helpful? Yes No\"\n[3] button \"Click to reveal\" near \"Your IP: Click to reveal •\"\n[4] link \"Cloudflare\" href=https://www.cloudflare.com/5xx-error-landing\nPAGE TEXT:\nError 1015 Ray ID: a725b1db9b13a49d • 2026-12-31 02:01:09 UTC\nWhat happened?\nThe owner of this website (www.skyscrapercenter.com) has banned you temporarily from accessing this website.\nPlease see this troubleshooting page for more details.\nWas this page helpful? Yes No\nCloudflare Ray ID: a725b1db9b13a49d • Your IP: Click to reveal • Performance & security by Cloudflare\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "37cfa4650b694d78",
+   "steps": [
+    {
+     "verb": "wait",
+     "value": "5",
+     "el": -1
+    },
+    {
+     "verb": "wait",
+     "value": "5",
+     "el": -1
+    },
+    {
+     "verb": "wait",
+     "value": "5",
+     "el": -1
+    }
+   ]
+  },
+  "s": 15.98,
+  "chars": 280,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"37cfa4650b694d78\",\"did\":[\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/\nTITLE: The Skyscraper Center\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "37cfa4650b694d78",
+   "steps": []
+  },
+  "s": 0.03,
+  "chars": 4487,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"37cfa4650b694d78\",\"did\":[]}\nURL: https://www.skyscrapercenter.com/\nTITLE: The Skyscraper Center\nELEMENTS (use the number in `el`):\n[0] link \"Login\"\n[1] link \"Visit VerticalUrbanism.org\" href=https://verticalurbanism.org/\n[2] link \"Skyscraper Center Logo\" href=/\n[3] link \"Explore Data\" near \"Buildings\"\n[4] link \"Buildings\"\n[5] link \"Cities\"\n[6] link \"Companies\"\n[7] link \"Submit\" href=/portal\n[8] link \"Criteria\"\n[9] img \"Shanghai Skyline\"\n[10] link \"Building Details\" near \"Building Data\" href=/explore-data\n[11] link \"View Data\" near \"Building Data\" href=/explore-data\n[12] link \"Tallest Buildings\" href=/buildings\n[13] link \"View Data\" near \"Tallest Buildings\" href=/buildings\n[14] img \"Building Criteria\" near \"Building Criteria & Standards\"\n[15] link \"View Criteria\" near \"Building Criteria & Standards\" href=/criteria\n[16] link \"Torre Cepsa\" near \"MADRID\" href=/building/torre-cepsa/878\n[17] link \"Torre Cepsa\" near \"MADRID\" href=/building/torre-cepsa/878\n[18] link \"African Union Headquarters\" near \"ADDIS ABABA\" href=/building/african-union-headquarters/13950\n[19] link \"African Union Headquarters\" near \"ADDIS ABABA\" href=/building/african-union-headquarters/13950\n[20] link \"Malmö Live\" near \"MALMÖ\" href=/building/malmo-live/19506\n[21] link \"Malmö Live\" near \"MALMÖ\" href=/building/malmo-live/19506\n[22] link \"Menara TM\" near \"KUALA LUMPUR\" href=/building/menara-tm/453\n[23] link \"Menara TM\" near \"KUALA LUMPUR\" href=/building/menara-tm/453\n[24] link \"Explore City View\" href=/cities\n[25] link \"Explore Country View\" href=/countries\n[26] link \"Natural Earth\" near \"Highcharts.com © Natural Earth\" href=http://www.naturalearthdata.com\n[27] link \"Learn More\" href=https://verticalurbanism.org/\n[28] link \"Submit Data & Photos\" href=/portal\n[29] link \"FAQ\"\n[30] link \"Privacy Policy\" near \"© 2026 Council on Vertical Urbanism\" href=https://verticalurbanism.org/privacy-policy/\n[31] link \"X\" near \"© 2026 Council on Vertical Urbanism\" href=https://x.com/CVUrbanism\n[32] link \"Instagram\" href=https://www.instagram.com/verticalurbanism/\n[33] link \"YouTube\" href=https://www.youtube.com/channel/UCzBavRVklPYBdHW6ODuZ4sQ\n[34] link \"Facebook\" href=https://www.facebook.com/VerticalUrbanism/\n[35] link \"LinkedIn\" href=https://www.linkedin.com/company/council-on-vertical-urbanism/\n[36] link \"WeChat\" href=https://mp.weixin.qq.com/s/RLOqgvTosPoD8RLugaWqxQ\n[37] link \"Privacy Policy\" near \"We use cookies to improve your experience on our website. Re\" href=https://verticalurbanism.org/privacy-policy/\n[38] button \"Allow cookies\" near \"We use cookies to improve your experience on our website. Re\"\nPAGE TEXT:\nLogin\nVisit VerticalUrbanism.org\nExplore Data\nBuildings\nCities\nCompanies\nSubmit\nCriteria\nExplore the World of Skyscrapers\n\nIndexing millions of data points across thousands of individual skyscrapers, this interactive database from the Council on Vertical Urbanism allows both professional and non-professional users to access all official information on these modern marvels of engineering.\n\nBuilding Data\n\nAccess detailed information on thousands of individual skyscrapers around the world, and even create custom lists, graphs, and maps.\n\nView Data\nTallest Buildings\n\nDiscover the tallest structures on the planet— organized by city, country, region, function, material, and more.\n\nView Data\nBuilding Criteria & Standards\n\nLearn about the Council for Vertical Urbanism's process for determining official building heights and rankings.\n\nView Criteria\nIconic Skyscrapers\n\nExplore stunning architectural marvels worldwide.\n\nMADRID\n\nTorre Cepsa\n\nADDIS ABABA\n\nAfrican Union Headquarters\n\nMALMÖ\n\nMalmö Live\n\nKUALA LUMPUR\n\nMenara TM\nBrowse by location\n\nIf you'd rather explore skyscrapers by city or country, we've got you covered. These external tools let you search and compare the worlds tallest buildings by location.\n\nCities\n\nNarrow in on iconic towers across major cities.\n\nExplore City View\n\nCountries\n\nSee how countries stack up in the skyline race.\n\nExplore Country View\n\nHighcharts.com © Natural Earth\nLearn more about the Council on Vertical Urbanism\n\nDiscover how vertical living is shaping the next generation of urban environments. Explore insights, research, and global leadership in vertical urban development\n\nLearn More \n\n© 2026 Council on Vertical Urbanism\nSubmit Data & Photos\nFAQ\nPrivacy Policy\n\n We use cookies to improve your experience on our website. Review our Privacy Policy for more information.\n\nAllow cookies"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "37cfa4650b694d78",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 38,
+     "value": ""
+    },
+    {
+     "verb": "click",
+     "el": 4,
+     "value": ""
+    }
+   ]
+  },
+  "s": 3.74,
+  "chars": 3962,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"37cfa4650b694d78\",\"did\":[\"- click button \\\"Allow cookies\\\" -> ok\",\"- click link \\\"Buildings\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/buildings\nTITLE: The 100 Tallest Completed Buildings in the World in 2026 - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] link \"Explore Data\" near \"Use the filters below to create a tallest buildings list. To\"\n[10] link \"CVU Height Criteria\" near \"Use the filters below to create a tallest buildings list. To\"\n[11] combobox \"status\" near \"Completed\" value=\"Completed\" options=[\"Completed\", \"Under Construction\", \"Proposed\", \"Future\", \"Demolished\"]\n[12] combobox \"material\" near \"All Materials\" value=\"All Materials\" options=[\"All Materials\", \"Composite\", \"Mixed-Material\", \"All-Concrete\", \"All-Steel\", \"Timber\"]\n[13] combobox \"function\" near \"All Functions\" value=\"All Functions\" options=[\"All Functions\", \"All-Residential\", \"All-Office\", \"All-Hotel\", \"Mixed-Use\"]\n[14] combobox \"location\" value=\"the World\" options=[\"the World\", \"Argentina\", \"Buenos Aires\", \"Australia\", \"Brisbane\", \"Gold Coast\"] (107 in all)\n[15] combobox \"year\" value=\"2026\" options=[\"2026\", \"2025\", \"2024\", \"2023\", \"2022\", \"2021\"] (142 in all)\n[16] link \"\" near \"COMPLETION\" href=https://ctbuh.org/resource/height#tab-building-status\n[21] link \"Burj Khalifa\" href=/building/burj-khalifa/3\n[45] link \"International Commerce Centre\" href=/building/international-commerce-centre/137\n[53] link \"Vincom Landmark 81\" href=/building/vincom-landmark-81/18192\n[95] link \"Zijin Financial Building\" href=/building/zijin-financial-building/24137\n[139] link \"Empire State Building\" href=/building/empire-state-building/261\nPAGE TEXT:\nBuildings\nCompanies\nTallest Buildings\nUse the filters below to create a tallest buildings list. To create detailed lists and outputs, use the Explore Data tool.\nFull definitions can be found in the CVU Height Criteria.\nThe 100 Tallest \n, \n, \nBuildings in \nin \nRANK\nNAME\nCITY\nSTATUS\nCOMPLETION\nHEIGHT\nFLOORS\nMATERIAL\nFUNCTION\n1\nBurj Khalifa\nDubai\n2010\n828 m / 2,717 ft\n163\nSteel Over Concrete\nOffice / Residential / Hotel\n2\nMenara Merdeka Maybank\nKuala Lumpur\n2023\n679 m / 2,227 ft\n118\nConcrete-Steel Composite\nHotel / Serviced Apartments / Office\n3\nShanghai Tower\nShanghai\n2015\n632 m / 2,073 ft\n128\nConcrete-Steel Composite\nHotel / Office\n4\nMakkah Royal Clock Tower\nMecca\n2012\n601 m / 1,972 ft\n120\nSteel Over Concrete\nServiced Apartments / Hotel / Retail\n5\nPing An Finance Center\nShenzhen\n2017\n599 m / 1,965 ft\n115\nConcrete-Steel Composite\nOffice\n6\nLotte World Tower\nSeoul\n2017\n555 m / 1,819 ft\n123\nConcrete-Steel Composite\nHotel / Residential / Office / Retail\n7\nOne World Trade Center\nNew York City\n…(further down)\n94\nConcrete-Steel Composite\nOffice\n8\n…(further down)\n111\nComposite\nHotel / Residential / Office\n8\n…(further down)\n97\nConcrete-Steel Composite\nHotel / Serviced Apartments / Office\n10\n…(further down)\n109\nConcrete-Steel Composite\nOffice\n11\n…(further down)\n101\nComposite\nOffice\n12\n…(further down)\n101\nConcrete-Steel Composite\nHotel / Office\n13\nInternational Commerce Centre\nHong Kong\n2010\n…(further down)\n108\nConcrete-Steel Composite\nHotel / Office\n14\n…(further down)\n101\nConcrete-Steel Composite\nHotel / Serviced Apartments / Office\n15\n…(further down)\n87\nConcrete-Steel Composite\nOffice\n17\n…(further down)\n81\nConcrete-Steel Composite\nHotel / Residential\n18\n…(further down)\n98\nConcrete-Steel Composite\nHotel / Office\n19\n…(further down)\n95\nConcrete-Steel Composite\nOffice\n20\n…(further down)\n94\nConcrete-Steel Composite\nHotel / Office\n21\n…(further down)\n88\nConcrete-Steel Composite\nOffice\n21\n…(further down)\nConcrete-Steel Composite\n…(further down)\n38\nZijin Financial Building\nNanjing\n2025\n…(further down)\n60\nEmpire State Building\nNew York City\n1931\n…(more text below)\n(No line says \"Empire State Building floors above ground\".)\n(144 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "37cfa4650b694d78",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Empire State Building"
+    }
+   ]
+  },
+  "s": 0.07,
+  "chars": 194,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"37cfa4650b694d78\"}\n[139] link \"Empire State Building\" href=/building/empire-state-building/261\nResidential\n60\nEmpire State Building\nNew York City\n1931"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "37cfa4650b694d78",
+   "steps": [
+    {
+     "verb": "scroll",
+     "el": -1,
+     "value": "Empire State Building"
+    }
+   ]
+  },
+  "s": 0.66,
+  "chars": 1798,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"37cfa4650b694d78\",\"did\":[\"- scroll = \\\"Empire State Building\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/buildings\nTITLE: The 100 Tallest Completed Buildings in the World in 2026 - The Skyscraper Center\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [95] link \"Zijin Financial Building\" href=/building/zijin-financial-building/24137\n- [139] link \"Empire State Building\" href=/building/empire-state-building/261\n+ [132] link \"Empire State Building\" href=/building/empire-state-building/261\nafter: International Commerce Centre\n- Hong Kong\n- 2010\n- …(further down)\n- 108\n- Concrete-Steel Composite\n- Hotel / Office\n- 14\n- …(further down)\n- 101\n- Concrete-Steel Composite\n- Hotel / Serviced Apartments / Office\n- 15\n- …(further down)\n- 87\n- Concrete-Steel Composite\n- Office\n- 17\n- …(further down)\n- 81\n- Concrete-Steel Composite\n- Hotel / Residential\n- 18\n- …(further down)\n- 98\n- Concrete-Steel Composite\n- Hotel / Office\n- 19\n- …(further down)\n- 95\n- Concrete-Steel Composite\n- Office\n- 20\n- …(further down)\n- 94\n- Concrete-Steel Composite\n- Hotel / Office\n- 21\n- …(further down)\n- 88\n- Concrete-Steel Composite\n- Office\n- 21\n- …(further down)\n- Concrete-Steel Composite\nafter: …(further down)\n+ 23 Marina\n+ Dubai\n+ 2012\n+ 392 m / 1,287 ft\n+ 88\n+ All-Concrete\n+ Residential\n+ 50\n+ CITIC Plaza\n+ Guangzhou\n+ 1996\n+ 390 m / 1,280 ft\n+ 80\n+ Concrete-Steel Composite\n+ Office\n+ 51\n+ CITYMARK CENTRE\n+ Shenzhen\n+ 2022\n+ 388 m / 1,274 ft\n+ 70\n+ Concrete-Steel Composite\n+ Residential / Office\n+ 52\n+ Shum Yip Upperhills Tower 1\n+ Shenzhen\n+ 2020\n+ 388 m / 1,273 ft\n+ 80\n+ Concrete-Steel Composite\n+ Hotel / Office\n+ 53\n+ 30 Hudson Yards\n+ New York City\n+ …(further down)\nafter: 1931\n+ …(further down)\n+ HEIGHT\n+ FLOORS\n+ MATERIAL\n+ FUNCTION"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "37cfa4650b694d78",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "1931"
+    }
+   ]
+  },
+  "s": 0.08,
+  "chars": 151,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"37cfa4650b694d78\"}\n1933\n1932\n1931\n1930\n1929\n…\nEmpire State Building\nNew York City\n1931\n381 m / 1,250 ft\n102"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "37cfa4650b694d78",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "381 m / 1,250 ft"
+    }
+   ]
+  },
+  "s": 0.08,
+  "chars": 112,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"37cfa4650b694d78\"}\nNew York City\n1931\n381 m / 1,250 ft\n102\nAll-Steel"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "37cfa4650b694d78",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 132,
+     "value": ""
+    }
+   ]
+  },
+  "s": 2.41,
+  "chars": 2865,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"37cfa4650b694d78\",\"did\":[\"- click link \\\"Empire State Building\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/empire-state-building/261\nTITLE: Empire State Building - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] tab \"News\" near \"Overview\"\n[12] link \"© Marshall Gerometta/CTBUH\" href=//images.skyscrapercenter.com/building/empirestate_overall_mg.jpg\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/empirestate_overall_mg.j\" href=//images.skyscrapercenter.com/building/empirestate_overall_mg.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/esb1.jpg'></a></small>\" href=//images.skyscrapercenter.com/building/esb1.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/empire-state3.jpg'></a><\" href=//images.skyscrapercenter.com/building/empire-state3.jpg\n[16] link \"<small> <a href='//images.skyscrapercenter.com/building/empire_overall3_mgx.jpg'\" href=//images.skyscrapercenter.com/building/empire_overall3_mgx.jpg\n[17] link \"<small> <a href='//images.skyscrapercenter.com/building/esb1a-3.jpg'></a></small\" href=//images.skyscrapercenter.com/building/esb1a-3.jpg\n[18] link \"<small> </small>\" href=//images.skyscrapercenter.com/building/EmpireStateBuilding_(…\n[19] link \"CVU DRAWING\"\n[20] link \"FACTS\"\n[21] img \"Login\" near \"METRICS\"\n[22] img \"Empire State Building\" near \"HEIGHT\"\n[23] link \"BY LOCATION\"\n[24] img \"Login\" near \"BY FUNCTION\"\n[25] img \"Login\" near \"BY MATERIAL\"\n[26] button \"1930 Construction Start 1931 Completed 2009 Retrofit Start\"\n[31] link \"Dow Corning Corporation\" href=/company/5528\nPAGE TEXT:\nBuildings\nCompanies\n60\nGLOBAL\nHEIGHT RANK\nEmpire State Building\nNew York City\n METRICS\n HEIGHT\n1\nTo Tip:\n443.2 m / 1,454 ft\n2\nArchitectural:\n381 m / 1,250 ft\n3\nOccupied:\n373.1 m / 1,224 ft\n1\n2\n3\n   FLOORS\nAbove Ground\n102\nBelow Ground\n1\nRankings\nBY LOCATION\nBY FUNCTION\nBY MATERIAL\n#\n60\nTallest in the World\n#\n10\nTallest in North America\n#\n10\nTallest in United States\n#\n8\nTallest in New York City\nConstruction Schedule\n1930\nConstruction Start\n1931\nCompleted\n2009\nRetrofit Start\nCVU MEMBER COMPANIES INVOLVED\nALL COMPANIES INVOLVED\nOriginal Companies Involved\nOther Consultant \nVertical Transportation\nOtis Elevator Company\nMaterial Supplier \nElevator\nOtis Elevator Company\nSealants\nDow Corning Corporation\nRetrofit Companies Involved\nStructural Engineer\nDesign \nGilsanz Murray Steficek\nProject Manager \nJLL\nGlobal News\n19 October 2020\nRestoration of Art Deco New York City Skyscraper Nears Completion\nNew York City’s skyline is forever adapting, thrusting ever higher upwards as a jostling amalgam of\n…(more text below)\n(No line says \"Empire State Building floors above ground\".)\n(26 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "37cfa4650b694d78",
+   "answer": "102",
+   "evidence": "Above Ground\n102"
+  },
+  "s": 0.2,
+  "chars": 176,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"102\",\"evidence\":\"Above Ground 102\",\"url\":\"https://www.skyscrapercenter.com/building/empire-state-building/261\",\"by\":\"you\",\"saved\":true}"
+ }
+]

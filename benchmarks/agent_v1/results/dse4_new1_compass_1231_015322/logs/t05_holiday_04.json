@@ -1,0 +1,58 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Which weekday is Switzerland's 2026 National Day? Start from https://www.officeholidays.com/countries/",
+   "start_url": "https://www.officeholidays.com/countries/",
+   "values": {
+    "country": "Switzerland",
+    "year": "2026",
+    "holiday": "National Day"
+   },
+   "look": "National Day"
+  },
+  "s": 4.25,
+  "chars": 2460,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5d0cdfd22e49ff1c\",\"saved_routes\":[{\"skill_id\":\"act_2ef335780c2bfcfb\",\"task\":\"Look up the holidays of {country} in {year} on officeholidays.com and find which day of the week {holiday} falls on.\",\"params\":[\"country\",\"holiday\",\"year\"]}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.officeholidays.com/countries/\nTITLE: Countries | Office Holidays\nELEMENTS (use the number in `el`):\n[0] button \"partners\" in dialog\n[1] button \"MORE OPTIONS\" in dialog\n[2] button \"DISAGREE\" in dialog\n[3] button \"AGREE\" near \"MORE OPTIONS\" in dialog\n[4] link \"Login\"\n[5] link \"\" near \"Login\" href=https://www.facebook.com/officeholidays\n[10] textbox \"q\"\n[16] link \"MORE\"\n[18] link \"Afghanistan\"\n[19] link \"Albania\"\n[20] link \"Algeria\"\n[152] link \"Switzerland\"\n[153] link \"There is a Day for That!\" near \"Holiday Definitions\" href=//www.thereisadayforthat.com/\n[154] img \"facebook sharing button\" near \"1k\"\n[155] img \"twitter sharing button\" near \"1k\"\n[156] img \"whatsapp sharing button\" near \"1k\"\n[157] img \"reddit sharing button\" near \"1k\"\n[158] img \"arrow_left sharing button\" near \"1k\"\nPAGE TEXT:\nWe value your privacy\nWe and our partners store and/or access information on a device, such as cookies and process personal data, such as unique identifiers and standard information sent by a device for personalised advertising and content, advertising and content measurement, audience research and services development. With your permission we and our partners may use precise geolocation data and identification through device scanning. You may click to consent to our and our 1762 partners’ processing as described above. Alternatively you may click to refuse to consent or access more detailed information and change your preferences before consenting. Please note that some processing of your personal data may not require your consent, but you have a right to object to such processing. Your preferences will apply to this website only. You can change your preferences or withdraw your consent at any time by returning to this site and clicking the \"Privacy\" button at the bottom of the webpag\n…(further down)\nSweden\nSwitzerland\nSyria\nTaiwan\n…(further down)\nCookie Policy\n© Copyright 2026 by Office Holidays Ltd. All rights reserved.\n1k\nShares\n…(more text below)\n(No line says \"National Day\".)\n(141 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "5d0cdfd22e49ff1c",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 152
+    }
+   ]
+  },
+  "s": 3.91,
+  "chars": 2180,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"5d0cdfd22e49ff1c\",\"did\":[\"- click button \\\"DISAGREE\\\" -> ok (it lay over the page)\",\"- click link \\\"Switzerland\\\" -> ok\"]}\nURL: https://www.officeholidays.com/countries/switzerland\nTITLE: National Holidays in Switzerland in 2026 | Office Holidays\nELEMENTS (use the number in `el`):\n[7] textbox \"q\"\n[13] link \"MORE\"\n[16] combobox \"year\" near \"Change year\" value=\"Change year\" options=[\"2026\"] (10 in all)\n[17] combobox \"region\" near \"Change year\" value=\"Select a Canton\" options=[\"Select a Canton\", \"Aargau\", \"Appenzell Ausserrhoden\", \"Appenzell Innerrhoden\", \"Basel-Landschaft\", \"Basel-Stadt\"] (27 in all)\n[22] link \"Restoration Day Dec 31, is today!. Geneva only. Marks the restoration of the Gen\" href=/holidays/switzerland/geneva/switzerland-restoration-day\n[23] link \"The last day of the year in the Gregorian calendar is usually celebrated with pa\" href=/holidays/switzerland/glarus/new-years-eve\n[24] link \"New Year's Eve Dec 31, is today!. The last day of the year in the Gregorian cale\" href=/holidays/switzerland/glarus/new-years-eve\n[25] link \"New Year's Day is a public holiday in all countries that observe the Gregorian c\" href=/holidays/switzerland/international-new-years-day\n[104] button \"National Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[105] button \"Regional Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[106] button \"Not a Public Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[107] button \"Government Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\nPAGE TEXT:\nPicture \"Thursday, Date\": 2026-01-01\nPicture \"Friday, Date\": 2026-01-02\nPicture \"Tuesday, Date\": 2026-01-06\nPicture \"Sun\n…\nLINES THAT SAY \"National Day\":\nTuesday\tJun 23\tFête d'Indépendance\tRegional Holiday\tJura\nMonday\tJun 29\tSaint Peter and Saint Paul\tRegional Holiday\tGraubünden, Ticino only\nSaturday\tAug 01\tNational Day\tNational Holiday\t\nSaturday\tAug 15\tAssumption Day\tRegional Holiday\tHoliday in 13 cantons\nSaturday\tAug 15\tAssumption Day\tRegional Holiday\tSeveral cantons\n(112 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "5d0cdfd22e49ff1c",
+   "answer": "Saturday",
+   "evidence": "Saturday\tAug 01\tNational Day\tNational Holiday",
+   "params": [
+    {
+     "name": "country",
+     "value": "Switzerland"
+    },
+    {
+     "name": "year",
+     "value": "2026"
+    },
+    {
+     "name": "holiday",
+     "value": "National Day"
+    }
+   ]
+  },
+  "s": 0.42,
+  "chars": 195,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Saturday\",\"evidence\":\"Saturday Aug 01 National Day National Holiday\",\"url\":\"https://www.officeholidays.com/countries/switzerland\",\"by\":\"you\",\"saved\":true}"
+ }
+]

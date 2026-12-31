@@ -1,0 +1,100 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the Ohm's law calculator to find the resistance in ohms for a current of 0.5 A at a voltage of 12 V.",
+   "start_url": "https://www.endmemo.com/physics/ohmslaw.php",
+   "values": {
+    "current": "0.5",
+    "voltage": "12"
+   },
+   "look": "resistance | ohms | 24"
+  },
+  "s": 7.17,
+  "chars": 2665,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a7922b13e370ce2e\"}\nURL: https://www.endmemo.com/physics/ohmslaw.php\nTITLE: Ohm's Law Calculator -- EndMemo\nELEMENTS (use the number in `el`):\n[1] textbox \"q\" type=search near \"ENDMEMO\"\n[2] button \"Search\" near \"ENDMEMO\" value=\"Search\"\n[5] textbox \"a\" near \"Current (I):\"\n[6] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[7] textbox \"f\" near \"Voltage (V):\"\n[8] combobox \"fsel\" near \"mV\" value=\"V\" options=[\"V\", \"mV\", \"kV\", \"uV\"]\n[9] textbox \"m\" near \"Resistance (R):\"\n[10] combobox \"msel\" near \"Ohm (Ω)\" value=\"Ohm (Ω)\" options=[\"Ohm (Ω)\", \"milliOhm (mΩ)\", \"kiloOhm (kΩ)\", \"microOhm (uΩ)\", \"megaOhm (MΩ)\"]\n[11] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[12] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[13] textbox \"a\" near \"Current (I):\"\n[14] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[15] textbox \"f\" near \"Voltage (V):\"\n[16] combobox \"fsel\" near \"mV\" value=\"V\" options=[\"V\", \"mV\", \"kV\", \"uV\"]\n[17] textbox \"m\" near \"Power (P):\"\n[18] combobox \"msel\" near \"J (N.m)\" value=\"J (N.m)\" options=[\"J (N.m)\", \"kJ\", \"Watt Hours\", \"kW Hours\"]\n[19] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[20] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[21] textbox \"a\" near \"Current (I):\"\n[22] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n[23] textbox \"f\" near \"Resistance (R):\"\n[24] combobox \"fsel\" near \"Ohm (Ω)\" value=\"Ohm (Ω)\" options=[\"Ohm (Ω)\", \"milliOhm (mΩ)\", \"kiloOhm (kΩ)\", \"microOhm (uΩ)\", \"megaOhm (MΩ)\"]\n[25] textbox \"m\" near \"Power (P):\"\n[27] button \"Calculate\" near \"Current (I):\" value=\"Calculate\"\n[28] button \"Clear All\" near \"Current (I):\" value=\"Clear All\"\n[33] button \"1.59 × 10-8\"\n[116] link \"Terms of Use\" href=/terms.php\nPAGE TEXT:\nENDMEMO\nHome\n»\nPhysics\n»\nOhm's Law Calculator\nCurrent (I):\nVoltage (V):\nV\nmV\nkV\nuV\nResistance (R):\nOhm's Law Calculator \n…\nLINES THAT SAY \"resistance | ohms | 24\":\nkV\nuV\nResistance (R):\nOhm (Ω)\nmilliOhm (mΩ)\n…\nWatt Hours\nkW Hours\nOhm's Law Calculator with Current, Resistance and Power\nCurrent (I):\nA\n…\nuA\nboit\nResistance (R):\nOhm (Ω)\nmilliOhm (mΩ)\n…\nWatt Hours\nkW Hours\nOhm's Law states that the current through a conductor between two points is directly proportional to its resistance. Since current can be measured by power and voltage, Ohm's Law shows the relationship between the voltage (V), current (I), power (P) and resistance (R).\nOhm's Law formula is:\n  V = I * R\n…\nWhere:\n  V: Voltage, in Volts (V)\n  R: Resistance, in ohms (Ω)\n  I: Current, in Amps (A)\n  P: Power, in J\n(92 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a7922b13e370ce2e",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 5,
+     "value": "0.5"
+    },
+    {
+     "verb": "fill",
+     "el": 7,
+     "value": "12"
+    },
+    {
+     "verb": "click",
+     "el": 11
+    }
+   ]
+  },
+  "s": 2.21,
+  "chars": 901,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a7922b13e370ce2e\",\"did\":[\"- fill textbox \\\"a\\\" = \\\"0.5\\\" -> ok\",\"- fill textbox \\\"f\\\" = \\\"12\\\" -> ok\",\"- click button \\\"Calculate\\\" -> ok\"]}\nURL: https://www.endmemo.com/physics/ohmslaw.php\nTITLE: Ohm's Law Calculator -- EndMemo\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [2] button \"Search\" near \"ENDMEMO\" value=\"Search\"\n- [5] textbox \"a\" near \"Current (I):\"\n+ [5] textbox \"a\" near \"Current (I):\" value=\"0.5\"\nafter: [6] combobox \"asel\" near \"mA\" value=\"A\" options=[\"A\", \"mA\", \"kA\", \"uA\", \"boit\"]\n- [7] textbox \"f\" near \"Voltage (V):\"\n+ [7] textbox \"f\" near \"Voltage (V):\" value=\"12\"\nafter: [8] combobox \"fsel\" near \"mV\" value=\"V\" options=[\"V\", \"mV\", \"kV\", \"uV\"]\n- [9] textbox \"m\" near \"Resistance (R):\"\n+ [9] textbox \"m\" near \"Resistance (R):\" value=\"24\"\nafter: LINES THAT SAY \"resistance | ohms | 24\":\n+ Box \"m\": 24\n+ ENDMEMO\n+ Home\n+ …"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "a7922b13e370ce2e",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "24"
+    }
+   ]
+  },
+  "s": 0.05,
+  "chars": 137,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a7922b13e370ce2e\"}\n[9] textbox \"m\" near \"Resistance (R):\" value=\"24\"\nBox \"m\": 24\nENDMEMO\nHome"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "a7922b13e370ce2e",
+   "answer": "24 Ohm (Ω)",
+   "evidence": "Box \"m\": 24",
+   "params": [
+    {
+     "name": "current",
+     "value": "0.5"
+    },
+    {
+     "name": "voltage",
+     "value": "12"
+    }
+   ]
+  },
+  "s": 0.13,
+  "chars": 364,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"a7922b13e370ce2e\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.endmemo.com/physics/ohmslaw.php\nTITLE: Ohm's Law Calculator -- EndMemo\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "a7922b13e370ce2e",
+   "answer": "24",
+   "evidence": "Box \"m\": 24",
+   "params": [
+    {
+     "name": "current",
+     "value": "0.5"
+    },
+    {
+     "name": "voltage",
+     "value": "12"
+    }
+   ]
+  },
+  "s": 0.24,
+  "chars": 148,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"24\",\"evidence\":\"Box \\\"m\\\": 24\",\"url\":\"https://www.endmemo.com/physics/ohmslaw.php\",\"by\":\"you\",\"saved\":true}"
+ }
+]

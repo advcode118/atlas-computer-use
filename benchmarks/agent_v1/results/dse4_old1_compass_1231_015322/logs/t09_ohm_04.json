@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the Ohm's law calculator with 0.2 A and 9 V to find the resistance in ohms",
+   "start_url": "https://www.endmemo.com/physics/ohmslaw.php",
+   "values": {
+    "current": "0.2",
+    "voltage": "9"
+   },
+   "look": "ohm"
+  },
+  "s": 7.28,
+  "chars": 177,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"45\",\"evidence\":\"Box \\\"m\\\": 45\",\"url\":\"https://www.endmemo.com/physics/ohmslaw.php\",\"by\":\"saved route\",\"skill_id\":\"act_6fc85bfaf7b1a4c0\"}"
+ }
+]

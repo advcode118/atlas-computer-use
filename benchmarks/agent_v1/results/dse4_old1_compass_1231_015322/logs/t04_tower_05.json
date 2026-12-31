@@ -1,0 +1,164 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the building Taipei 101 on skyscrapercenter.com and find its height in metres to the architectural top.",
+   "start_url": "https://www.skyscrapercenter.com/",
+   "values": {
+    "building": "Taipei 101"
+   },
+   "look": "architectural top"
+  },
+  "s": 70.0,
+  "chars": 3502,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2c47b9e437f11fc9\",\"saved_steps\":{\"for\":\"Look up the building {building} on skyscrapercenter.com and find how many floors it has above ground\",\"done_with\":{\"building\":\"Taipei 101\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.skyscrapercenter.com/building/taipei-101/451\nTITLE: The Shard - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] tab \"News\" near \"Overview\"\n[12] link \"© Terri Meyer Boake\" href=//images.skyscrapercenter.com/building/shard_ext_overall2_(c…\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext_overall2_(c)te\" href=//images.skyscrapercenter.com/building/shard_ext_overall2_(c)terrimeyerboake.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext_overall1_(c)te\" href=//images.skyscrapercenter.com/building/shard_ext_overall1_(c)terrimeyerboake-0.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/the-shard_daniel-taylor1\" href=//images.skyscrapercenter.com/building/the-shard_daniel-taylor1.jpg\n[16] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext-top1_(c)philol\" href=//images.skyscrapercenter.com/building/shard_ext-top1_(c)philoldfield.jpg\n[19] link \"CVU DRAWING\"\n[20] link \"FACTS\"\n[21] img \"Login\" near \"METRICS\"\n[22] img \"The Shard\" near \"HEIGHT\"\n[23] link \"BY LOCATION\"\n[24] img \"Login\" near \"BY FUNCTION\"\n[25] img \"Login\" near \"BY MATERIAL\"\n[26] button \"2000 Proposed 2009 Construction Start 2013 Completed\"\n[27] link \"CVU MEMBER COMPANIES INVOLVED\" near \"ALL COMPANIES INVOLVED\"\n[29] link \"WSP Group\" href=/company/631\n[30] link \"Robert Bird Group\" href=/company/2044\n[31] link \"Arup\" href=/company/567\n[50] link \"See more\"\n[62] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\n217\nGLOBAL\nHEIGHT RANK\nThe Shard\nLondon\n METRICS\n HEIGHT\n1\nTo Tip:\n306 m / 1,004 ft\n2\nArchitectural:\n306 m / 1,004 ft\n3\nOccupied:\n244.3 m / 802 ft\n1\n2\n3\n   FLOORS\nAbove Ground\n73\nBelow Ground\n3\nRankings\nBY LOCATION\nBY FUNCTION\nBY MATERIAL\n#\n217\nTallest in the World\n#\n8\nTallest in Europe\n#\n1\nTallest in United Kingdom\n#\n1\nTallest in London\nConstruction Schedule\n2000\nProposed\n2009\nConstruction Start\n2013\nCompleted\nCVU MEMBER COMPANIES INVOLVED\nALL COMPANIES INVOLVED\nStructural Engineer\nDesign \nWSP Group\nEngineer of Record \nRobert Bird Group\nMEP Engineer\nDesign \nArup\nProject Manager \nTurner & Townsend\nOther Consultant \nAcoustics\nWSP Group\nCost\nalinea Consulting; AECOM\nFaçade \nConnell Mott MacDonald; Permasteelisa Group\nFire\nArup; WSP | Parsons Brinckerhoff\nGeotechnical\nWSP Group\nQuantity Surveyor\nDavis Langdon\nTraffic\nWSP Group\nVertical Transportation\nLerch Bates Europe\nWind\nRWDI\nMaterial Supplier \nConstruction Hoists\nAlimak Hek\nElevator\nKONE\nFaçade Maintenance Equipmen\n…(further down)\nCVU Awards & Distinctions\nBest Tall Building, by Region 2013 Winner\n2013 CVU Awards\nGlobal News\n…(further down)\nCTBUH In The Media: The Future of Skyscrapers: A Mile High, Slimmer Than Ever and Made from Wood\nHistory does not want for dizzying fantasies of tall buildings. From the Tower of Babel onwards, humanity has dreamed of ever-more wondrous skyscrapers, whether we...\nSee more\nLearn more about the Council on Vertical Urbanism\n…(more text below)\n(No line says \"architectural top\".)\n(40 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "2c47b9e437f11fc9",
+   "steps": [
+    {
+     "verb": "wait",
+     "value": "3"
+    }
+   ]
+  },
+  "s": 3.39,
+  "chars": 269,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2c47b9e437f11fc9\",\"did\":[\"- wait = \\\"3\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/taipei-101/451\nTITLE: The Shard - The Skyscraper Center\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "2c47b9e437f11fc9",
+   "steps": [
+    {
+     "verb": "goto",
+     "el": -1,
+     "value": "https://www.skyscrapercenter.com/building/taipei-101/451"
+    },
+    {
+     "verb": "wait",
+     "value": "3"
+    }
+   ]
+  },
+  "s": 4.49,
+  "chars": 347,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"2c47b9e437f11fc9\",\"did\":[\"- goto = \\\"https://www.skyscrapercenter.com/building/taipei-101/451\\\" -> ok\",\"- wait = \\\"3\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/taipei-101/451\nTITLE: The Shard - The Skyscraper Center\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up Taipei 101 building on skyscrapercenter.com",
+   "start_url": "https://www.skyscrapercenter.com/",
+   "values": {
+    "building": "Taipei 101"
+   },
+   "look": "Taipei",
+   "skill_id": "new"
+  },
+  "s": 2.92,
+  "chars": 1861,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4e432904145af107\"}\nURL: https://www.skyscrapercenter.com/\nTITLE: The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] img \"Shanghai Skyline\"\n[10] link \"Building Details\" near \"Building Data\" href=/explore-data\n[11] link \"View Data\" near \"Building Data\" href=/explore-data\n[12] link \"Tallest Buildings\" href=/buildings\n[13] link \"View Data\" near \"Tallest Buildings\" href=/buildings\n[14] img \"Building Criteria\" near \"Building Criteria & Standards\"\n[15] link \"View Criteria\" near \"Building Criteria & Standards\" href=/criteria\n[16] link \"ARC by Crown Group\" href=/building/arc-by-crown-group/14209\n[38] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nExplore the World of Skyscrapers\nIndexing millions of data points across thousands of individual skyscrapers, this interactive database from the Council on Vertical Urbanism allows both professional and non-professional users to access all official information on these modern marvels of engineering.\nBuilding Data\nAccess detailed information on thousands of individual skyscrapers around the world, and even create custom lists, graphs, and maps.\nView Data\nTallest Buildings\nDiscover the tallest structures on the planet— organized by city, country, region, function, material, and more.\nView Data\nBuilding Criteria & Standards\nLearn about the Council for Vertical Urbanism's process for determining official building heights and rankings.\nView Criteria\nIconic Skyscrapers\nExplore stunning architectural marvels worldwide.\nSYDNEY\nARC by Crown Group\nPARRAMATTA\n6 & 8 Parramatta Square\nMELBOURNE\nEureka Tower\nNEW YORK CITY\nOne Vanderbilt Avenue\nBrowse by location\nIf you'd rather e\n…(more text below)\n(No line says \"Taipei\".)\n(27 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "4e432904145af107",
+   "steps": [
+    {
+     "verb": "see",
+     "el": -1,
+     "value": ""
+    }
+   ]
+  },
+  "s": 0.15,
+  "chars": 339,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4e432904145af107\",\"picture\":\"1280x898 of the 1280x1600 window, from 0,0; for what is below it give the value \\\"0,898,1280x702\\\"; 3 images of this page could not be loaded any more, so a blank place or another picture may be wrong (act_start with picture=true loads them from the start)\"}\n[image]"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up Taipei 101 building on skyscrapercenter.com",
+   "start_url": "https://www.skyscrapercenter.com/building/taipei-101/451",
+   "values": {
+    "building": "Taipei 101"
+   },
+   "look": "Architectural",
+   "skill_id": "new"
+  },
+  "s": 3.64,
+  "chars": 1422,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"7ca1b318ecd4c158\"}\nURL: https://www.skyscrapercenter.com/building/taipei-101/451\nTITLE: The Shard - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] tab \"News\" near \"Overview\"\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext_overall2_(c)te\" href=//images.skyscrapercenter.com/building/shard_ext_overall2_(c)terrimeyerboake.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext_overall1_(c)te\" href=//images.skyscrapercenter.com/building/shard_ext_overall1_(c)terrimeyerboake-0.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/the-shard_daniel-taylor1\" href=//images.skyscrapercenter.com/building/the-shard_daniel-taylor1.jpg\n[16] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext-top1_(c)philol\" href=//images.skyscrapercenter.com/building/shard_ext-top1_(c)philoldfield.jpg\n[26] button \"2000 Proposed 2009 Construction Start 2013 Completed\"\n[27] link \"CVU MEMBER COMPANIES INVOLVED\" near \"ALL COMPANIES INVOLVED\"\n[62] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\n217\nGLOBAL\nHEIGHT RANK\nThe Shard\nLondon\n METRICS\n HEIGHT\n1\nTo Tip:\n306 m / 1,004 ft\n2\nArchitectural:\n…\nLINES THAT SAY \"Architectural\":\n306 m / 1,004 ft\n2\nArchitectural:\n306 m / 1,004 ft\n3\n(53 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Search for Taipei 101 building",
+   "start_url": "https://www.skyscrapercenter.com/buildings",
+   "values": {
+    "building": "Taipei 101"
+   },
+   "look": "Taipei",
+   "skill_id": "new"
+  },
+  "s": 3.72,
+  "chars": 1536,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"62330dcaf4745370\"}\nURL: https://www.skyscrapercenter.com/buildings\nTITLE: The 100 Tallest Completed Buildings in the World in 2026 - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[4] link \"Buildings\"\n[11] combobox \"status\" near \"Completed\" value=\"Completed\" options=[\"Completed\", \"Under Construction\", \"Proposed\", \"Future\", \"Demolished\"]\n[12] combobox \"material\" near \"All Materials\" value=\"All Materials\" options=[\"All Materials\", \"Composite\", \"Mixed-Material\", \"All-Concrete\", \"All-Steel\", \"Timber\"]\n[13] combobox \"function\" near \"All Functions\" value=\"All Functions\" options=[\"All Functions\", \"All-Residential\", \"All-Office\", \"All-Hotel\", \"Mixed-Use\"]\n[14] combobox \"location\" value=\"the World\" options=[\"the World\", \"Argentina\", \"Buenos Aires\", \"Australia\", \"Brisbane\", \"Gold Coast\"] (107 in all)\n[15] combobox \"year\" value=\"2026\" options=[\"2026\", \"2025\", \"2024\", \"2023\", \"2022\", \"2021\"] (142 in all)\n[41] link \"TAIPEI 101\" href=/building/taipei-101/117\n[42] link \"Taipei\"\n[85] link \"Marina 101\" href=/building/marina-101/207\n[95] link \"Zijin Financial Building\" href=/building/zijin-financial-building/24137\n[139] link \"Empire State Building\" href=/building/empire-state-building/261\n[159] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nTallest Buildings\nUse the filters below to create a tallest buildings list. To create detailed lists and outpu\n…\nLINES THAT SAY \"Taipei\":\nOffice\n11\nTAIPEI 101\nTaipei\n2004\n508 m / 1,667 ft\n(148 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up TAIPEI 101 building height to the architectural top in metres",
+   "start_url": "https://www.skyscrapercenter.com/building/taipei-101/117",
+   "values": {
+    "building": "TAIPEI 101"
+   },
+   "look": "Architectural",
+   "skill_id": "new"
+  },
+  "s": 3.04,
+  "chars": 1566,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"130eebe66b2fb695\"}\nURL: https://www.skyscrapercenter.com/building/taipei-101/117\nTITLE: TAIPEI 101 - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] tab \"News\" near \"Overview\"\n[12] link \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)taipeifinancial.jpg\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)ta\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main2_(c)taipeifinancial.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/tp101.jpg'></a></small>\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tp101.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/tapei101_ext-main_(c)tai\" near \"© Taipei Financial Center Corporation / CTBUH\" href=//images.skyscrapercenter.com/building/tapei101_ext-main_(c)taipeifinancial.jpg\n[26] button \"Previous\" near \"1997\" disabled\n[27] button \"1997 Proposed 1999 Construction Start 2004 Completed 2009 Retrofit Start 2011 Re\"\n[28] button \"Next\" near \"Previous\"\n[59] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\n11\nGLOBAL\nHEIGHT RANK\nTAIPEI 101\nTaipei\nOverview\nAbout\nNews\n© Taipei Financial Center Corporation / CTBUH\nCVU \n…\nLINES THAT SAY \"Architectural\":\n508 m / 1,667 ft\n2\nArchitectural:\n508 m / 1,667 ft\n3\n(49 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "130eebe66b2fb695",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "Architectural"
+    }
+   ]
+  },
+  "s": 0.03,
+  "chars": 115,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"130eebe66b2fb695\"}\n508 m / 1,667 ft\n2\nArchitectural:\n508 m / 1,667 ft\n3"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "130eebe66b2fb695",
+   "answer": "508 m",
+   "evidence": "Architectural: 508 m / 1,667 ft",
+   "params": [
+    {
+     "name": "building",
+     "value": "TAIPEI 101"
+    },
+    {
+     "name": "url",
+     "value": "https://www.skyscrapercenter.com/building/taipei-101/117"
+    }
+   ]
+  },
+  "s": 0.17,
+  "chars": 182,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"508 m\",\"evidence\":\"Architectural: 508 m / 1,667 ft\",\"url\":\"https://www.skyscrapercenter.com/building/taipei-101/117\",\"by\":\"you\",\"saved\":true}"
+ }
+]

@@ -1,0 +1,175 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up the building The Shard on skyscrapercenter.com and find how many floors it has above ground.",
+   "start_url": "https://www.skyscrapercenter.com/",
+   "values": {
+    "building": "The Shard"
+   }
+  },
+  "s": 10.08,
+  "chars": 1814,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"de12c0bbddfef883\"}\nURL: https://www.skyscrapercenter.com/\nTITLE: The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] img \"Shanghai Skyline\"\n[10] link \"Building Details\" near \"Building Data\" href=/explore-data\n[11] link \"View Data\" near \"Building Data\" href=/explore-data\n[12] link \"Tallest Buildings\" href=/buildings\n[13] link \"View Data\" near \"Tallest Buildings\" href=/buildings\n[14] img \"Building Criteria\" near \"Building Criteria & Standards\"\n[15] link \"View Criteria\" near \"Building Criteria & Standards\" href=/criteria\n[16] link \"Trinity\" href=/building/trinity/22902\n[38] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nExplore the World of Skyscrapers\nIndexing millions of data points across thousands of individual skyscrapers, this interactive database from the Council on Vertical Urbanism allows both professional and non-professional users to access all official information on these modern marvels of engineering.\nBuilding Data\nAccess detailed information on thousands of individual skyscrapers around the world, and even create custom lists, graphs, and maps.\nView Data\nTallest Buildings\nDiscover the tallest structures on the planet— organized by city, country, region, function, material, and more.\nView Data\nBuilding Criteria & Standards\nLearn about the Council for Vertical Urbanism's process for determining official building heights and rankings.\nView Criteria\nIconic Skyscrapers\nExplore stunning architectural marvels worldwide.\nPUTEAUX\nTrinity\nROTTERDAM\nThe Red Apple\nSINGAPORE\nThe Interlace\nABU DHABI\nCapital Gate Tower\nBrowse by location\nIf you'd rather explore skyscrapers by city \n…(more text below)\n(27 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "de12c0bbddfef883",
+   "steps": [
+    {
+     "verb": "goto",
+     "value": "https://www.skyscrapercenter.com/building/the-shard/369",
+     "el": -1
+    }
+   ]
+  },
+  "s": 1.53,
+  "chars": 2691,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"de12c0bbddfef883\",\"did\":[\"- goto = \\\"https://www.skyscrapercenter.com/building/the-shard/369\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/the-shard/369\nTITLE: Rose Rayhaan by Rotana - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[0] link \"Login\"\n[2] link \"Skyscraper Center Logo\"\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] link \"© Marshall Gerometta CTBUH\" href=//images.skyscrapercenter.com/building/p3050869a.jpg\n[12] link \"<small> <a href='//images.skyscrapercenter.com/building/p3050869a.jpg'></a></sma\" href=//images.skyscrapercenter.com/building/p3050869a.jpg\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/roserayhaan_ext-overallm\" href=//images.skyscrapercenter.com/building/roserayhaan_ext-overallmain_(c)khatibalami.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/db0026.jpg'></a></small>\" href=//images.skyscrapercenter.com/building/db0026.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/rose-rayhaan-by-rotana_t\" href=//images.skyscrapercenter.com/building/rose-rayhaan-by-rotana_terri-meyer-boake6.jpg\n[18] link \"CVU DRAWING\"\n[19] link \"FACTS\"\n[20] img \"Login\" near \"METRICS\"\n[21] img \"Rose Rayhaan by Rotana\" near \"HEIGHT\"\n[22] link \"BY LOCATION\"\n[23] img \"Login\" near \"BY FUNCTION\"\n[24] img \"Login\" near \"BY MATERIAL\"\n[25] button \"2004 Construction Start 2007 Completed\"\n[26] link \"CVU MEMBER COMPANIES INVOLVED\" near \"ALL COMPANIES INVOLVED\"\n[28] link \"Schüco\" href=/company/10091\n[29] link \"KONE\" href=/company/2152\n[30] link \"Dow Corning Corporation\" href=/company/5528\n[42] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\n130\nGLOBAL\nHEIGHT RANK\nRose Rayhaan by Rotana\nDubai\n METRICS\n HEIGHT\n1\nTo Tip:\n333 m / 1,093 ft\n2\nArchitectural:\n333 m / 1,093 ft\n3\nOccupied:\n237.1 m / 778 ft\n1\n2\n3\n   FLOORS\nAbove Ground\n71\nBelow Ground\n1\nRankings\nBY LOCATION\nBY FUNCTION\nBY MATERIAL\n#\n130\nTallest in the World\n#\n26\nTallest in Middle East\n#\n23\nTallest in United Arab Emirates\n#\n21\nTallest in Dubai\nConstruction Schedule\n2004\nConstruction Start\n2007\nCompleted\nCVU MEMBER COMPANIES INVOLVED\nALL COMPANIES INVOLVED\nMaterial Supplier \nCladding\nSchüco\nElevator\nKONE\nSealants\nDow Corning Corporation\nLearn more about the Council on Vertical Urbanism\nDiscover how vertical living is shaping the next generation of urban environments. Explore insights, research, and global leadership in vertical urban development\nLearn More \n© 2026 Council on Vertical Urbanism\nWe use cookies to improve your experience on our website. Review our Privacy Policy for more information.\nAllow cookies\n(21 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "de12c0bbddfef883",
+   "steps": [
+    {
+     "verb": "goto",
+     "value": "https://www.skyscrapercenter.com/buildings",
+     "el": -1
+    }
+   ]
+  },
+  "s": 0.49,
+  "chars": 1251,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"de12c0bbddfef883\",\"note\":\"the site takes no more requests from here for now (too many in a short time). Wait some minutes, or use another source\",\"did\":[\"- goto = \\\"https://www.skyscrapercenter.com/buildings\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/buildings\nTITLE: Access denied | www.skyscrapercenter.com used Cloudflare to restrict access | www.skyscrapercenter.com | Cloudflare\nELEMENTS (use the number in `el`):\n[0] link \"this troubleshooting page\" href=https://developers.cloudflare.com/support/troubleshooting/ht…\n[1] button \"Yes\" near \"Was this page helpful? Yes No\"\n[2] button \"No\" near \"Was this page helpful? Yes No\"\n[3] button \"Click to reveal\" near \"Your IP: Click to reveal •\"\n[4] link \"Cloudflare\" href=https://www.cloudflare.com/5xx-error-landing\nPAGE TEXT:\nError 1015 Ray ID: a725a7163800cdaf • 2026-12-31 01:53:48 UTC\nWhat happened?\nThe owner of this website (www.skyscrapercenter.com) has banned you temporarily from accessing this website.\nPlease see this troubleshooting page for more details.\nWas this page helpful? Yes No\nCloudflare Ray ID: a725a7163800cdaf • Your IP: Click to reveal • Performance & security by Cloudflare\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "de12c0bbddfef883",
+   "steps": [
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "wait",
+     "value": "5"
+    },
+    {
+     "verb": "goto",
+     "value": "https://www.skyscrapercenter.com/buildings",
+     "el": -1
+    }
+   ]
+  },
+  "s": 18.95,
+  "chars": 3988,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"de12c0bbddfef883\",\"did\":[\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- wait = \\\"5\\\" -> ok\",\"- goto = \\\"https://www.skyscrapercenter.com/buildings\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/buildings\nTITLE: The 100 Tallest Completed Buildings in the World in 2026 - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[6] link \"Companies\"\n[9] link \"Explore Data\" near \"Use the filters below to create a tallest buildings list. To\"\n[10] link \"CVU Height Criteria\" near \"Use the filters below to create a tallest buildings list. To\"\n[11] combobox \"status\" near \"Completed\" value=\"Completed\" options=[\"Completed\", \"Under Construction\", \"Proposed\", \"Future\", \"Demolished\"]\n[12] combobox \"material\" near \"All Materials\" value=\"All Materials\" options=[\"All Materials\", \"Composite\", \"Mixed-Material\", \"All-Concrete\", \"All-Steel\", \"Timber\"]\n[13] combobox \"function\" near \"All Functions\" value=\"All Functions\" options=[\"All Functions\", \"All-Residential\", \"All-Office\", \"All-Hotel\", \"Mixed-Use\"]\n[14] combobox \"location\" value=\"the World\" options=[\"the World\", \"Argentina\", \"Buenos Aires\", \"Australia\", \"Brisbane\", \"Gold Coast\"] (107 in all)\n[15] combobox \"year\" value=\"2026\" options=[\"2026\", \"2025\", \"2024\", \"2023\", \"2022\", \"2021\"] (142 in all)\n[16] link \"\" near \"COMPLETION\" href=https://ctbuh.org/resource/height#tab-building-status\n[21] link \"Burj Khalifa\" href=/building/burj-khalifa/3\n[45] link \"International Commerce Centre\" href=/building/international-commerce-centre/137\n[53] link \"Vincom Landmark 81\" href=/building/vincom-landmark-81/18192\n[95] link \"Zijin Financial Building\" href=/building/zijin-financial-building/24137\n[139] link \"Empire State Building\" href=/building/empire-state-building/261\n[159] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nTallest Buildings\nUse the filters below to create a tallest buildings list. To create detailed lists and outputs, use the Explore Data tool.\nFull definitions can be found in the CVU Height Criteria.\nThe 100 Tallest \n, \n, \nBuildings in \nin \nRANK\nNAME\nCITY\nSTATUS\nCOMPLETION\nHEIGHT\nFLOORS\nMATERIAL\nFUNCTION\n1\nBurj Khalifa\nDubai\n2010\n828 m / 2,717 ft\n163\nSteel Over Concrete\nOffice / Residential / Hotel\n2\nMenara Merdeka Maybank\nKuala Lumpur\n2023\n679 m / 2,227 ft\n118\nConcrete-Steel Composite\nHotel / Serviced Apartments / Office\n3\nShanghai Tower\nShanghai\n2015\n632 m / 2,073 ft\n128\nConcrete-Steel Composite\nHotel / Office\n4\nMakkah Royal Clock Tower\nMecca\n2012\n601 m / 1,972 ft\n120\nSteel Over Concrete\nServiced Apartments / Hotel / Retail\n5\nPing An Finance Center\nShenzhen\n2017\n599 m / 1,965 ft\n115\nConcrete-Steel Composite\nOffice\n6\nLotte World Tower\nSeoul\n2017\n555 m / 1,819 ft\n123\nConcrete-Steel Composite\nHotel / Residential / Office / Retail\n7\nOne World Trade Center\nNew York City\n…(further down)\n94\nConcrete-Steel Composite\nOffice\n8\n…(further down)\n111\nComposite\nHotel / Residential / Office\n8\n…(further down)\n97\nConcrete-Steel Composite\nHotel / Serviced Apartments / Office\n10\n…(further down)\n109\nConcrete-Steel Composite\nOffice\n11\n…(further down)\n101\nComposite\nOffice\n12\n…(further down)\n101\nConcrete-Steel Composite\nHotel / Office\n13\nInternational Commerce Centre\nHong Kong\n2010\n…(further down)\n108\nConcrete-Steel Composite\nHotel / Office\n14\n…(further down)\n101\nConcrete-Steel Composite\nHotel / Serviced Apartments / Office\n15\n…(further down)\n87\nConcrete-Steel Composite\nOffice\n17\n…(further down)\n81\nConcrete-Steel Composite\nHotel / Residential\n18\n…(further down)\n98\nConcrete-Steel Composite\nHotel / Office\n19\n…(further down)\n95\nConcrete-Steel Composite\nOffice\n20\n…(further down)\n94\nConcrete-Steel Composite\nHotel / Office\n21\n…(further down)\n88\nConcrete-Steel Composite\nOffice\n21\n…(further down)\nConcrete-Steel Composite\n…(further down)\n38\nZijin Financial Building\nNanjing\n2025\n…(further down)\n60\nEmpire State Building\nNew York City\n1931\n…(more text below)\n(143 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "de12c0bbddfef883",
+   "steps": [
+    {
+     "verb": "press",
+     "value": "End",
+     "el": -1
+    },
+    {
+     "verb": "see",
+     "el": -1,
+     "value": ""
+    }
+   ]
+  },
+  "s": 0.98,
+  "chars": 2162,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"de12c0bbddfef883\",\"did\":[\"- press = \\\"End\\\" -> ok\"],\"picture\":\"1280x898 of the 1280x1600 window, from 0,0; for what is below it give the value \\\"0,898,1280x702\\\"; 19 images of this page could not be loaded any more, so a blank place or another picture may be wrong (act_start with picture=true loads them from the start)\"}\nURL: https://www.skyscrapercenter.com/buildings\nTITLE: The 100 Tallest Completed Buildings in the World in 2026 - The Skyscraper Center\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [95] link \"Zijin Financial Building\" href=/building/zijin-financial-building/24137\n- [139] link \"Empire State Building\" href=/building/empire-state-building/261\n- [159] button \"Allow cookies\"\n+ [114] link \"Empire State Building\" href=/building/empire-state-building/261\n+ [154] button \"Allow cookies\"\nafter: …(further down)\n- 101\nafter: Hotel / Office\n- 13\n- International Commerce Centre\n- Hong Kong\n- 2010\n- …(further down)\n- 108\n- Concrete-Steel Composite\n- Hotel / Office\n- 14\n- …(further down)\n- 101\n- Concrete-Steel Composite\n- Hotel / Serviced Apartments / Office\n- 15\n- …(further down)\n- 87\n- Concrete-Steel Composite\n- Office\n- 17\n- …(further down)\n- 81\n- Concrete-Steel Composite\n- Hotel / Residential\n- 18\n- …(further down)\n- 98\n- Concrete-Steel Composite\n- Hotel / Office\n- 19\n- …(further down)\n- 95\n- Concrete-Steel Composite\n- Office\n- 20\n- …(further down)\n- 94\n- Concrete-Steel Composite\n- Hotel / Office\n- 21\n- …(further down)\n- 88\n- Concrete-Steel Composite\n- Office\n- 21\n- …(further down)\n- Concrete-Steel Composite\nafter: 1931\n+ …(further down)\n+ Emirates Tower One\n+ Dubai\n+ 2000\n+ 355 m / 1,163 ft\n+ 54\n+ Composite\n+ Office\n+ 88\n+ Raffles City Chongqing T3N\n+ Chongqing\n+ 2019\n+ 354 m / 1,163 ft\n+ 79\n+ Concrete-Steel Composite\n+ Residential / Retail\n+ 88\n+ Raffles City Chongqing T4N\n+ Chongqing\n+ 2019\n+ 354 m / 1,163 ft\n+ 74\n+ Concrete-Steel Composite\n+ Hotel / Office / Retail\n+ 90\n+ OKO - Residential Tower\n+ Moscow\n+ 2015\n+ 354 m / 1,162 ft\n+ 90\n+ All-Concrete\n+ Residential / Serviced Apartments / Hotel\n+ …(further down)\n+ HEIGHT\n+ FLOORS\n+ MATERIAL\n+ FUNCTION\n[image]"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "de12c0bbddfef883",
+   "steps": [
+    {
+     "verb": "press",
+     "value": "Home",
+     "el": -1
+    },
+    {
+     "verb": "scroll",
+     "el": -1,
+     "value": "Shard"
+    }
+   ]
+  },
+  "s": 4.95,
+  "chars": 1981,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"de12c0bbddfef883\",\"did\":[\"- press = \\\"Home\\\" -> ok\",\"- scroll = \\\"Shard\\\" -> FAILED: Locator.scroll_into_view_if_needed: Timeout 4000ms exceeded.\"]}\nURL: https://www.skyscrapercenter.com/buildings\nTITLE: The 100 Tallest Completed Buildings in the World in 2026 - The Skyscraper Center\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\nafter: [95] link \"Zijin Financial Building\" href=/building/zijin-financial-building/24137\n- [114] link \"Empire State Building\" href=/building/empire-state-building/261\n- [154] button \"Allow cookies\"\n+ [139] link \"Empire State Building\" href=/building/empire-state-building/261\n+ [159] button \"Allow cookies\"\nafter: …(further down)\n+ 101\nafter: Hotel / Office\n+ 13\n+ International Commerce Centre\n+ Hong Kong\n+ 2010\n+ …(further down)\n+ 108\n+ Concrete-Steel Composite\n+ Hotel / Office\n+ 14\n+ …(further down)\n+ 101\n+ Concrete-Steel Composite\n+ Hotel / Serviced Apartments / Office\n+ 15\n+ …(further down)\n+ 87\n+ Concrete-Steel Composite\n+ Office\n+ 17\n+ …(further down)\n+ 81\n+ Concrete-Steel Composite\n+ Hotel / Residential\n+ 18\n+ …(further down)\n+ 98\n+ Concrete-Steel Composite\n+ Hotel / Office\n+ 19\n+ …(further down)\n+ 95\n+ Concrete-Steel Composite\n+ Office\n+ 20\n+ …(further down)\n+ 94\n+ Concrete-Steel Composite\n+ Hotel / Office\n+ 21\n+ …(further down)\n+ 88\n+ Concrete-Steel Composite\n+ Office\n+ 21\n+ …(further down)\n+ Concrete-Steel Composite\nafter: 1931\n- …(further down)\n- Emirates Tower One\n- Dubai\n- 2000\n- 355 m / 1,163 ft\n- 54\n- Composite\n- Office\n- 88\n- Raffles City Chongqing T3N\n- Chongqing\n- 2019\n- 354 m / 1,163 ft\n- 79\n- Concrete-Steel Composite\n- Residential / Retail\n- 88\n- Raffles City Chongqing T4N\n- Chongqing\n- 2019\n- 354 m / 1,163 ft\n- 74\n- Concrete-Steel Composite\n- Hotel / Office / Retail\n- 90\n- OKO - Residential Tower\n- Moscow\n- 2015\n- 354 m / 1,162 ft\n- 90\n- All-Concrete\n- Residential / Serviced Apartments / Hotel\n- …(further down)\n- HEIGHT\n- FLOORS\n- MATERIAL\n- FUNCTION"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "de12c0bbddfef883",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "search | Search | find | keyword"
+    }
+   ]
+  },
+  "s": 0.12,
+  "chars": 330,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"de12c0bbddfef883\"}\nOffice\nLearn more about the Council on Vertical Urbanism\nDiscover how vertical living is shaping the next generation of urban environments. Explore insights, research, and global leadership in vertical urban development\nLearn More \n© 2026 Council on Vertical Urbanism"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "de12c0bbddfef883",
+   "steps": [
+    {
+     "verb": "choose",
+     "el": 14,
+     "value": "United Kingdom"
+    }
+   ]
+  },
+  "s": 2.54,
+  "chars": 5182,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"de12c0bbddfef883\",\"did\":[\"- choose combobox \\\"location\\\" = \\\"United Kingdom\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/buildings?status=completed&material=all&function=all&location=country-united-kingdom&year=2026\nTITLE: The 100 Tallest Completed Buildings in United Kingdom in 2026 - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[4] link \"Buildings\"\n[9] link \"Explore Data\" near \"Use the filters below to create a tallest buildings list. To\"\n[10] link \"CVU Height Criteria\" near \"Use the filters below to create a tallest buildings list. To\"\n[11] combobox \"status\" near \"Completed\" value=\"Completed\" options=[\"Completed\", \"Under Construction\", \"Proposed\", \"Future\", \"Demolished\"]\n[12] combobox \"material\" near \"All Materials\" value=\"All Materials\" options=[\"All Materials\", \"Composite\", \"Mixed-Material\", \"All-Concrete\", \"All-Steel\", \"Timber\"]\n[13] combobox \"function\" near \"All Functions\" value=\"All Functions\" options=[\"All Functions\", \"All-Residential\", \"All-Office\", \"All-Hotel\", \"Mixed-Use\"]\n[14] combobox \"location\" value=\"United Kingdom\" options=[\"the World\", \"Argentina\", \"Buenos Aires\", \"Australia\", \"Brisbane\", \"Gold Coast\"] (107 in all)\n[15] combobox \"year\" value=\"2026\" options=[\"2026\", \"2025\", \"2024\", \"2023\", \"2022\", \"2021\"] (142 in all)\n[16] link \"\" near \"COMPLETION\" href=https://ctbuh.org/resource/height#tab-building-status\n[21] link \"The Shard\" href=/building/the-shard/451\n[22] link \"London\" near \"The Shard\"\n[31] link \"The Leadenhall Building\" href=/building/the-leadenhall-building/1194\n[59] link \"Trinity Islands Building D1\" href=/building/trinity-islands-building-d1/42777\n[153] link \"Square Gardens Building D\" href=/building/square-gardens-building-d/43717\n[154] link \"2 Trafalgar Way, Building 2\" href=/building/2-trafalgar-way-building-2/41385\n[155] link \"Ferry Island Building 1 North Tower\" href=/building/ferry-island-building-1-north-tower/34534\n[156] link \"Cherry Park Building A1\" href=/building/cherry-park-building-a1/39305\n[157] link \"The Willis Building\" href=/building/the-willis-building/4686\n[159] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\nTallest Buildings\nUse the filters below to create a tallest buildings list. To create detailed lists and outputs, use the Explore Data tool.\nFull definitions can be found in the CVU Height Criteria.\nPlease note that all heights shown in italics/red are estimated heights. These have been calculated based on known floor counts for the building, then extrapolated through analyzing typically hundreds of buildings of the same function on this database that do have confirmed heights. The user should be aware that non-standard building features, such as significant spires or raised entrances / podiums, may affect the accuracy of these estimations.\nWarning! Results for buildings under 150m may be incomplete.\nThe 100 Tallest \n, \n, \nBuildings in \nin \nRANK\nNAME\nCITY\nSTATUS\nCOMPLETION\nHEIGHT\nFLOORS\nMATERIAL\nFUNCTION\n1\nThe Shard\nLondon\n2013\n306 m / 1,004 ft\n73\nConcrete-Steel Composite\nResidential / Hotel / Office\n2\n22 Bishopsgate\nLondon\n2020\n278 m / 913 ft\n62\nConcrete-Steel Comp\n…(further down)\n6\nThe Leadenhall Building\nLondon\n2014\n…(further down)\n59\nConcrete-Steel Composite\nResidential\n8\n…(further down)\n51\nConcrete-Steel Composite\nOffice\n12\n…(further down)\n42\nConcrete-Steel Composite\nOffice\n13\n…(further down)\n42\nConcrete-Steel Composite\nOffice\n15\n…(further down)\n20\nTrinity Islands Building D1\nManchester\n2026\n…(further down)\n43\nComposite\nOffice\n23\n…(further down)\n52\nConcrete-Steel Composite\nResidential\n25\n…(further down)\n40\nConcrete-Steel Composite\nOffice\n29\n…(further down)\n36\nConcrete-Steel Composite\nOffice\n39\n…(further down)\n35\nComposite\nOffice\n42\n…(further down)\n30\nConcrete-Steel Composite\nOffice\n43\n…(further down)\n50\nComposite\nResidential\n46\n…(further down)\n30\nComposite\nOffice\n50\n…(further down)\n30\nConcrete-Steel Composite\nOffice\n52\n…(further down)\n30\nConcrete-Steel Composite\nOffice\n56\n…(further down)\n69\nSquare Gardens Building D\nManchester\n2024\n…(further down)\n72\n2 Trafalgar Way, Building 2\nLondon\n2026\n…(further down)\n87\nFerry Island Building 1 North Tower\nLondon\n2026\n…(further down)\n88\nCherry Park Building A1\nLondon\n2024\n…(further down)\n100\nThe Willis Building\nLondon\n2007\n…(more text below)\n(140 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\n3\nOne Canada Square\n1991\n236 m / 774 ft\n4\nLandmark Pinnacle\n2020\n233 m / 765 ft\n5\nSalesforce Tower\n2011\n230 m / 755 ft\n2014\n225 m / 737 ft\n7\nNewfoundland Place\n2020\n220 m / 721 ft\n8\nAspen at Consort Place\n2024\n216 m / 708 ft\n9\nValiant Tower\n2020\n215 m / 704 ft\n10\nOne Park Drive\n2021\n205 m / 672 ft\n11\n8 Bishopsgate\n2023\n204 m / 668 ft\n12\n25 Canada Square\n2002\n201 m / 659 ft\n13\nDeansgate Square South Tower\n2020\n201 m / 658 ft\n14\n8 Canada Square\n2002\n200 m / 655 ft\n15\nCity Tower\n2023\n199 m / 654 ft\n16\nHarcourt Gardens\n2024\n192 m / 631 ft\n56\nN/A\n17\nThe Scalpel\n2018\n190 m / 624 ft\n39\nN/A\n18\nWardian East Tower\n2020\n187 m / 614 ft\n55\nN/A\n19\nIcon Tower\n2022\n184 m / 604 ft\n2026\n183 m / 600 ft\n20\nNatWest Tower\n1980\n183 m / 600 ft\n22\nTower 42\n1980\n183 m / 600 ft\n23\nAmory Tower\n2021\n182 m / 597 ft\n…"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "de12c0bbddfef883",
+   "steps": [
+    {
+     "verb": "click",
+     "el": 21
+    }
+   ]
+  },
+  "s": 3.2,
+  "chars": 3210,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"de12c0bbddfef883\",\"did\":[\"- click link \\\"The Shard\\\" -> ok\"]}\nURL: https://www.skyscrapercenter.com/building/the-shard/451\nTITLE: The Shard - The Skyscraper Center\nELEMENTS (use the number in `el`):\n[2] link \"Skyscraper Center Logo\"\n[9] tab \"Overview\"\n[10] tab \"About\" near \"Overview\"\n[11] tab \"News\" near \"Overview\"\n[12] link \"© Terri Meyer Boake\" href=//images.skyscrapercenter.com/building/shard_ext_overall2_(c…\n[13] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext_overall2_(c)te\" href=//images.skyscrapercenter.com/building/shard_ext_overall2_(c)terrimeyerboake.jpg\n[14] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext_overall1_(c)te\" href=//images.skyscrapercenter.com/building/shard_ext_overall1_(c)terrimeyerboake-0.jpg\n[15] link \"<small> <a href='//images.skyscrapercenter.com/building/the-shard_daniel-taylor1\" href=//images.skyscrapercenter.com/building/the-shard_daniel-taylor1.jpg\n[16] link \"<small> <a href='//images.skyscrapercenter.com/building/shard_ext-top1_(c)philol\" href=//images.skyscrapercenter.com/building/shard_ext-top1_(c)philoldfield.jpg\n[19] link \"CVU DRAWING\"\n[20] link \"FACTS\"\n[21] img \"Login\" near \"METRICS\"\n[22] img \"The Shard\" near \"HEIGHT\"\n[23] link \"BY LOCATION\"\n[24] img \"Login\" near \"BY FUNCTION\"\n[25] img \"Login\" near \"BY MATERIAL\"\n[26] button \"2000 Proposed 2009 Construction Start 2013 Completed\"\n[27] link \"CVU MEMBER COMPANIES INVOLVED\" near \"ALL COMPANIES INVOLVED\"\n[29] link \"WSP Group\" href=/company/631\n[30] link \"Robert Bird Group\" href=/company/2044\n[31] link \"Arup\" href=/company/567\n[50] link \"See more\"\n[62] button \"Allow cookies\"\nPAGE TEXT:\nBuildings\nCompanies\n217\nGLOBAL\nHEIGHT RANK\nThe Shard\nLondon\n METRICS\n HEIGHT\n1\nTo Tip:\n306 m / 1,004 ft\n2\nArchitectural:\n306 m / 1,004 ft\n3\nOccupied:\n244.3 m / 802 ft\n1\n2\n3\n   FLOORS\nAbove Ground\n73\nBelow Ground\n3\nRankings\nBY LOCATION\nBY FUNCTION\nBY MATERIAL\n#\n217\nTallest in the World\n#\n8\nTallest in Europe\n#\n1\nTallest in United Kingdom\n#\n1\nTallest in London\nConstruction Schedule\n2000\nProposed\n2009\nConstruction Start\n2013\nCompleted\nCVU MEMBER COMPANIES INVOLVED\nALL COMPANIES INVOLVED\nStructural Engineer\nDesign \nWSP Group\nEngineer of Record \nRobert Bird Group\nMEP Engineer\nDesign \nArup\nProject Manager \nTurner & Townsend\nOther Consultant \nAcoustics\nWSP Group\nCost\nalinea Consulting; AECOM\nFaçade \nConnell Mott MacDonald; Permasteelisa Group\nFire\nArup; WSP | Parsons Brinckerhoff\nGeotechnical\nWSP Group\nQuantity Surveyor\nDavis Langdon\nTraffic\nWSP Group\nVertical Transportation\nLerch Bates Europe\nWind\nRWDI\nMaterial Supplier \nConstruction Hoists\nAlimak Hek\nElevator\nKONE\nFaçade Maintenance Equipmen\n…(further down)\nCVU Awards & Distinctions\nBest Tall Building, by Region 2013 Winner\n2013 CVU Awards\nGlobal News\n…(further down)\nCTBUH In The Media: The Future of Skyscrapers: A Mile High, Slimmer Than Ever and Made from Wood\nHistory does not want for dizzying fantasies of tall buildings. From the Tower of Babel onwards, humanity has dreamed of ever-more wondrous skyscrapers, whether we...\nSee more\nLearn more about the Council on Vertical Urbanism\n…(more text below)\n(40 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "de12c0bbddfef883",
+   "answer": "73",
+   "evidence": "FLOORS\nAbove Ground\n73\nBelow Ground\n3"
+  },
+  "s": 0.22,
+  "chars": 184,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"73\",\"evidence\":\"FLOORS Above Ground 73 Below Ground 3\",\"url\":\"https://www.skyscrapercenter.com/building/the-shard/451\",\"by\":\"you\",\"saved\":true}"
+ }
+]

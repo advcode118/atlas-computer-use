@@ -1,0 +1,15 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Find the technical data of copper on periodictable.com: its thermal conductivity in W/(m K)",
+   "start_url": "https://periodictable.com/",
+   "values": {
+    "element": "copper"
+   }
+  },
+  "s": 8.75,
+  "chars": 210,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"400 W/(m K)\",\"evidence\":\"Thermal Conductivity 400 W/(m K)\",\"url\":\"https://periodictable.com/Elements/029/data.html\",\"by\":\"saved route\",\"skill_id\":\"act_4edc3963ad9833ff\"}"
+ }
+]

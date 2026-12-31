@@ -1,0 +1,29 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the thermal conductivity of silver in W/(m K) on periodictable.com?",
+   "start_url": "https://periodictable.com/",
+   "values": {
+    "element": "silver",
+    "property": "thermal conductivity",
+    "unit": "W/(m K)"
+   },
+   "look": "silver thermal conductivity"
+  },
+  "s": 7.99,
+  "chars": 3224,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"a75c8bdb586e154e\",\"saved_steps\":{\"for\":\"Find the technical data of {element} on periodictable.com: its {property} in W/(m K)\",\"done_with\":{\"element\":\"silver\",\"property\":\"thermal conductivity\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://periodictable.com/Elements/047/data.html\nTITLE: Technical data for the element Silver in the Periodic Table\nELEMENTS (use the number in `el`):\n[5] link \"Silver Main Page\" near \"Li Be Silver Main Page Black White Gray B C N O F Ne\" href=../../Elements/047/index.html\n[17] link \"Silver Pictures Page\" near \"Na Mg Silver Pictures Page Al Si P S Cl Ar\" href=../../Elements/047/pictures.html\n[26] link \"Silver Isotope Data\" near \"K Ca Silver Isotope Data Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge \" href=../../Isotopes/047.107/index.html\n[145] link \"Thermal Conductivity\" near \"Thermal Conductivity 430 W/(m K)\" href=../../Properties/A/ThermalConductivity.html\n[146] link \"Thermal Expansion\" near \"Thermal Expansion 0.0000189 K-1\" href=../../Properties/A/ThermalExpansion.html\n[157] link \"Thermal Conductivity\" near \"Thermal Conductivity 430 W/(m K)\" href=../../Properties/A/ThermalConductivity.html\nPAGE TEXT:\nH\t\t\t\tHome\tBackground Color:\t\t\t\t\t\t\tHe\nLi\tBe\t\t\tSilver Main Page\tBlack White Gray\t\tB\tC\tN\tO\tF\tNe\nNa\tMg\t\t\tSilver Pictures Page\t\t\t\t\t\t\t\t\t\t\tAl\tSi\tP\tS\tCl\tAr\nK\tCa\t\t\tSilver Isotope Data\tSc\tTi\tV\tCr\tMn\tFe\tCo\tNi\tCu\tZn\tGa\tGe\tAs\tSe\tBr\tKr\nRb\tSr\t\t\t\t\t\t\t\t\t\t\t\t\t\t\tY\tZr\tNb\tMo\tTc\tRu\tRh\tPd\tAg\tCd\tIn\tSn\tSb\tTe\tI\tXe\nCs\tBa\tLa\tCe\tPr\tNd\tPm\tSm\tEu\tGd\tTb\tDy\tHo\tEr\tTm\tYb\tLu\tHf\tTa\tW\tRe\tOs\tIr\tPt\tAu\tHg\tTl\tPb\tBi\tPo\tAt\tRn\nFr\tRa\tAc\tTh\tPa\tU\tNp\tPu\tAm\tCm\tBk\tCf\tEs\tFm\tMd\tNo\tLr\tRf\tDb\tSg\tBh\tHs\tMt\tDs\tRg\tCn\tNh\tFl\tMc\tLv\tTs\tOg\nTechnical data for Silver\nClick any property name to see plots of that property for all the elements.\nOverview\nName\tSilver\nSymbol\tAg\nAtomic Number\t47\nAtomic Weight\t107.8682\nDensity\t10.49 g/cm3\nMelting Point\t961.78 °C\nBoiling Point\t2162 °C\nThermal properties\nPhase\tSolid\nMelting Point\t961.78 °C\nBoiling Point\t2162 °C\nAbsolute Melting Point\t1234.93 K\nAbsolute Boiling Point\t2435 K\nCritical Pressure\tN/A\nCritical Temperature\tN/A\nHeat of Fusion\t11.3 kJ/mol\nHeat of Vaporization\t255 kJ/mol\nSpecific Heat\t235 J/(kg K)[note]\nAdia\n…(further down)\nNeel Point N/A\nThermal Conductivity 430 W/(m K)\nThermal Expansion 0.0000189 K-1\nBulk physical properties\n…(further down)\nSpeed of Sound 2600 m/s\nThermal Conductivity 430 W/(m K)\nThermal Expansion 0.0000189 K-1\nReactivity\n…(further down)\nGroup 11\nPeriod 5\nSeries Transition Metal\nElectron Configuration [Kr]5s14d10\nColor Silver\nDiscovery\n3000 BC\n…(further down)\nElectrical Type Conductor\nElectrical Conductivity 6.2×107 S/m\nResistivity 1.6×10-8 m Ω\nSuperconducting Point N/A\n…(further down)\n109Ag 48.161%\nNotes on the properties of Silver:\nSpecific Heat: Value given for solid phase.\nUp to date, curated data provided by Mathematica's ElementData function from Wolfram Research, Inc.\nClick here to buy a book, photographic periodic table poster, card deck, or 3D print based on the images you see here!\n…(more text below)\n(No line says \"silver thermal conductivity\".)\n(154 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "a75c8bdb586e154e",
+   "answer": "430 W/(m K)",
+   "evidence": "Thermal Conductivity 430 W/(m K)"
+  },
+  "s": 0.26,
+  "chars": 181,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"430 W/(m K)\",\"evidence\":\"Thermal Conductivity 430 W/(m K)\",\"url\":\"https://periodictable.com/Elements/047/data.html\",\"by\":\"you\",\"saved\":true}"
+ }
+]

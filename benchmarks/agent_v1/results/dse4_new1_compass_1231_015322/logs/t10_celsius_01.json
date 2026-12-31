@@ -1,0 +1,135 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 77 degrees Fahrenheit to degrees Celsius using the temperature converter",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "values": {
+    "value": "77"
+   }
+  },
+  "s": 2.45,
+  "chars": 1092,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c27c07e0cb8131ec\"}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\nELEMENTS (use the number in `el`):\n[0] link \"albireo\"\n[1] button \"English\"\n[2] textbox \"F\" near \"Fahrenheit\"\n[3] button \"Convert\" near \"Fahrenheit\"\n[4] textbox \"C\" near \"Celsius\"\n[5] button \"Convert\" near \"Celsius\"\n[6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" checked\n[7] link \"Formula\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/formula.html\n[8] link \"Conversion Table\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/table.html\n[9] link \"More Converters\" near \"Formula Conversion Table More Converters\" href=../index.html\nPAGE TEXT:\nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Convert\nrounded results\nFormula Conversion Table More Converters\n© Copyright 1998 - 2020 Ch. Schlup / info@albireo.ch\n(0 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "c27c07e0cb8131ec",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 2,
+     "value": "77"
+    },
+    {
+     "verb": "click",
+     "el": 3
+    }
+   ]
+  },
+  "s": 1.6,
+  "chars": 1171,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c27c07e0cb8131ec\",\"did\":[\"- fill textbox \\\"F\\\" = \\\"77\\\" -> ok\",\"- click button \\\"Convert\\\" -> ok\"]}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\nELEMENTS (use the number in `el`):\n[0] link \"albireo\"\n[1] button \"English\"\n[2] textbox \"F\" near \"Fahrenheit\" value=\"77\"\n[3] button \"Convert\" near \"Fahrenheit\"\n[4] textbox \"C\" near \"Celsius\" value=\"25\"\n[5] button \"Convert\" near \"Celsius\"\n[6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" checked\n[7] link \"Formula\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/formula.html\n[8] link \"Conversion Table\" near \"Formula Conversion Table More Converters\" href=../temperatureconverter/table.html\n[9] link \"More Converters\" near \"Formula Conversion Table More Converters\" href=../index.html\nPAGE TEXT:\nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Convert\nrounded results\nFormula Conversion Table More Converters\n© Copyright 1998 - 2020 Ch. Schlup / info@albireo.ch\nNEW ON THE PAGE:\nBox \"C\": 25"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "c27c07e0cb8131ec",
+   "answer": "25 degrees Celsius",
+   "evidence": "NEW ON THE PAGE: Box \"C\": 25",
+   "params": [
+    {
+     "name": "value",
+     "value": "77"
+    }
+   ]
+  },
+  "s": 0.05,
+  "chars": 336,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"c27c07e0cb8131ec\",\"error\":\"not proven: the line 'NEW ON THE PAGE: Box \\\"C\\\": 25' is not on the page\"}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "c27c07e0cb8131ec",
+   "steps": [
+    {
+     "verb": "see",
+     "el": -1,
+     "value": ""
+    }
+   ]
+  },
+  "s": 0.08,
+  "chars": 338,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c27c07e0cb8131ec\",\"picture\":\"1280x898 of the 1280x1600 window, from 0,0; for what is below it give the value \\\"0,898,1280x702\\\"; 1 image of this page could not be loaded any more, so a blank place or another picture may be wrong (act_start with picture=true loads them from the start)\"}\n[image]"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "c27c07e0cb8131ec",
+   "answer": "25 degrees Celsius",
+   "evidence": "[4] textbox \"C\" near \"Celsius\" value=\"25\"",
+   "params": [
+    {
+     "name": "value",
+     "value": "77"
+    }
+   ]
+  },
+  "s": 0.04,
+  "chars": 353,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"c27c07e0cb8131ec\",\"error\":\"not proven: the line '[4] textbox \\\"C\\\" near \\\"Celsius\\\" value=\\\"25\\\"' is not on the page\"}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "c27c07e0cb8131ec",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "25"
+    }
+   ]
+  },
+  "s": 0.05,
+  "chars": 148,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"c27c07e0cb8131ec\"}\n[4] textbox \"C\" near \"Celsius\" value=\"25\"\nBox \"C\": 25\n English \nTemperature Converter"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "c27c07e0cb8131ec",
+   "answer": "25 degrees Celsius",
+   "evidence": "Box \"C\": 25",
+   "params": [
+    {
+     "name": "value",
+     "value": "77"
+    }
+   ]
+  },
+  "s": 0.08,
+  "chars": 393,
+  "text": "{\"ok\":false,\"status\":\"driving\",\"session_id\":\"c27c07e0cb8131ec\",\"error\":\"not proven: the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`\"}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\n(Rest unchanged; '-' gone, '+' new; steps=[] for all.)\n(nothing changed)"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "c27c07e0cb8131ec",
+   "answer": "25",
+   "evidence": "Box \"C\": 25",
+   "params": [
+    {
+     "name": "value",
+     "value": "77"
+    }
+   ]
+  },
+  "s": 0.2,
+  "chars": 149,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"25\",\"evidence\":\"Box \\\"C\\\": 25\",\"url\":\"https://www.albireo.ch/temperatureconverter/\",\"by\":\"you\",\"saved\":true}"
+ }
+]

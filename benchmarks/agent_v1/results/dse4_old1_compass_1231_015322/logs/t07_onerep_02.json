@@ -1,0 +1,16 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Use the one-rep max calculator: weight 225 lifted for 3 reps. What is the one-rep max?",
+   "start_url": "https://exrx.net/Calculators/OneRepMax",
+   "values": {
+    "weight": "225",
+    "reps": "3"
+   }
+  },
+  "s": 12.71,
+  "chars": 180,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"238\",\"evidence\":\"Box \\\"One-rep\\\": 238\",\"url\":\"https://exrx.net/Calculators/OneRepMax\",\"by\":\"saved route\",\"skill_id\":\"act_dfaadfbff6370ec9\"}"
+ }
+]

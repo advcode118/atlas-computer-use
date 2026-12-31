@@ -1,0 +1,48 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What is the field elevation in feet for KPDX on AirNav?",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KPDX"
+   },
+   "look": "KPDX field elevation"
+  },
+  "s": 29.78,
+  "chars": 1749,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"46b0756a1fb4137e\",\"saved_routes\":[{\"skill_id\":\"act_4e699e65e2df84a2\",\"task\":\"Find the elevation in feet above sea level of Seattle-Tacoma airport ({airport}) on AirNav.\",\"params\":[\"airport\"],\"here\":false},{\"skill_id\":\"act_e4b31eea81ba3d6b\",\"task\":\"Look up airport {airport} on AirNav and find its surveyed elevation in feet\",\"params\":[\"airport\"],\"here\":false},{\"skill_id\":\"act_d067118c6058ea10\",\"task\":\"Look up airport {airport} on airnav.com and find its surveyed elevation in feet\",\"params\":[\"airport\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.airnav.com/airports/\nTITLE: AirNav: Airport Information\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" href=/\n[1] link \"Everest Fuels\"\n[2] link \"Airports\"\n[3] link \"Navaids\"\n[4] link \"Airspace Fixes\"\n[5] link \"Aviation Fuel\"\n[6] link \"Hotels\"\n[7] link \"AIRBOSS\"\n[8] link \"iPhone App\"\n[9] link \"My AirNav\" href=/members/login?return=//my.airnav.com/my\n[10] link \"\" near \"3571 users online\" href=/members/login\n[11] textbox \"Airport ID or name\" near \"Identifier, name or city:\"\n[12] button \"submit\" type=image near \"Identifier, name or city:\"\n[14] link \"Browse by U.S. State\"\n[16] link \"Browse by country/territory\"\nPAGE TEXT:\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n3571 users online  \nAirport Information\nIdentifier, name or city: \t\t\nExamples: \tKBOS\nBOS\nVAN NUYS\t\n\tBrowse by U.S. State\nBrowse by country/territory\nAdvanced Search\nIdentifier Changes\nCopyright © AirNav, LLC. All rights reserved.\tPrivacy Policy  Contact\n(No line says \"KPDX field elevation\".)\n(8 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "46b0756a1fb4137e",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "KPDX"
+    },
+    {
+     "verb": "press",
+     "el": 11,
+     "value": "Enter"
+    }
+   ]
+  },
+  "s": 2.63,
+  "chars": 3878,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"46b0756a1fb4137e\",\"did\":[\"- fill textbox \\\"Airport ID or name\\\" = \\\"KPDX\\\" -> ok\",\"- press textbox \\\"Airport ID or name\\\" = \\\"Enter\\\" -> ok\"]}\nURL: https://www.airnav.com/airport/KPDX\nTITLE: AirNav: KPDX - Portland International Airport\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" href=/\n[1] link \"Everest Fuels\"\n[2] link \"Airports\"\n[3] link \"Navaids\"\n[4] link \"Airspace Fixes\"\n[5] link \"Aviation Fuel\"\n[6] link \"Hotels\"\n[7] link \"AIRBOSS\"\n[8] link \"iPhone App\"\n[9] link \"My AirNav\" href=/members/login?return=//my.airnav.com/my\n[10] link \"\" near \"3558 users online\" href=/members/login\n[21] link \"1\" near \"2 pages: [1] [2] (521KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00330HHOOD.PDF\n[22] link \"2\" near \"2 pages: [1] [2] (521KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00330HHOOD_C.PDF\n[23] link \"1\" near \"2 pages: [1] [2] (362KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00330KRATR.PDF\n[24] link \"2\" near \"2 pages: [1] [2] (362KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00330KRATR_C.PDF\n[26] link \"1\" near \"2 pages: [1] [2] (446KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00330TMBRS.PDF\n[27] link \"2\" near \"2 pages: [1] [2] (446KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00330TMBRS_C.PDF\n[59] link \"1\" near \"2 pages: [1] [2] (382KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00330PORTLAND.PDF\n[60] link \"2\" near \"2 pages: [1] [2] (382KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00330PORTLAND_C.PDF\n[79] img \"Area around KPDX (Portland International Airport)\"\n[83] img \"Aerial photo of KPDX (Portland International Airport)\" near \"WARNING: Photo may not be current or correct\"\n[85] img \"Diagram of KPDX (Portland International Airport)\"\n[87] textbox \"distance_from\" near \"From to KPDX\"\n[88] button \"calculatedistance\" type=image near \"From to KPDX\"\n[117] img \"World Fuel Services\" near \"FS $8.85 $6.60\"\n[132] img \"Titan\" near \"Jet A\"\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KPDX (Portland International Airport)\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n3558 users online  \nKPDX\tPortland International Airport\nPortland, Oregon, USA\t\nGOING TO PORTLAND?\nReserve a Hotel Room\nWhere will you pickup your Hertz vehicle?\n• Atlantic Aviation\n• Hertz location serving airline terminal\nFAA INFORMATION EFFECTIVE 24 DECEMBER 2026\nLocation\nFAA Identifier: \tPDX\nLat/Long: \t45-35-19.3519N 122-35-48.7299W\n45-35.322532N 122-35.812165W\n45.5887089,-122.5968694\n(estimated)\nElevation: \t30.8 ft. / 9.4 m (surveyed)\nVariation: \t16E (2010)\nFrom city: \t4 miles NE of PORTLAND, OR\nTime zone: \tUTC -8 (UTC -7 during Daylight Saving Time)\nZip code: \t97218\nAirport Operations\nAirport use: \tOpen to the public\nActivation date: \t03/1940\nControl tower: \tyes\nARTCC: \tSEATTLE CENTER\nFSS: \tMC MINNVILLE FLIGHT SERVICE STATION\nNOTAMs facility: \tPDX (NOTAM-D service available)\nAttendance: \tCONT\n…(further down)\nE94 WSFO/WSO/FW/RFC.\n- UNCONTROLLED TFC AT PEARSON FIELD VANCOUVER WA 3 NM W OF RY 10L THLD ON EXTDD CNTRLN.\n- AREA OF TWY T BTN M & E3 NOT VSB FM TWR.\n- ACFT AUTHORIZED TO UTILIZE THE NORTHWEST RAMP WILL BE TOWED TO/FROM THIS RAMP.\n…(further down)\n- PDX HAS FAC CONSTRAINTS THAT LMT ITS ABILITY TO ACCOMMODATE DIVD FLTS & MNTN THE ARPT SAFE OPN DUR IREG OPS. ACFT OPRS SHUD CTC THE ARPT DUTY MGR AT (503) 460-4236 TO COORD DIVD FLTS EXC IN THE CASE OF A DECLARED IN-FLT EMERG.\n- ACFT WITH WINGSPAN GREATER THAN 118 FEET ARE PROHIBITED FROM TURNING EASTBOUND ON TWY C FROM SOUTHWESTBOUND ON TWY F UNLESS UNDER TOW.\n- TWY A3 BTN TWY A & THE GA RAMP CLSD TO ACFT WITH WINGSPAN GTR THAN 135 FEET UNLESS UNDER TOW.\n- TWY C BTN TWY C6 AND TWY C8 CLSD TO ACFT WITH WINGSPAN GTR THAN 200 FT.\n…(more text below)\n(No line says \"KPDX field elevation\".)\n(121 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "46b0756a1fb4137e",
+   "answer": "30.8 ft",
+   "evidence": "Elevation: 30.8 ft. / 9.4 m (surveyed)"
+  },
+  "s": 0.41,
+  "chars": 170,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"30.8 ft\",\"evidence\":\"Elevation: 30.8 ft. / 9.4 m (surveyed)\",\"url\":\"https://www.airnav.com/airport/KPDX\",\"by\":\"you\",\"saved\":true}"
+ }
+]

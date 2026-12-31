@@ -1,0 +1,61 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What weekday is Switzerland's National Day in 2026? Use officeholidays.com.",
+   "start_url": "https://www.officeholidays.com/countries/",
+   "values": {
+    "country": "Switzerland",
+    "year": "2026",
+    "holiday": "National Day"
+   },
+   "look": "National Day | Switzerland | 2026"
+  },
+  "s": 5.72,
+  "chars": 1468,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"4aead546fdf653bf\",\"saved_routes\":[{\"skill_id\":\"act_1569c47ac84909ce\",\"task\":\"What weekday does {holiday} fall on in {country} in {year}, by officeholidays.com\",\"params\":[\"country\",\"holiday\",\"year\"]},{\"skill_id\":\"act_e9a59108bb26ca7f\",\"task\":\"On https://www.officeholidays.com/countries/ look up {country}'s holidays in {year} and find which day of the week {holiday} is on.\",\"params\":[\"country\",\"holiday\",\"year\"],\"here\":false}],\"hint\":\"If a saved_route matches this task, call act_start with its skill_id and values; else use act_step.\"}\nURL: https://www.officeholidays.com/countries/\nTITLE: Countries | Office Holidays\nELEMENTS (use the number in `el`):\n[0] button \"partners\" in dialog\n[1] button \"MORE OPTIONS\" in dialog\n[2] button \"DISAGREE\" in dialog\n[3] button \"AGREE\" near \"MORE OPTIONS\" in dialog\n[10] textbox \"q\"\n[15] link \"UPCOMING\" href=/upcoming/week\n[16] link \"MORE\"\n[62] link \"Comoros\"\n[152] link \"Switzerland\"\n[153] link \"There is a Day for That!\" near \"Holiday Definitions\" href=//www.thereisadayforthat.com/\nPAGE TEXT:\nPicture \"NEWSLETTER\": Office Holidays\nWe value your privacy\nWe and our partners store and/or access information on a dev\n…\nLINES THAT SAY \"National Day | Switzerland | 2026\":\n  Suriname\n  Sweden\n  Switzerland\n  Syria\n  Taiwan\n…\nTerms and Conditions\nCookie Policy\n© Copyright 2026 by Office Holidays Ltd. All rights reserved.\n1k\nShares\n(149 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "What weekday does National Day fall on in Switzerland in 2026, by officeholidays.com",
+   "values": {
+    "country": "Switzerland",
+    "holiday": "National Day",
+    "year": "2026"
+   },
+   "skill_id": "act_1569c47ac84909ce",
+   "look": "National Day | 2026 | Switzerland"
+  },
+  "s": 8.76,
+  "chars": 3520,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"74b2afa5d1c2af86\"}\nURL: https://www.officeholidays.com/countries/Switzerland\nTITLE: National Holidays in Switzerland in 2026 | Office Holidays\nELEMENTS (use the number in `el`):\n[0] button \"partners\" in dialog\n[1] button \"MORE OPTIONS\" in dialog\n[2] button \"DISAGREE\" in dialog\n[3] button \"AGREE\" near \"MORE OPTIONS\" in dialog\n[10] textbox \"q\"\n[15] link \"UPCOMING\" href=/upcoming/week\n[16] link \"MORE\"\n[19] combobox \"year\" near \"Change year\" value=\"Change year\" options=[\"2026\"] (10 in all)\n[20] combobox \"region\" near \"Change year\" value=\"Select a Canton\" options=[\"Select a Canton\", \"Aargau\", \"Appenzell Ausserrhoden\", \"Appenzell Innerrhoden\", \"Basel-Landschaft\", \"Basel-Stadt\"] (27 in all)\n[25] link \"Restoration Day Dec 31, is today!. Geneva only. Marks the restoration of the Gen\" href=/holidays/switzerland/geneva/switzerland-restoration-day\n[26] link \"The last day of the year in the Gregorian calendar is usually celebrated with pa\" href=/holidays/switzerland/glarus/new-years-eve\n[27] link \"New Year's Eve Dec 31, is today!. The last day of the year in the Gregorian cale\" href=/holidays/switzerland/glarus/new-years-eve\n[28] link \"New Year's Day is a public holiday in all countries that observe the Gregorian c\" href=/holidays/switzerland/international-new-years-day\n[107] button \"National Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[108] button \"Regional Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[109] button \"Not a Public Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\n[110] button \"Government Holiday\" near \"National Holiday Regional Holiday Not a Public Holiday Gover\"\nPAGE TEXT:\nPicture \"Thursday, Date\": 2026-01-01\nPicture \"Friday, Date\": 2026-01-02\nPicture \"Tuesday, Date\": 2026-01-06\nPicture \"Sun\n…\nLINES THAT SAY \"National Day | 2026 | Switzerland\":\nPicture \"Thursday, Date\": 2026-01-01\nPicture \"Friday, Date\": 2026-01-02\nPicture \"Tuesday, Date\": 2026-01-06\nPicture \"Sunday, Date\": 2026-03-01\nPicture \"Thursday, Date\": 2026-03-19\nPicture \"Thursday, Date\": 2026-04-02\nPicture \"Friday, Date\": 2026-04-03\nPicture \"Sunday, Date\": 2026-04-05\nPicture \"Monday, Date\": 2026-04-06\nPicture \"Monday, Date\": 2026-04-20\nPicture \"Friday, Date\": 2026-05-01\nPicture \"Sunday, Date\": 2026-05-10\nWe value your privacy\nWe and our partners store and/or access information on a device, such as cookies and process personal data, such as unique identifiers and standard information sent by a device for personalised advertising and content, advertising and content measurement, audience research and services development. With your permission we and our partners may use precise geolocation data and identification through\n…\nUPCOMING\nMORE\nNational Holidays in Switzerland in 2026\nHome Countries Switzerland\nChange year\n2027\n2026\n2025\n2024\n…\nYear Planner\nSubscribe to Calendar\n WHEN ARE THE NEXT NATIONAL HOLIDAYS IN SWITZERLAND?\nRestoration Day\nDec 31, is today!. Geneva only. Marks the restoration of the Geneva Republic after French occupation by ...\n…\nJan 1, is tomorrow. New Year's Day is a public holiday in all countries that observe the Gregorian calendar, ...\nBerchtolds Day\nJan 2, is in 2 days. The holiday commemorates Duke Berchtold V, who founded Bern, the capital of Switzerland.\nThree King's Day\nJan 6, is in 6 days. A major Christian celebration, Epiphany is celebrated on January 6th and commemorates the ...\n(110 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "74b2afa5d1c2af86",
+   "steps": [
+    {
+     "verb": "look",
+     "el": -1,
+     "value": "National Day"
+    }
+   ]
+  },
+  "s": 0.22,
+  "chars": 459,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"74b2afa5d1c2af86\"}\n[90] link \"National Day\" href=/holidays/switzerland/switzerland-national-day\nTuesday\tJun 23\tFête d'Indépendance\tRegional Holiday\tJura\nMonday\tJun 29\tSaint Peter and Saint Paul\tRegional Holiday\tGraubünden, Ticino only\nSaturday\tAug 01\tNational Day\tNational Holiday\t\nSaturday\tAug 15\tAssumption Day\tRegional Holiday\tHoliday in 13 cantons\nSaturday\tAug 15\tAssumption Day\tRegional Holiday\tSeveral cantons"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "74b2afa5d1c2af86",
+   "answer": "Saturday",
+   "evidence": "Saturday\tAug 01\tNational Day\tNational Holiday"
+  },
+  "s": 0.88,
+  "chars": 195,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"Saturday\",\"evidence\":\"Saturday Aug 01 National Day National Holiday\",\"url\":\"https://www.officeholidays.com/countries/Switzerland\",\"by\":\"you\",\"saved\":true}"
+ }
+]

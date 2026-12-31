@@ -1,0 +1,17 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Convert 64 F to C, 2 decimals on https://www.albireo.ch/temperatureconverter/",
+   "start_url": "https://www.albireo.ch/temperatureconverter/",
+   "values": {
+    "value": "64",
+    "from": "F",
+    "to": "C"
+   }
+  },
+  "s": 8.15,
+  "chars": 1195,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"638051d21903685c\",\"saved_steps\":{\"for\":\"Use the temperature converter to convert {value} degrees Fahrenheit to degrees Celsius, two decimals.\",\"done_with\":{\"value\":\"64\"}},\"hint\":\"Saved steps ran with your values. If this page answers the task, tell the user; act_done is only needed to save this wording.\"}\nURL: https://www.albireo.ch/temperatureconverter/\nTITLE: Temperature Converter - Fahrenheit and Celsius (Centigrade)\nELEMENTS (use the number in `el`):\n[1] button \"English\"\n[2] textbox \"F\" near \"Fahrenheit\" value=\"64\"\n[3] button \"Convert\" near \"Fahrenheit\"\n[4] textbox \"C\" near \"Celsius\" value=\"17.78\"\n[5] button \"Convert\" near \"Celsius\"\n[6] checkbox \"rounded\" type=checkbox near \"rounded results\" value=\"on\" unchecked\n[9] link \"More Converters\" near \"Formula Conversion Table More Converters\" href=../index.html\nPAGE TEXT:\nTemperature Converter\nFahrenheit to Celsius Conversion, Celsius to Fahrenheit Conversion\nFahrenheit\n Convert\nCelsius\n Convert\nrounded results\nFormula Conversion Table More Converters\n© Copyright 1998 - 2020 Ch. Schlup / info@albireo.ch\n(3 more elements/text omitted; use look or steps=[])\nNEW ON THE PAGE:\nBox \"C\": 17.78"
+ }
+]

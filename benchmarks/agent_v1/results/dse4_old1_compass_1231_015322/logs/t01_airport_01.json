@@ -1,0 +1,46 @@
+[
+ {
+  "tool": "act_start",
+  "args": {
+   "task": "Look up airport KBOS on airnav.com and find its surveyed elevation in feet",
+   "start_url": "https://www.airnav.com/airports/",
+   "values": {
+    "airport": "KBOS"
+   }
+  },
+  "s": 7.83,
+  "chars": 1406,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8c5260da9f253e03\"}\nURL: https://www.airnav.com/airports/\nTITLE: AirNav: Airport Information\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/\n[1] link \"Everest Fuels\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[11] textbox \"Airport ID or name\" near \"Identifier, name or city:\"\n[12] button \"submit\" type=image near \"Identifier, name or city:\"\n[22] link \"Contact\"\nPAGE TEXT:\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n3713 users online  \nAirport Information\nIdentifier, name or city: \t\t\nExamples: \tKBOS\nBOS\nVAN NUYS\t\n\tBrowse by U.S. State\nBrowse by country/territory\nAdvanced Search\nIdentifier Changes\nCopyright © AirNav, LLC. All rights reserved.\tPrivacy Policy  Contact\n(13 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_step",
+  "args": {
+   "session_id": "8c5260da9f253e03",
+   "steps": [
+    {
+     "verb": "fill",
+     "el": 11,
+     "value": "KBOS"
+    },
+    {
+     "verb": "press",
+     "el": 12
+    }
+   ]
+  },
+  "s": 3.21,
+  "chars": 4784,
+  "text": "{\"ok\":true,\"status\":\"driving\",\"session_id\":\"8c5260da9f253e03\",\"did\":[\"- fill textbox \\\"Airport ID or name\\\" = \\\"KBOS\\\" -> ok\",\"- press button \\\"submit\\\" -> ok\"]}\nURL: https://www.airnav.com/airport/KBOS\nTITLE: AirNav: KBOS - General Edward Lawrence Logan International Airport\nELEMENTS (use the number in `el`):\n[0] link \"AirNav\" href=/\n[1] link \"Duncan Aviation - Near you to keep you flying\"\n[2] link \"Airports\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[3] link \"Navaids\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[4] link \"Airspace Fixes\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[5] link \"Aviation Fuel\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\"\n[9] link \"My AirNav\" near \"Airports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS\" href=/members/login?return=//my.airnav.com/my\n[18] link \"1\" near \"2 pages: [1] [2] (375KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00058JFUND.PDF\n[19] link \"2\" near \"2 pages: [1] [2] (375KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00058JFUND_C.PDF\n[21] link \"1\" near \"2 pages: [1] [2] (616KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00058OOSHN.PDF\n[22] link \"2\" near \"2 pages: [1] [2] (616KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00058OOSHN_C.PDF\n[23] link \"1\" near \"2 pages: [1] [2] (397KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00058ROBUC.PDF\n[24] link \"2\" near \"2 pages: [1] [2] (397KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00058ROBUC_C.PDF\n[47] link \"1\" near \"2 pages: [1] [2] (416KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00058BLZZR.PDF\n[48] link \"2\" near \"2 pages: [1] [2] (416KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00058BLZZR_C.PDF\n[49] link \"1\" near \"2 pages: [1] [2] (387KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00058BRUWN.PDF\n[50] link \"2\" near \"2 pages: [1] [2] (387KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00058BRUWN_C.PDF\n[51] link \"1\" near \"2 pages: [1] [2] (388KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00058CELTK.PDF\n[52] link \"2\" near \"2 pages: [1] [2] (388KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00058CELTK_C.PDF\n[53] link \"1\" near \"2 pages: [1] [2] (400KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00058HYLND.PDF\n[54] link \"2\" near \"2 pages: [1] [2] (400KB)\" href=/depart?http://aeronav.faa.gov/d-tpp/2613/00058HYLND_C.PDF\n[67] link \"KOWD\"\n[72] link \"Loc\"\n[78] link \"Com\"\n[84] img \"Area around KBOS (General Edward Lawrence Logan International Airport)\"\n[88] img \"Aerial photo of KBOS (General Edward Lawrence Logan International Airport)\" near \"WARNING: Photo may not be current or correct\"\n[90] textbox \"distance_from\" near \"From to KBOS\"\n[91] button \"calculatedistance\" type=image near \"From to KBOS\"\n[106] img \"independent\" near \"FS $10.21 $10.57\"\n[148] link \"www.massport.com/logan-airport\" href=/airportlink?5YCD5\nPAGE TEXT:\nPicture \"WARNING: Photo may not be current or correct\": Aerial photo of KBOS (General Edward Lawrence Logan International Airport)\nAirports Navaids Airspace Fixes Aviation Fuel Hotels AIRBOSS iPhone App My AirNav\n3722 users online  \nKBOS\tGeneral Edward Lawrence Logan International Airport\nBoston, Massachusetts, USA\t\nGOING TO BOSTON?\nReserve a Hotel Room\nWhere will you pickup your Hertz vehicle?\n• Hertz location serving airline terminal\nFAA INFORMATION EFFECTIVE 24 DECEMBER 2026\nLocation\nFAA Identifier: \tBOS\nLat/Long: \t42-21-46.6000N 071-00-23.0000W\n42-21.776667N 071-00.383333W\n42.3629444,-71.0063889\n(estimated)\nElevation: \t19.1 ft. / 5.8 m (surveyed)\nVariation: \t15W (2020)\nFrom city: \t1 mile E of BOSTON, MA\nTime zone: \tUTC -5 (UTC -4 during Daylight Saving Time)\nZip code: \t02128\nAirport Operations\nAirport use: \tOpen to the public\nActivation date: \t04/1940\nControl tower: \tyes\nARTCC: \tBOSTON CENTER\nFSS: \tBRIDGEPORT FLIGHT SERVICE STATION\nNOTAMs facility: \tBOS (NOTAM-D service available)\n\n…(further down)\nFlying to General Edward Lawrence Logan International Airport? Find the distance to fly.\nFrom to KBOS\nSunrise and sunset\nTimes for 30-Dec-2026\n…(further down)\nClick for the latest NOTAMs\nNOTAMs are issued by the DoD/FAA and will open in a separate window not controlled by AirNav.\nFBO, Fuel Providers, and Aircraft Ground Support\nBusiness Name\n…(further down)\nAlternatives at nearby airports\nIMPORTANT: Note that the FBOs below are NOT at KBOS but at other nearby airports. Do not expect services from these FBOs to be available at KBOS.\nLocated at KBED\nASRI 131.525\n…(further down)\nwww.massport.com/logan-airport\nCopyright © AirNav, LLC. All rights reserved. Privacy Policy Contact\nPicture \"More info about Signature Aviation\": independent\nPicture \"KBED\": Phillips 66\n…(more text below)\n(122 more elements/text omitted; use look or steps=[])"
+ },
+ {
+  "tool": "act_done",
+  "args": {
+   "session_id": "8c5260da9f253e03",
+   "answer": "19.1 ft",
+   "evidence": "Elevation: \t19.1 ft. / 5.8 m (surveyed)"
+  },
+  "s": 0.37,
+  "chars": 170,
+  "text": "{\"ok\":true,\"status\":\"verified\",\"answer\":\"19.1 ft\",\"evidence\":\"Elevation: 19.1 ft. / 5.8 m (surveyed)\",\"url\":\"https://www.airnav.com/airport/KBOS\",\"by\":\"you\",\"saved\":true}"
+ }
+]
