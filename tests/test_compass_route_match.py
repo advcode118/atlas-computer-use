@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from compass import open_models, spend
-from compass.act_runner import READ_SCHEMA, ROUTE_SCHEMA
+from compass.act_runner import ACT_SCHEMA, READ_SCHEMA, ROUTE_SCHEMA
 from compass.engine import Compass
 from compass.values import as_written, typed_values
 from test_compass_actions import Actor, _eng
@@ -113,6 +113,15 @@ def test_the_form_an_open_model_gets():
     form = open_models.asked("route", "S", ROUTE_SCHEMA, "low", 12.0)[1]
     assert list(form["properties"])[0] == "why" and "same" in json.dumps(form) and "same" not in json.dumps(ROUTE_SCHEMA)
     assert open_models.asked("quick", "S", READ_SCHEMA, "low", 30.0) == ("S", READ_SCHEMA, "low", 30.0)
+
+
+def test_each_kind_of_turn_begins_with_its_name_and_has_steps_if_it_says_so():
+    form = open_models.asked("act", "S", ACT_SCHEMA, "low", 60.0)[1]
+    kinds = [x["properties"] for x in form["properties"]["then"]["anyOf"]]
+    assert [x["kind"]["enum"][0] for x in kinds] == ["steps", "closing", "result", "table", "worked", "impossible"] and all(list(x)[0] == "kind" for x in kinds)
+    assert [x["steps"]["minItems"] for x in kinds if "steps" in x] == [1, 1] and "minItems" not in json.dumps(ACT_SCHEMA)
+    turn = {"note": "n", "then": {"kind": "result", "answer": "5", "evidence": "It is 5", "params": []}}
+    assert open_models.understood("act", {"json": turn})["json"] == {"note": "n", "then": {"answer": "5", "evidence": "It is 5", "params": []}}
 
 
 def test_a_result_that_the_page_does_not_prove_is_none():

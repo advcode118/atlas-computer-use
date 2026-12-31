@@ -2,8 +2,9 @@
 
 Asked in the usual form, DeepSeek V4.1 Flash took whatever choice stood first: it wrote "the plural is knives" and then `null`,
 or that the page shows the answer and then an empty list of steps. Thinking first did not help and took most of the time. What
-does: no `null` among the choices, a few words on what it sees before it decides, and a plain yes or no. On the same pages it
-then read 13 of 13 results instead of 2, still none that was not there, in 0.7 s instead of 4.7 s.
+does: no `null` among the choices, each choice begins with its own name, no empty list of steps, a few words on what it sees
+before it decides, and a plain yes or no. On the same pages it then read 13 of 13 results instead of 2, still none that was not
+there, in 0.7 s instead of 4.7 s, and of 130 turns none had an empty list of steps, instead of 8.
 """
 from __future__ import annotations
 
@@ -24,11 +25,12 @@ Another item, year, amount or filter for a route without `params`, or for a step
     "read": """
 - `seen` comes first, at most 15 words: which thing or page this is, and what it says of the value asked for. `proven`: whether PAGE TEXT proves that exactly this task is complete. If it is false, `answer` and `evidence` are ""; there is no `result` null.""",
     "act": """
-- `next` comes after `note` and says what `then` is: "result" when PAGE TEXT shown now already has what the task asks for and nothing is left to do, "steps" when something is still to be done (never with an empty list), "impossible".""",
+- `then` begins with its `kind`: "result" (or "table", "worked") when PAGE TEXT shown now already has what the task asks for and nothing is left to do; "steps" when something is still to be done, "closing" when these steps finish the task (never without steps); "impossible".
+- `worked` is the number itself that comes out ("15"), never empty.""",
 }
 
 
-def _first(schema: dict[str, Any], after: str = "", **fields: dict[str, Any]) -> dict[str, Any]:
+def _first(schema: dict[str, Any], after: str = "", /, **fields: dict[str, Any]) -> dict[str, Any]:
     """The same object with ``fields`` before the rest, or right behind the field ``after``."""
     old = schema["properties"]
     head = {after: old[after]} if after else {}
@@ -48,9 +50,15 @@ def asked(name: str, system: str, schema: dict[str, Any], effort: str, most_s: f
     if name == "read":
         result = schema["properties"]["result"]
         result["anyOf"] = [x for x in result["anyOf"] if x.get("type") != "null"]
-    fields = {"route": {"why": _TEXT}, "pick": {"why": _TEXT}, "read": {"seen": _TEXT, "proven": _BOOL},
-              "act": {"next": {"type": "string", "enum": ["steps", "result", "impossible"]}}}[name]
-    return system + EXTRA[name], _first(schema, "note" if name == "act" else "", **fields), "none", most_s if most_s > LONG_S else min(most_s, QUICK_S[name])
+    if name == "act":
+        for one in schema["properties"]["then"]["anyOf"]:
+            fields = one["properties"]
+            if "steps" in fields:
+                fields["steps"]["minItems"] = 1
+            kind = "closing" if "last" in fields else "result" if "evidence" in fields and "answer" in fields else next(iter(fields))
+            one.update(_first(one, kind={"type": "string", "enum": [kind]}))
+    fields = {"route": {"why": _TEXT}, "pick": {"why": _TEXT}, "read": {"seen": _TEXT, "proven": _BOOL}, "act": {}}[name]
+    return system + EXTRA[name], _first(schema, **fields), "none", most_s if most_s > LONG_S else min(most_s, QUICK_S[name])
 
 
 def understood(name: str, reply: dict[str, Any]) -> dict[str, Any]:
@@ -58,7 +66,9 @@ def understood(name: str, reply: dict[str, Any]) -> dict[str, Any]:
     data = reply.get("json")
     if name not in EXTRA or not isinstance(data, dict):
         return reply
-    data = {k: v for k, v in data.items() if k not in ("why", "seen", "next")}
+    data = {k: v for k, v in data.items() if k not in ("why", "seen")}
+    if name == "act" and isinstance(data.get("then"), dict):
+        data["then"] = {k: v for k, v in data["then"].items() if k != "kind"}
     if name == "read" and not data.pop("proven", True):
         data["result"] = None
     return {**reply, "json": data}
