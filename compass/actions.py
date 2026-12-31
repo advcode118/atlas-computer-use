@@ -681,8 +681,8 @@ STRUCK_JS = "(said) => {" + _PRELUDE + r""" const want = low(said); let struck =
 ELSEWHERE_JS = "([said, col]) => {" + _PRELUDE + _LABEL + r""" const over = [...document.querySelectorAll('td')].filter(e => low(e.innerText) === low(said) && vis(e)).map(headOf).filter(Boolean);
   return over.length > 0 && !over.includes(low(col)); }"""
 # The row of a table in which ``line`` stands, as [the column's name, what the cell says], the answer's own cell first.
-UNDER_JS = "([answer, line]) => {" + _PRELUDE + _LABEL + r""" const flat = t => low(t).replace(/\s+/g, '');
-  const cells = [...document.querySelectorAll('td')].filter(e => low(e.innerText) === low(answer) && vis(e) && headOf(e) && flat(e.parentElement.innerText).includes(flat(line)));
+UNDER_JS = "([answer, line]) => {" + _PRELUDE + _LABEL + r""" const flat = t => low(t).replace(/\s+/g, ''); const bare = t => low(t).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  const cells = [...document.querySelectorAll('td')].filter(e => bare(e.innerText) === bare(answer) && vis(e) && headOf(e) && flat(e.parentElement.innerText).includes(flat(line)));
   if (cells.length !== 1) return [];
   return [cells[0], ...[...cells[0].parentElement.cells].filter(c => c !== cells[0] && vis(c))].map(c => [headOf(c), word(c.innerText).slice(0, 60)]); }"""
 # Does the page say this (all of these parts in one block) only in the cards of other things ("People also buy: Kettle, Stock: 4"), while its
@@ -2881,7 +2881,8 @@ class Tab:
         if len(row) < 2 or not words(row[0][0]) or any(near(w) for w in words(row[0][0])):
             return ""
         named = [(head, cell) for head, cell in row[1:] if cell and words(head) and all(w in said for w in words(head)) and _low(cell) not in _low(task)]
-        return f"{answer!r} stands under {row[0][0]!r}, and the task names {named[0][0]!r}, where this row has {named[0][1]!r}" if len(named) == 1 else ""
+        others = " and ".join(f"{head!r}, where this row has {cell!r}" for head, cell in named[:4])
+        return f"{answer!r} stands under {row[0][0]!r}, and the task names {others}" if named else ""
 
     def heads(self) -> list[tuple[str, str]]:
         """The page's headings: which kind each is ("H1"), and its words."""

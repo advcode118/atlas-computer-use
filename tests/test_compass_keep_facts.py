@@ -92,10 +92,11 @@ def _cell(answer):
     return {"done": True, "answer": answer, "evidence": "6 May Rome 28.3% 1372 Nadal"}
 
 
-def test_an_answer_under_another_column_is_questioned_once(tmp_path, site):
-    eng, actor = _eng(tmp_path, [_cell("28.3%"), _cell("1372")])
+@pytest.mark.parametrize("first", ["28.3%", "28.3"])
+def test_an_answer_under_another_column_is_questioned_once(tmp_path, site, first):
+    eng, actor = _eng(tmp_path, [_cell(first), _cell("1372")])
     r = _go(eng, site, "what was the strength (Str.) of the Rome tournament?", "/results")
-    assert r.answer == "1372" and "'28.3%' stands under 'part.', and the task names 'str.', where this row has '1372'" in actor.seen[1]
+    assert r.answer == "1372" and f"'{first}' stands under 'part.', and the task names 'str.', where this row has '1372'" in actor.seen[1]
     eng.close()
 
 
