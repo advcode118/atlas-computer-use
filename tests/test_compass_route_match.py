@@ -169,3 +169,11 @@ def test_a_key_may_be_called_down(tmp_path, shop, page):  # noqa: F811
     r = eng.act("press the down key in the town box and tell me what is picked", f"{shop.url}/list", fallback=False)
     eng.close()
     assert r.answer == "Cairns", r.metadata
+
+
+def test_choosing_a_radio_button_checks_it_and_a_wait_needs_no_exact_number(tmp_path, shop, page):  # noqa: F811
+    page("/form", """<input type=radio name=g id=a aria-label=White onchange="setTimeout(() => o.innerText = 'Group: White', 300)"><input type=radio name=g aria-label=Other><p id=o></p>""")
+    eng = _eng(tmp_path, Actor([{"steps": [("choose", ("radio", "White"), "White"), ("wait", None, ">steps")], "expect": "Group: {answer}", "answer": "x"}]))
+    r = eng.act("choose the group White and tell me which group the page shows", f"{shop.url}/form", fallback=False)
+    eng.close()
+    assert r.answer == "White" and not any(s.get("error") for s in r.metadata["trace"]["steps"]), r.metadata

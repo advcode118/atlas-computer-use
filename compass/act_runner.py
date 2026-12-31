@@ -2906,6 +2906,10 @@ class ActionRunner:
                     batch_ok = False
                     break
                 el = els.get(idx) if isinstance(idx, int) else None
+                if verb == "choose" and (el or {}).get("role") in ("radio", "checkbox"):  # no list: a choice of its own
+                    verb = "check"
+                if verb == "wait" and not re.fullmatch(r"\d+(?:\.\d+)?", value.strip()):  # ">2", "1 s"
+                    value = (re.findall(r"\d+(?:\.\d+)?", value) or ["1"])[0]
                 if verb in ("click", "double_click", "right_click") and el is None and value.strip():  # named by its text: it has no number
                     text, _, near = value.rpartition(" @ ") if " @ " in value else (value, "", "")
                     got = tab.text_el(text, near, max([*els, 0]) + 1)
