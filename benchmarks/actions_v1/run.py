@@ -199,7 +199,7 @@ if __name__ == "__main__":
         tasks_path=a.tasks,
         outdir=outdir,
         ledger_path=LEDGER,
-        cap_usd=126.9,
+        cap_usd=142.1,
         require_api_key=True,
         require_browser=True,
         require_browser_use=(a.arm == "browser_use"),
@@ -225,7 +225,7 @@ if __name__ == "__main__":
     )
     repro["expected_task_count"] = sum(len(ts) for ts in by.values())
     write_run_metadata(outdir / "metadata.json", repro)
-    led = SpendLedger(LEDGER, cap_usd=126.9)  # Alex added $30 on 25 Dec 2026
+    led = SpendLedger(LEDGER, cap_usd=142.1)  # Alex, 31 Dec 2026: about $1 more for blind set 28
     with ThreadPoolExecutor(a.workers) as ex:
         rows = [r for rs in ex.map(lambda ts: family_run(ts, a.arm, outdir, led, a.cap), by.values()) for r in rs]
     repro["evidence_hashes"] = hash_evidence_files(
