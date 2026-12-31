@@ -1,0 +1,23 @@
+all          n= 50 right= 38 wrong= 2 unsure=10 mean= 19.97s med= 13.28s p90= 47.38s $0.2735 calls=278
+first visit  n= 10 right=  8 wrong= 0 unsure= 2 mean= 24.46s med= 16.43s p90= 43.08s $0.0597 calls=71
+repeats      n= 40 right= 30 wrong= 2 unsure= 8 mean= 18.84s med= 13.17s p90= 47.38s $0.2138 calls=207
+exact        n= 10 right=  8 wrong= 0 unsure= 2 mean= 13.10s med=  8.57s p90= 20.32s $0.0262 calls=29
+same shape   n= 10 right=  8 wrong= 0 unsure= 2 mean= 25.13s med= 16.00s p90= 63.81s $0.0546 calls=59
+reworded     n= 10 right=  8 wrong= 0 unsure= 2 mean= 18.25s med= 12.69s p90= 23.19s $0.0734 calls=66
+related      n=0
+first visit: mean 1.57s of loading pages (2.8 pages), 22.89s without it
+repeats: mean 1.62s of loading pages (2.7 pages), 17.23s without it
+failure classes: first_step=10, misunderstanding=2
+failure categories: discovery=10, verification=2
+  k5_inflationtool_05 wrong action_cold class=misunderstanding failure= at=None '1985, 250.00\n1986, 272.63\n1987, 295.89\n1988, 317.24\n1989, 341.14\ | want 528.84 | 
+  k6_harvardart_01 unsure unsure class=first_step failure=turn_limit at=None None | want 66.9 | stopped after sending data: turn_limit
+  k6_harvardart_02 unsure unsure class=first_step failure=stuck at=None None | want 66.9 | stopped after sending data: stuck
+  k6_harvardart_03 unsure unsure class=first_step failure=gave_up at=None None | want 65.4 | stopped after sending data: impossible: The collections search for Canaletto shows 0 objec
+  k6_harvardart_04 unsure unsure class=first_step failure=gave_up at=None None | want 40.7 | stopped after sending data: impossible: The returned list shows only object numbers; to fi
+  k6_harvardart_05 unsure unsure class=first_step failure=stuck at=None None | want 72.4 | stopped after sending data: stuck
+  k7_tennis_05 wrong action_cold class=misunderstanding failure= at=None '28.3%' | want 1372 | 
+  k9_nobelprize_01 unsure unsure class=first_step failure=turn_limit at=None None | want 3 | stopped after sending data: turn_limit
+  k9_nobelprize_02 unsure unsure class=first_step failure=stuck at=None None | want 3 | stopped after sending data: stuck
+  k9_nobelprize_03 unsure unsure class=first_step failure=turn_limit at=None None | want 22 | stopped after sending data: turn_limit
+  k9_nobelprize_04 unsure unsure class=first_step failure=stuck at=None None | want 10 | stopped after sending data: stuck
+  k9_nobelprize_05 unsure unsure class=first_step failure=stuck at=None None | want 1 | stopped after sending data: stuck

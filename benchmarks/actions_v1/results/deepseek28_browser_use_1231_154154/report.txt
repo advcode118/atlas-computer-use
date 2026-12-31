@@ -1,0 +1,18 @@
+all          n= 50 right= 42 wrong= 8 unsure= 0 mean= 33.83s med= 30.74s p90= 57.79s $0.2492 calls=579
+first visit  n= 10 right=  9 wrong= 1 unsure= 0 mean= 32.77s med= 32.01s p90= 36.85s $0.0474 calls=109
+repeats      n= 40 right= 33 wrong= 7 unsure= 0 mean= 34.10s med= 28.77s p90= 61.91s $0.2018 calls=470
+exact        n= 10 right=  9 wrong= 1 unsure= 0 mean= 41.84s med= 33.72s p90= 78.22s $0.0538 calls=126
+same shape   n= 10 right=  9 wrong= 1 unsure= 0 mean= 32.32s med= 30.24s p90= 50.56s $0.0518 calls=130
+reworded     n= 10 right=  7 wrong= 3 unsure= 0 mean= 29.41s med= 23.98s p90= 42.86s $0.0441 calls=97
+related      n=0
+first visit: mean 1.60s of loading pages (2.7 pages), 31.17s without it
+repeats: mean 1.86s of loading pages (2.8 pages), 32.24s without it
+failure categories: verification=8
+  k5_inflationtool_05 wrong browser_use class=- failure=- at=None '[{"year":1985,"value":"250.00"},{"year":1986,"value":"272.63"},{"year | want 528.84 | 
+  k6_harvardart_03 wrong browser_use class=- failure=- at=None '**65.4**\n\nVerification trail:\n- Searched Harvard Art Museums Colle | want 65.4 | 
+  k6_harvardart_04 wrong browser_use class=- failure=- at=None '40.7 cm\n\nReasoning trail (all observed live in the browser):\n- Sea | want 40.7 | 
+  k8_ntsb_01 wrong browser_use class=- failure=- at=None "ANC15FA021\n\nSearched the NTSB Aviation Investigation Search page (h | want ANC15FA021 | 
+  k8_ntsb_04 wrong browser_use class=- failure=- at=None "The search returned 3 fatal Cessna events in Texas within 2013. Sorte | want CEN13FA269 | 
+  k8_ntsb_05 wrong browser_use class=- failure=- at=None "Earliest event date: 03/03/2014 — NTSB# WPR14FA127 (Truckee, Californ | want WPR14FA127 | 
+  k9_nobelprize_04 wrong browser_use class=- failure=- at=None '10 years apart.\n\n- 1971 Physics laureate (sole): Dennis Gabor — bor | want 10 | 
+  k10_socscistats_02 wrong browser_use class=- failure=- at=None "On the T-Test Calculator for 2 Independent Means (https://www.socscis | want 0.011425 | 

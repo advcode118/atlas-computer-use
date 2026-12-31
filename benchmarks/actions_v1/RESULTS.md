@@ -30,6 +30,43 @@ Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Brows
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
 
+## Set 28, on DeepSeek: faster, but 38 of 50 right against 49, so it failed
+
+[Preregistered](PREREGISTRATION_v28.md) with two amendments, both before any run. 50 tasks on 10 new sites, half ordinary and half hard, run once per arm on 31 December 2026 with `main` at `22c000d5` (`results/deepseek28_*`). Both tools used `deepseek-ai/DeepSeek-V4.1-Flash-1214` instead of an OpenAI model, so this set is in none of the totals and can't be compared with the sets before.
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure, as graded | 38 / 2 / 10 | 42 / 8 / 0 |
+| Right / wrong / unsure, read by hand | 38 / 2 / 10 | 49 / 1 / 0 |
+| First visit (10), mean / median / p90 | 24.5 s / 16.4 s / 43.1 s, $0.060 | 32.8 s / 32.0 s / 36.9 s, $0.047 |
+| Repeats (40), mean / median / p90 | 18.8 s / 13.2 s / 47.4 s, $0.214 | 34.1 s / 28.8 s / 61.9 s, $0.202 |
+| - exact (10) | 13.1 s | 41.8 s |
+| - same shape (10) | 25.1 s | 32.3 s |
+| - reworded (10) | 18.2 s | 29.4 s |
+| - casual (10) | 18.9 s | 32.8 s |
+| All, mean / median / p90 | 20.0 s / 13.3 s / 47.4 s, $0.274 | 33.8 s / 30.7 s / 57.8 s, $0.249 |
+
+| Bar | Result | |
+|---|---|---|
+| At least 95% as many right as Browser Use | **38 against 49 read by hand (78%)** | **missed** |
+| First visit at most 1.25x its time and 1.2x its cost | 0.75x its time, **1.27x its cost** | **missed** (cost) |
+| Repeats at least 3x faster | **1.81x** (95% range over the sites 1.17 to 2.82) | **missed** |
+| Repeats at least 3x cheaper | **0.94x**, so a little dearer | **missed** |
+
+| | Compass right | Browser Use right | Compass, mean | Browser Use, mean |
+|---|---:|---:|---:|---:|
+| ordinary (25) | 24 | 24 | 11.9 s | 28.3 s |
+| hard (25) | 14 | 25 | 28.1 s | 39.3 s |
+
+- **Ordinary tasks: as many right, 2.4x as fast, at the same cost. Hard tasks: 11 fewer right.** All ten without an answer are two sites: Harvard Art Museums (filters, then the object with the earliest number) and nobelprize.org (two people compared). Each failed five times out of five: it ran out of turns, got stuck, or gave up.
+- **Two wrong answers, both on tasks worded in a new way:** a percentage where a rating was asked for (tennis), and a table of 21 years where its last value was asked for (inflation). The goal is none in 50. Browser Use gave the same table for the same task, and it is counted as wrong for both.
+- **Four of Compass's right answers are Browser Use's.** On the tennis site it got stuck and handed over. On its own it has 34 of 50.
+- **Only 5 of 40 repeats ran with no model** (12%, goal 60%). Even of the ten exact ones only five did.
+- **Browser Use's seven answers read as right** (k6_03, k6_04, k8_01, k8_04, k8_05, k9_04, k10_02) give the value that was asked for in a text longer than the grader allows. None of Compass's changed.
+- **Why it is not cheaper here:** text the model has seen just before costs a fiftieth on DeepSeek. That was 90% of what Browser Use sent and 44% of what Compass sent in its main call. Also, about $0.043 of Compass's $0.274 was not measured: a stalled call that is asked twice is counted at the most it could cost. Without that all bars come out the same, except the cost of a first visit, which was not worked out apart.
+- **Conditions:** the model's service was timed before each arm, and an arm began when none of 12 calls took over 4 s. It may still have been slower for one arm than for the other.
+- **The author of the tasks was not fully blind**, as with the sets before: its session started in the project's folder.
+
 ## Set 27: repeats no faster than Browser Use, so it failed
 
 [Preregistered](PREREGISTRATION_v27.md), 50 tasks on 10 new sites, half ordinary and half as hard as hard set 1, run once per arm with the product code of `ee7a1017` (`results/blind27_r1_*`). It measures the work done after set 26 and hard set 1 (#419, #421, #422). Compass reached its spending cap of $1.70 after 46 tasks, so those 46 are compared, as preregistered. The four it did not reach (j9_05, j10_03 to 05) are all hard ones, so they would hardly have helped it.
