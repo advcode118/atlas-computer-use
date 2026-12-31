@@ -24,3 +24,12 @@ Alex decided to run this set on DeepSeek. Neither tool has been run on these tas
 - **Spend:** at most $2 for Compass and $6 for Browser Use, on the Nebius ledger.
 - **Not part of the totals:** the README's totals and the table in `docs/GOALS.md` are runs on OpenAI's `gpt-6.2-sol`. This result is given apart from them, with the model named. It replaces the sentence above that says the set counts in the README's totals.
 - Everything else, the bars included, stays as registered. The result can't be compared with earlier sets, only the two arms with each other.
+
+## Second amendment, 31 December 2026, still before any run: today's `main`
+
+Neither tool has been run on these tasks or sites. The code named above was replaced before it was measured, because two changes for open models were merged first.
+
+- **Code under test:** `compass/` and `atlas/` of `main` at `22c000d5d4e2f469393f7f6b2bf5c49269e5f847`. New since the first amendment: open models get the questions in another form, reworded repeats find their saved route (#462), and a stalled open model is asked a second time (#463). They were built on older sets only.
+- **Stalls:** the service that runs the model stalls at times. A few plain calls are timed before each arm; an arm starts only when none of 12 takes over 4 s. After that nothing is repeated or left out because of it.
+- **Known limit:** the arms run one after the other, so the service may be faster for one than for the other.
+- The expected answers, the caps, the bars and the promise to publish stay as they are.
