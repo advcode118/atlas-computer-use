@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from compass import open_models, spend
-from compass.act_runner import ACT_SCHEMA, READ_SCHEMA, ROUTE_SCHEMA
+from compass.act_runner import ACT_SCHEMA, READ_SCHEMA, ROUTE_SCHEMA, _may_ask_else
 from compass.engine import Compass
 from compass.guards import changes_something
 from compass.values import as_written, typed_values
@@ -80,6 +80,21 @@ def test_a_task_that_never_says_what_the_route_reports_is_read_anew(tmp_path, sh
     assert r.answer == "2018" and len(actor.reads) == 2, r.metadata
     r = eng.act("AIDAnova: length?", f"{shop.url}/ships", fallback=False)
     assert r.answer == "337 m" and r.source == "action_routed_replay" and len(actor.reads) == 2, r.metadata
+    eng.close()
+
+
+def test_which_task_may_ask_something_else():
+    route = {"summary": "find the movie {movie} and tell me its director", "answer": {"el": {"label": "director"}}}
+    for task, movie, other in (("Who was the director of photography for Arrival?", "Arrival", True), ("who made Director Cuts?", "Director Cuts", True),
+                               ("who is the director of Arrival?", "Arrival", False), ("Arrival, name of the director", "Arrival", False), ("who shot Arrival?", "Arrival", True)):
+        assert _may_ask_else(route, task, {"movie": movie}) == other, task
+    assert not _may_ask_else({**route, "answer": {"kind": "pattern", "pre": ""}}, "who shot Arrival?", {"movie": "Arrival"})  # nothing stands beside it
+
+
+def test_a_model_that_is_not_asked_whether_it_is_the_same_copies_exactly(tmp_path, shop, page):  # noqa: F811
+    eng = _ships(tmp_path, shop, page, Router(FIRST + [{"impossible": "x"}], {"values": ["aidanova"]}, {"values": ["AIDAnova"]}))
+    assert not eng.act("AIDAnova: what length is given?", f"{shop.url}/ships", fallback=False).ok
+    assert eng.act("AIDAnova: what length is given?", f"{shop.url}/ships", fallback=False).answer == "337 m"
     eng.close()
 
 

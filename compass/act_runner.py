@@ -433,12 +433,16 @@ def _stems(text: str) -> set[str]:
     return {w[:5] for w in _words(_GAP.sub(" ", text)) if len(w) > 3 and not w.isdigit()}
 
 
-def _asks_by_label(route: dict) -> set[str]:
-    """The words beside the saved answer that its own task asked for: "Editor". A task that says none of them may want something
-    else from the same page, whatever a model says: then the answer is read anew."""
+def _may_ask_else(route: dict, task: str, values: dict[str, str]) -> bool:
+    """Beside the saved answer stands a word its own task asked for: "Editor". May this task want something else from the same page,
+    whatever a model says? It may when it says no such word, its own values aside, or goes on to another thing ("director of photography")."""
     a = route.get("answer") or {}
     beside = [*((a.get("el") or {}).get(k) for k in ("label", "col")), a.get("pre"), (a.get("around") or {}).get("above")]
-    return _stems(" ".join(str(x or "") for x in beside)) & _stems(route["summary"])
+    known = _stems(route["summary"])
+    asked = _stems(" ".join(str(x or "") for x in beside)) & known
+    rest = functools.reduce(lambda x, v: x.replace(v, " "), sorted(filter(None, values.values()), key=len, reverse=True), _URL_IN_TEXT.sub(" ", task))
+    return bool(asked) and (not asked & _stems(rest) or any(
+        _stems(x) & asked and _stems(y) - known for x, y in re.findall(r"([^\W_]+) of (?:the |an? )?([^\W_]+)", rest)))
 
 
 def _over_lines(answer: str, evidence: str, text: str) -> bool:
@@ -1198,7 +1202,7 @@ class ActionRunner:
             return None, {}, ""
         params, said = pick.get("params") or [], [str(v) for v in data.get("values") or []]
         if len(said) == len(params):
-            said = [as_written(v.removeprefix(n + "="), task) for n, v in zip(params, said)]
+            said = [w if "same" in data or w == v else "" for v, w in ((v, as_written(v.removeprefix(n + "="), task)) for n, v in zip(params, said))]
         values = {n: v for n, v in zip(params, said) if v} if len(said) == len(params) else {}
         plain = lambda t, vals: set(re.findall(r"(?<![\w.])\d[\d.,]*\b", _URL_IN_TEXT.sub(" ", functools.reduce(  # noqa: E731
             lambda x, v: x.replace(v, " "), sorted(vals, key=len, reverse=True), t))))
@@ -1221,7 +1225,7 @@ class ActionRunner:
         if set(values) != set(pick.get("params") or []) or not self._start_ok(pick, url, values) or bad_transform(pick, fields.whole_days(task, values)):
             notes["route_reject"] = "values not all copied from the task"
             return None, {}, ""
-        if _asks_by_label(pick) and not _asks_by_label(pick) & _stems(task) and not changes_something(pick["steps"]):
+        if _may_ask_else(pick, task, values) and not changes_something(pick["steps"]):
             return {**pick, "answer": {"kind": "fact", "names": []}}, values, "related"
         return pick, values, "routed"
 
