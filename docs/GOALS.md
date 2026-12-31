@@ -26,6 +26,8 @@ December, not on today's main.
 - **Every one of the 12 wrong answers came from a repeat**, none from a first visit.
 - **G5 drives G2.** In set 27, repeats without the model were 2.3x faster, those with six or more calls 0.7x.
 - **Hard repeats are the furthest from target:** 0.87x in set 27 (16 tasks), 1.44x in hard set 1.
+- **On DeepSeek (set 28, 31 Dec, in no total):** ordinary tasks 24 of 25 right, as many as Browser Use, and 2.4x as fast; hard
+  tasks 14 of 25 against its 25. Repeats 1.8x as fast, no cheaper; 5 of 40 needed no model; 2 wrong answers.
 
 ## How to measure
 - G1 to G6: `python tools/goals.py`. Free, a second or two, reads stored results. New numbers need a new blind

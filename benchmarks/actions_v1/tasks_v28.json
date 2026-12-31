@@ -1,0 +1,405 @@
+{
+  "version": "v28",
+  "blind": [
+    {
+      "id": "k1_pubchem_01",
+      "family": "k1_pubchem",
+      "role": "learn",
+      "start_url": "https://pubchem.ncbi.nlm.nih.gov/",
+      "task": "On PubChem, search for the compound ibuprofen, open its compound summary page, and give its Topological Polar Surface Area in square angstroms (number only).",
+      "expected": "37.3"
+    },
+    {
+      "id": "k1_pubchem_02",
+      "family": "k1_pubchem",
+      "role": "exact",
+      "start_url": "https://pubchem.ncbi.nlm.nih.gov/",
+      "task": "On PubChem, search for the compound ibuprofen, open its compound summary page, and give its Topological Polar Surface Area in square angstroms (number only).",
+      "expected": "37.3"
+    },
+    {
+      "id": "k1_pubchem_03",
+      "family": "k1_pubchem",
+      "role": "sibling",
+      "start_url": "https://pubchem.ncbi.nlm.nih.gov/",
+      "task": "On PubChem, search for the compound caffeine, open its compound summary page, and give its Topological Polar Surface Area in square angstroms (number only).",
+      "expected": "58.4"
+    },
+    {
+      "id": "k1_pubchem_04",
+      "family": "k1_pubchem",
+      "role": "reworded",
+      "start_url": "https://pubchem.ncbi.nlm.nih.gov/",
+      "task": "Look up aspirin in PubChem's chemical database and check its compound record to find the Topological Polar Surface Area value in Å² (just the number).",
+      "expected": "63.6"
+    },
+    {
+      "id": "k1_pubchem_05",
+      "family": "k1_pubchem",
+      "role": "casual",
+      "start_url": "https://pubchem.ncbi.nlm.nih.gov/",
+      "task": "pubchem acetaminophen topological polar surface area in sq angstroms number only",
+      "expected": "49.3"
+    },
+    {
+      "id": "k2_adafruit_01",
+      "family": "k2_adafruit",
+      "role": "learn",
+      "start_url": "https://www.adafruit.com/",
+      "task": "On Adafruit, search for the Adafruit Metro M4 (featuring Microchip ATSAMD51, not the AirLift variant), open its product page, and give its listed Product Weight in grams (number only).",
+      "expected": "20.6"
+    },
+    {
+      "id": "k2_adafruit_02",
+      "family": "k2_adafruit",
+      "role": "exact",
+      "start_url": "https://www.adafruit.com/",
+      "task": "On Adafruit, search for the Adafruit Metro M4 (featuring Microchip ATSAMD51, not the AirLift variant), open its product page, and give its listed Product Weight in grams (number only).",
+      "expected": "20.6"
+    },
+    {
+      "id": "k2_adafruit_03",
+      "family": "k2_adafruit",
+      "role": "sibling",
+      "start_url": "https://www.adafruit.com/",
+      "task": "On Adafruit, search for the Adafruit Feather M4 Express (featuring ATSAMD51, not the CAN variant), open its product page, and give its listed Product Weight in grams (number only).",
+      "expected": "4.8"
+    },
+    {
+      "id": "k2_adafruit_04",
+      "family": "k2_adafruit",
+      "role": "reworded",
+      "start_url": "https://www.adafruit.com/",
+      "task": "Find the Adafruit ItsyBitsy M4 Express board in the Adafruit catalog and check its Technical Details for how much it weighs in grams (numeric value only).",
+      "expected": "2.4"
+    },
+    {
+      "id": "k2_adafruit_05",
+      "family": "k2_adafruit",
+      "role": "casual",
+      "start_url": "https://www.adafruit.com/",
+      "task": "adafruit QT Py RP2040 product weight in grams just the number",
+      "expected": "2.2"
+    },
+    {
+      "id": "k3_airportdata_01",
+      "family": "k3_airportdata",
+      "role": "learn",
+      "start_url": "https://www.airport-data.com/",
+      "task": "On Airport-Data, look up the world airport with ICAO code EGLL, open its airport page, and give its elevation in feet (number only).",
+      "expected": "83"
+    },
+    {
+      "id": "k3_airportdata_02",
+      "family": "k3_airportdata",
+      "role": "exact",
+      "start_url": "https://www.airport-data.com/",
+      "task": "On Airport-Data, look up the world airport with ICAO code EGLL, open its airport page, and give its elevation in feet (number only).",
+      "expected": "83"
+    },
+    {
+      "id": "k3_airportdata_03",
+      "family": "k3_airportdata",
+      "role": "sibling",
+      "start_url": "https://www.airport-data.com/",
+      "task": "On Airport-Data, look up the world airport with ICAO code RJTT, open its airport page, and give its elevation in feet (number only).",
+      "expected": "35"
+    },
+    {
+      "id": "k3_airportdata_04",
+      "family": "k3_airportdata",
+      "role": "reworded",
+      "start_url": "https://www.airport-data.com/",
+      "task": "Search the World Airports directory on Airport-Data for ICAO code WSSS and report the airfield's listed elevation above sea level in feet (without units).",
+      "expected": "22"
+    },
+    {
+      "id": "k3_airportdata_05",
+      "family": "k3_airportdata",
+      "role": "casual",
+      "start_url": "https://www.airport-data.com/",
+      "task": "airport-data world airport YSSY elevation in ft number only",
+      "expected": "21"
+    },
+    {
+      "id": "k4_oyez_01",
+      "family": "k4_oyez",
+      "role": "learn",
+      "start_url": "https://www.oyez.org/cases",
+      "task": "On Oyez, search for the U.S. Supreme Court case Kelo v. New London, open its case page, and give its Docket No.",
+      "expected": "04-108"
+    },
+    {
+      "id": "k4_oyez_02",
+      "family": "k4_oyez",
+      "role": "exact",
+      "start_url": "https://www.oyez.org/cases",
+      "task": "On Oyez, search for the U.S. Supreme Court case Kelo v. New London, open its case page, and give its Docket No.",
+      "expected": "04-108"
+    },
+    {
+      "id": "k4_oyez_03",
+      "family": "k4_oyez",
+      "role": "sibling",
+      "start_url": "https://www.oyez.org/cases",
+      "task": "On Oyez, search for the U.S. Supreme Court case Obergefell v. Hodges, open its case page, and give its Docket No.",
+      "expected": "14-556"
+    },
+    {
+      "id": "k4_oyez_04",
+      "family": "k4_oyez",
+      "role": "reworded",
+      "start_url": "https://www.oyez.org/cases",
+      "task": "Look up Riley v. California in the Oyez Supreme Court archive and find the docket number listed on the case summary.",
+      "expected": "13-132"
+    },
+    {
+      "id": "k4_oyez_05",
+      "family": "k4_oyez",
+      "role": "casual",
+      "start_url": "https://www.oyez.org/cases",
+      "task": "oyez Citizens United v. Federal Election Commission docket no",
+      "expected": "08-205"
+    },
+    {
+      "id": "k5_inflationtool_01",
+      "family": "k5_inflationtool",
+      "role": "learn",
+      "start_url": "https://www.inflationtool.com/",
+      "task": "On Inflation Tool, calculate the yearly CPI inflation-adjusted equivalent of 500 in the United Kingdom from start year 2000 to end year 2020, and give the resulting amount to two decimal places (number only, no currency symbol).",
+      "expected": "747.59"
+    },
+    {
+      "id": "k5_inflationtool_02",
+      "family": "k5_inflationtool",
+      "role": "exact",
+      "start_url": "https://www.inflationtool.com/",
+      "task": "On Inflation Tool, calculate the yearly CPI inflation-adjusted equivalent of 500 in the United Kingdom from start year 2000 to end year 2020, and give the resulting amount to two decimal places (number only, no currency symbol).",
+      "expected": "747.59"
+    },
+    {
+      "id": "k5_inflationtool_03",
+      "family": "k5_inflationtool",
+      "role": "sibling",
+      "start_url": "https://www.inflationtool.com/",
+      "task": "On Inflation Tool, calculate the yearly CPI inflation-adjusted equivalent of 400 in Canada from start year 1995 to end year 2015, and give the resulting amount to two decimal places (number only, no currency symbol).",
+      "expected": "578.26"
+    },
+    {
+      "id": "k5_inflationtool_04",
+      "family": "k5_inflationtool",
+      "role": "reworded",
+      "start_url": "https://www.inflationtool.com/",
+      "task": "Using the yearly inflation calculator on Inflation Tool, find what 600 in Japan in 1990 was worth in 2010, giving just the adjusted number to two decimal places.",
+      "expected": "634.81"
+    },
+    {
+      "id": "k5_inflationtool_05",
+      "family": "k5_inflationtool",
+      "role": "casual",
+      "start_url": "https://www.inflationtool.com/",
+      "task": "inflation tool Australia 250 from 1985 to 2005 yearly adjusted value 2 decimals no symbol",
+      "expected": "528.84"
+    },
+    {
+      "id": "k6_harvardart_01",
+      "family": "k6_harvardart",
+      "role": "learn",
+      "start_url": "https://harvardartmuseums.org/collections",
+      "task": "On Harvard Art Museums Collections, search for Rembrandt and filter by Classification Paintings, Century 17th century, and Culture Dutch. From the matching works, open the page of the object with the earliest four-digit accession year (the year before the dot in its Object Number) and give its unframed height in centimeters (the first number under Dimensions, number only).",
+      "expected": "66.9"
+    },
+    {
+      "id": "k6_harvardart_02",
+      "family": "k6_harvardart",
+      "role": "exact",
+      "start_url": "https://harvardartmuseums.org/collections",
+      "task": "On Harvard Art Museums Collections, search for Rembrandt and filter by Classification Paintings, Century 17th century, and Culture Dutch. From the matching works, open the page of the object with the earliest four-digit accession year (the year before the dot in its Object Number) and give its unframed height in centimeters (the first number under Dimensions, number only).",
+      "expected": "66.9"
+    },
+    {
+      "id": "k6_harvardart_03",
+      "family": "k6_harvardart",
+      "role": "sibling",
+      "start_url": "https://harvardartmuseums.org/collections",
+      "task": "On Harvard Art Museums Collections, search for Canaletto and filter by Classification Paintings, Century 18th century, and Culture Italian. From the matching works, open the page of the object with the earliest four-digit accession year (the year before the dot in its Object Number) and give its unframed height in centimeters (the first number under Dimensions, number only).",
+      "expected": "65.4"
+    },
+    {
+      "id": "k6_harvardart_04",
+      "family": "k6_harvardart",
+      "role": "reworded",
+      "start_url": "https://harvardartmuseums.org/collections",
+      "task": "In the Harvard Art Museums online collection, query Cezanne with filters set to Paintings (Classification), 19th century (Century), and French (Culture). Pick the returned artwork whose Object Number starts with the lowest four-digit accession year, view its record, and report the unframed height in cm (first number in Dimensions).",
+      "expected": "40.7"
+    },
+    {
+      "id": "k6_harvardart_05",
+      "family": "k6_harvardart",
+      "role": "casual",
+      "start_url": "https://harvardartmuseums.org/collections",
+      "task": "harvard art museums search Botticelli filter Paintings + 15th century + Italian, open earliest accession year object, unframed height cm number only",
+      "expected": "72.4"
+    },
+    {
+      "id": "k7_tennis_01",
+      "family": "k7_tennis",
+      "role": "learn",
+      "start_url": "https://www.ultimatetennisstatistics.com/tournaments",
+      "task": "On Ultimate Tennis Statistics Tournaments, filter for Level Masters, Surface Clay, Outdoor, From Season 2005, and To Season 2019. Pick the tournament with the highest Elo rating in that filtered table, open its tournament page, find its 2015 edition on the Events tab, and give that edition's Strength (Str. column, integer only).",
+      "expected": "2253"
+    },
+    {
+      "id": "k7_tennis_02",
+      "family": "k7_tennis",
+      "role": "exact",
+      "start_url": "https://www.ultimatetennisstatistics.com/tournaments",
+      "task": "On Ultimate Tennis Statistics Tournaments, filter for Level Masters, Surface Clay, Outdoor, From Season 2005, and To Season 2019. Pick the tournament with the highest Elo rating in that filtered table, open its tournament page, find its 2015 edition on the Events tab, and give that edition's Strength (Str. column, integer only).",
+      "expected": "2253"
+    },
+    {
+      "id": "k7_tennis_03",
+      "family": "k7_tennis",
+      "role": "sibling",
+      "start_url": "https://www.ultimatetennisstatistics.com/tournaments",
+      "task": "On Ultimate Tennis Statistics Tournaments, filter for Level ATP 500, Surface Hard, Outdoor, From Season 2010, and To Season 2022. Pick the tournament with the highest Elo rating in that filtered table, open its tournament page, find its 2016 edition on the Events tab, and give that edition's Strength (Str. column, integer only).",
+      "expected": "1735"
+    },
+    {
+      "id": "k7_tennis_04",
+      "family": "k7_tennis",
+      "role": "reworded",
+      "start_url": "https://www.ultimatetennisstatistics.com/tournaments",
+      "task": "Narrow the Ultimate Tennis Statistics tournaments list to Indoor Hard ATP 500 tournaments spanning seasons 2005 through 2020. Select whichever listed tournament has the top Elo value, go to its Events table, and report the Str. (Strength) number for the 2017 edition.",
+      "expected": "1596"
+    },
+    {
+      "id": "k7_tennis_05",
+      "family": "k7_tennis",
+      "role": "casual",
+      "start_url": "https://www.ultimatetennisstatistics.com/tournaments",
+      "task": "UTS tournaments ATP 250 Grass Outdoor 2000-2019, highest Elo one -> 2018 event Str. number",
+      "expected": "1372"
+    },
+    {
+      "id": "k8_ntsb_01",
+      "family": "k8_ntsb",
+      "role": "learn",
+      "start_url": "https://www.ntsb.gov/Pages/AviationQueryV2.aspx",
+      "task": "On the NTSB Aviation Investigation Search page, search for events with Event Start Date 01/01/2015, Event End Date 12/31/2015, State Alaska, Highest Injury Level Fatal, and Make Cessna. From the results table, find the investigation with the earliest Event Date and give its NTSB# code.",
+      "expected": "ANC15FA021"
+    },
+    {
+      "id": "k8_ntsb_02",
+      "family": "k8_ntsb",
+      "role": "exact",
+      "start_url": "https://www.ntsb.gov/Pages/AviationQueryV2.aspx",
+      "task": "On the NTSB Aviation Investigation Search page, search for events with Event Start Date 01/01/2015, Event End Date 12/31/2015, State Alaska, Highest Injury Level Fatal, and Make Cessna. From the results table, find the investigation with the earliest Event Date and give its NTSB# code.",
+      "expected": "ANC15FA021"
+    },
+    {
+      "id": "k8_ntsb_03",
+      "family": "k8_ntsb",
+      "role": "sibling",
+      "start_url": "https://www.ntsb.gov/Pages/AviationQueryV2.aspx",
+      "task": "On the NTSB Aviation Investigation Search page, search for events with Event Start Date 01/01/2014, Event End Date 12/31/2014, State Florida, Highest Injury Level Fatal, and Make Piper. From the results table, find the investigation with the earliest Event Date and give its NTSB# code.",
+      "expected": "ERA14LA117"
+    },
+    {
+      "id": "k8_ntsb_04",
+      "family": "k8_ntsb",
+      "role": "reworded",
+      "start_url": "https://www.ntsb.gov/Pages/AviationQueryV2.aspx",
+      "task": "Query the NTSB aviation database for Fatal Cessna events in Texas occurring between 01/01/2013 and 12/31/2013, and report the NTSB# identifier of whichever returned case happened first chronologically.",
+      "expected": "CEN13FA269"
+    },
+    {
+      "id": "k8_ntsb_05",
+      "family": "k8_ntsb",
+      "role": "casual",
+      "start_url": "https://www.ntsb.gov/Pages/AviationQueryV2.aspx",
+      "task": "ntsb aviation query 01/01/2014 to 12/31/2014 California Fatal Piper -> earliest event date NTSB#",
+      "expected": "WPR14FA127"
+    },
+    {
+      "id": "k9_nobelprize_01",
+      "family": "k9_nobelprize",
+      "role": "learn",
+      "start_url": "https://www.nobelprize.org/prizes/lists/all-nobel-prizes/",
+      "task": "On NobelPrize.org's All Nobel Prizes page, find the sole laureate of the 1992 Physics prize and the sole laureate of the 1994 Chemistry prize, check each laureate's Facts page for their birth year, and give the positive difference in years between their two birth years (integer only).",
+      "expected": "3"
+    },
+    {
+      "id": "k9_nobelprize_02",
+      "family": "k9_nobelprize",
+      "role": "exact",
+      "start_url": "https://www.nobelprize.org/prizes/lists/all-nobel-prizes/",
+      "task": "On NobelPrize.org's All Nobel Prizes page, find the sole laureate of the 1992 Physics prize and the sole laureate of the 1994 Chemistry prize, check each laureate's Facts page for their birth year, and give the positive difference in years between their two birth years (integer only).",
+      "expected": "3"
+    },
+    {
+      "id": "k9_nobelprize_03",
+      "family": "k9_nobelprize",
+      "role": "sibling",
+      "start_url": "https://www.nobelprize.org/prizes/lists/all-nobel-prizes/",
+      "task": "On NobelPrize.org's All Nobel Prizes page, find the sole laureate of the 1987 Economic Sciences prize and the sole laureate of the 1983 Physiology or Medicine prize, check each laureate's Facts page for their birth year, and give the positive difference in years between their two birth years (integer only).",
+      "expected": "22"
+    },
+    {
+      "id": "k9_nobelprize_04",
+      "family": "k9_nobelprize",
+      "role": "reworded",
+      "start_url": "https://www.nobelprize.org/prizes/lists/all-nobel-prizes/",
+      "task": "Using the All Nobel Prizes archive on NobelPrize.org, look up the birth years on the Facts pages of the sole 1971 Physics laureate and the sole 1974 Chemistry laureate, and calculate how many years apart they were born (positive integer).",
+      "expected": "10"
+    },
+    {
+      "id": "k9_nobelprize_05",
+      "family": "k9_nobelprize",
+      "role": "casual",
+      "start_url": "https://www.nobelprize.org/prizes/lists/all-nobel-prizes/",
+      "task": "nobelprize.org 1998 Economic Sciences vs 1986 Literature sole winners birth year gap in yrs",
+      "expected": "1"
+    },
+    {
+      "id": "k10_socscistats_01",
+      "family": "k10_socscistats",
+      "role": "learn",
+      "start_url": "https://www.socscistatistics.com/tests/",
+      "task": "On Social Science Statistics, open the T-Test for 2 Independent Means calculator, select Student's t-test (pooled equal variances), enter Treatment 1 values 12, 15, 14, 18, 16 and Treatment 2 values 9, 11, 10, 13, 12, set Significance Level to 0.05 and Alternative Hypothesis to Two-sided, calculate, and give the 6-decimal Two-tailed p-value shown under P-Values.",
+      "expected": "0.011425"
+    },
+    {
+      "id": "k10_socscistats_02",
+      "family": "k10_socscistats",
+      "role": "exact",
+      "start_url": "https://www.socscistatistics.com/tests/",
+      "task": "On Social Science Statistics, open the T-Test for 2 Independent Means calculator, select Student's t-test (pooled equal variances), enter Treatment 1 values 12, 15, 14, 18, 16 and Treatment 2 values 9, 11, 10, 13, 12, set Significance Level to 0.05 and Alternative Hypothesis to Two-sided, calculate, and give the 6-decimal Two-tailed p-value shown under P-Values.",
+      "expected": "0.011425"
+    },
+    {
+      "id": "k10_socscistats_03",
+      "family": "k10_socscistats",
+      "role": "sibling",
+      "start_url": "https://www.socscistatistics.com/tests/",
+      "task": "On Social Science Statistics, open the T-Test for 2 Independent Means calculator, select Welch's t-test (unequal variances), enter Treatment 1 values 24, 29, 27, 31, 25, 28 and Treatment 2 values 19, 22, 20, 25, 21, 23, set Significance Level to 0.01 and Alternative Hypothesis to Right-tailed (Treatment 1 > Treatment 2), calculate, and give the 6-decimal Treatment 1 > Treatment 2 p-value shown under P-Values.",
+      "expected": "0.001103"
+    },
+    {
+      "id": "k10_socscistats_04",
+      "family": "k10_socscistats",
+      "role": "reworded",
+      "start_url": "https://www.socscistatistics.com/tests/",
+      "task": "Go to the two-independent-means t-test calculator from the Social Science Statistics tests page, run a pooled Student's t-test at the 0.10 significance level with a left-tailed alternative (Treatment 1 < Treatment 2) on group 1 = [41, 38, 44, 39, 42] and group 2 = [48, 45, 51, 47, 49], and report the six-decimal p-value listed for Treatment 1 < Treatment 2.",
+      "expected": "0.000581"
+    },
+    {
+      "id": "k10_socscistats_05",
+      "family": "k10_socscistats",
+      "role": "casual",
+      "start_url": "https://www.socscistatistics.com/tests/",
+      "task": "socscistatistics 2-sample indep t-test Welch 0.05 two-sided grp1 8 11 9 13 10 12 grp2 14 17 15 19 16 18 -> 6-decimal two-tailed p",
+      "expected": "0.000242"
+    }
+  ]
+}
