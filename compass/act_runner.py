@@ -3464,7 +3464,7 @@ class ActionRunner:
         params = _params_from(data, task)
         params.update({n: v for n, v in self._given.items() if v not in params.values() and v in task})
         if not params and not values:  # the model named none: what was typed as the task says it is what another task would change
-            params = _params_from({"params": typed_values(task, recorded)}, task)
+            params = _params_from({"params": [x for x in typed_values(task, recorded) if not fields.dates_in(x["value"]) and not fields.times_in(x["value"])]}, task)  # days have gaps of their own
         where = lambda v: self._where(tab, v, task, {**(values or {}), **params})  # noqa: E731
         tab.table = None
         table, evidence = data.get("table"), squash(str(data.get("evidence") or ""))
