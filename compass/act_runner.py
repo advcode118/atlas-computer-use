@@ -189,6 +189,13 @@ READ_SYSTEM = """You read the result of a browser task whose steps have just bee
 
 READ_SCHEMA = _obj(result={"anyOf": [{"type": "null"}, _obj(answer=_TEXT, evidence=_TEXT), _obj(table=several.SCHEMA, evidence=_TEXT),
                                       _obj(**several.WORKED, evidence=_TEXT)]})
+CHECK_SYSTEM = """Another model was given a browser task and has claimed an answer. Check that answer against what is shown: the TASK, what was DONE and NOTED, and the PAGE TEXT it was read from.
+Go through what the task asks, part by part: the right thing (the winner, not the runner-up), the right row, column, date, unit and period, and for a count, rank, highest or lowest, every item in turn.
+What an earlier page showed is not shown to you: take what was done there as done, unless this page speaks against it. Different wording, formatting or units that say the same are no fault.
+`check`: that going-through, short. `fault`: what is wrong, in one sentence, or "" when nothing shown speaks against the answer."""
+CHECK_SCHEMA = _obj(check=_TEXT, fault=_TEXT)
+CHECK_S = 12.0  # half of them take less than 2 s, 9 of 10 less than 7 s
+MOST_DOUBTS = 3  # answers of one run that a second look found wrong
 TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
 TABLE_S = 45.0  # one that writes out a list takes longer
 SHORT_S = 8.0  # the same for the router and for reading a result: 98 of 100 of those take less than 6 s
@@ -2467,7 +2474,17 @@ class ActionRunner:
         last_noop_sig: tuple[Any, ...] | None = None
         noop_streak = 0
         pending_spec: tuple[str, tuple, Future] | None = None
+        doubts = 0
+
+        def doubted(claim: dict[str, Any]) -> str:
+            nonlocal doubts
+            fault = self._second_look(tab, task, claim, so_far(), trace, meter, deadline) if is_nebius(self.eng.model) else ""
+            doubts += bool(fault)
+            return fault and f"NOT DONE YET: a second look at your answer says: {fault} Look at PAGE TEXT again; give the answer that it proves, or go on."
         for turn in range(self.max_turns):
+            if doubts >= MOST_DOUBTS:
+                trace.failure = "doubted"
+                break
             spec_cand, pending_spec = pending_spec, None
             deadline += self._take_waited()
             if deadline - time.monotonic() < 8:
@@ -2640,6 +2657,8 @@ class ActionRunner:
                 return {"ok": False, "why": f"impossible: {data['impossible']}"[:300]}
             if data.get("done") and not data.get("steps"):
                 ok, why = self._proven(tab, data)
+                if ok and (feedback := doubted(data)):
+                    continue
                 if ok:
                     return self._finish(tab, task, data, recorded, prefix, values)
                 if " stands under " in why:  # it has been told: the second time counts
@@ -2811,6 +2830,8 @@ class ActionRunner:
                 ok, why = self._proven(tab, {"evidence": data["expect"], "answer": data.get("answer", ""),
                                              "params": data.get("params") or []}, allow_peek=False)
                 trace.turns[-1]["expect"] = "shown" if ok else why[:160]
+                if ok and (feedback := doubted({**data, "evidence": data["expect"]})):
+                    continue
                 if ok:
                     return self._finish(tab, task, {**data, "evidence": data["expect"]}, recorded, prefix, values)
             elif batch_ok:
@@ -2834,6 +2855,29 @@ class ActionRunner:
         last = next((s for s in reversed(steps) if s.get("verb") != "wait"), {})
         return bool((last.get("_after_raw") or last.get("after") or {}).get("url")) and "#" not in tab.state()[0] and not (
             tab.committed or any(s.get("commits") for s in steps))
+
+    def _second_look(self, tab: Tab, task: str, data: dict, done: str, trace: Trace, meter, deadline: float) -> str:
+        """What is wrong with an open model's answer, asked anew with time to think. Of its wrong answers this finds 9 of 11, and it
+        doubts 1 right one of 80. "" when nothing is, or when there is no time or no reply."""
+        table = data.get("table") or {}
+        if table.get("list") or table.get("pick") or deadline - time.monotonic() < CHECK_S + 8:  # a list read by code, over pages that are gone
+            return ""
+        said = str(data.get("answer") or "") or several.in_words(table) if table else str(data.get("answer") or "") or str(data.get("evidence") or "")
+        note, t0 = self._from_note, time.monotonic()
+        try:
+            reply = self.eng._call_llm(meter, system=CHECK_SYSTEM, max_out=3000, effort="low", tag="act_check", deadline=deadline, most_s=CHECK_S,
+                                       json_schema=CHECK_SCHEMA, schema_name="check", messages=[{"role": "user", "content": "\n\n".join([
+                                           f"TASK: {task}", done, *([_render_peeked(tab.peeked, tab.words, "")] if tab.peeked else []), render_observation(tab.observe()),
+                                           f"CLAIMED ANSWER: {said}\nREAD FROM: {data.get('evidence') or ''}" + (f"\n(noted on {note['url']})" if note else "")])}])
+            fault = squash(str((reply.get("json") or {}).get("fault") or ""))[:400]
+        except (BudgetExceeded, AuthenticationError):
+            raise
+        except Exception as exc:  # noqa: BLE001
+            trace.turn(check=True, error=str(exc)[:200])
+            return ""
+        trace.record_phase("check", time.monotonic() - t0)
+        trace.turn(check=True, s=round(time.monotonic() - t0, 2), doubted=bool(fault))
+        return fault
 
     def _look(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float) -> dict[str, Any] | None:
         """``_look_once``, and once more if it was not sure and the page has changed since (it was still at work)."""

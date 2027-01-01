@@ -16,9 +16,16 @@ TABLE = """<h1>Results 2019</h1><table><tr><th>Date</th><th>Name</th><th>Part.</
 
 
 class Notes(Actor):
-    """An ``Actor`` whose turns may also carry ``keep``."""
+    """An ``Actor`` whose turns may also carry ``keep``. ``faults``: what the second look says, in turn."""
+    faults: tuple[str, ...] = ()
+    checked = 0
 
     def __call__(self, **kw):
+        if kw.get("tag") == "act_check":
+            self.checked += 1
+            fault, self.faults = (self.faults[0], self.faults[1:]) if self.faults else ("", ())
+            self.claim = kw["messages"][-1]["content"]
+            return {"json": {"check": "", "fault": fault}, "text": "", "usd": 0.0, "attempts": 0}
         keep = self.turns[0].get("keep", []) if self.turns and kw.get("tag") not in ("act_read", "act_route") else []
         reply = super().__call__(**kw)
         if "then" in (reply["json"] or {}):
@@ -53,7 +60,7 @@ def _both(a, b, end):
 
 def test_noted_facts_are_shown_again_and_read_afresh_on_a_repeat(tmp_path, site):
     eng, actor = _eng(tmp_path, _both("Marie", "Irene", {"done": True, "table": {"names": ["name", "born"], "rows": [["Marie", "1867"], ["Irene", "1897"]]}}))
-    for a, b, calls in (("Marie", "Irene", 4), ("Marie", "Irene", 0), ("Niels", "Aage", 0)):
+    for a, b, calls in (("Marie", "Irene", 5), ("Marie", "Irene", 0), ("Niels", "Aage", 0)):
         r = _go(eng, site, f"list the birth years of {a} and {b}")
         assert (r.answer, r.model_calls) == (f"{a}, {BORN[a][0]}\n{b}, {BORN[b][0]}", calls), r.metadata
     assert "- birth year of Marie = 1867" in actor.seen[-1] and "1.60 m" not in actor.seen[-1].split("NOTED ON THE WAY")[1]  # that is on no page
@@ -191,7 +198,7 @@ def test_a_button_that_is_nowhere_is_not_needed(tmp_path, site):
 def test_a_difference_of_noted_years(tmp_path, site):
     end = {"done": True, "worked": "30", "how": "difference", "of": ["1897", "1867"], "evidence": "Born: 1897\nBorn: 1867"}
     eng, _ = _eng(tmp_path, _both("Marie", "Irene", end))
-    for a, b, want, calls in (("Marie", "Irene", "30", 4), ("Marie", "Irene", "30", 0), ("Niels", "Aage", "37", 0)):
+    for a, b, want, calls in (("Marie", "Irene", "30", 5), ("Marie", "Irene", "30", 0), ("Niels", "Aage", "37", 0)):
         r = _go(eng, site, f"how many years after {a} was {b} born?")
         assert (r.answer, r.model_calls) == (want, calls), r.metadata
     eng.close()
@@ -243,4 +250,27 @@ def test_a_page_that_crashes_gives_no_answer_and_no_error(tmp_path, site, monkey
     monkeypatch.setattr(Tab, "other_column", crash)
     r = _go(eng, site, "what was the Str. of Rome?", "/results")
     assert r.status == "unsure" and "crashed" in r.reason and r.answer is None
+    eng.close()
+
+
+def test_a_second_look_at_an_open_models_answer(tmp_path, site):
+    eng, actor = _eng(tmp_path, [_cell("Nadal"), _cell("1372")])
+    actor.faults = ("Nadal won; the task asks for the strength.",)
+    r = _go(eng, site, "what was the strength of Rome?", "/results")
+    assert r.answer == "1372" and "a second look at your answer says: Nadal won" in actor.seen[1] and actor.checked == 2 and "CLAIMED ANSWER: 1372" in actor.claim
+    assert _go(eng, site, "what was the strength of Rome?", "/results").model_calls == 0 and actor.checked == 2  # a saved route is not asked about
+    eng.close()
+
+
+def test_an_answer_that_stays_in_doubt_is_none(tmp_path, site):
+    eng, actor = _eng(tmp_path, [_cell("1372")] * 4)
+    actor.faults = ("no",) * 4
+    r = _go(eng, site, "what was the strength of Rome?", "/results")
+    assert r.status == "unsure" and "doubted" in r.reason and actor.checked == 3 and not r.learned
+    eng.close()
+
+
+def test_other_models_get_no_second_look(tmp_path, site):
+    eng, actor = _eng(tmp_path, [_cell("1372")], "gpt-6.2-sol")
+    assert _go(eng, site, "what was the strength of Rome?", "/results").answer == "1372" and not actor.checked
     eng.close()
