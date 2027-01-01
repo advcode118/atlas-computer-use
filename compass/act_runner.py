@@ -140,7 +140,7 @@ from compass.store import goal_key, page_in
 from compass.values import as_written, typed_values
 from compass.verify import PageEvidence, check_safe_request
 from compass.visual import VisualError, capture_visual_crop
-from compass.guards import asks_for_a_deed, changes_something, only_reads
+from compass.guards import changes_something, only_reads
 
 if TYPE_CHECKING:
     from compass.engine import Compass, CompassResult
@@ -4366,10 +4366,9 @@ class ActionRunner:
             notes.update({"confirm": out["confirm"]} if out.get("confirm") else {})
             return result("approval_required", "approval_required", reason=f"APPROVAL_REQUIRED: {out.get('why')}", trace=trace)
         trace.outcome = trace.outcome or "failed"
-        sent = {*trace.sent, *(tab.sent if tab is not None else [])}
-        if tab is not None and tab.did or sent and (tab is None or not sent <= set(tab.sent) or asks_for_a_deed(task, url)):
-            # something may have been done: starting again elsewhere could do it twice. What a search, a filter or a visitor count posts is no deed
-            notes["no_fallback"] = "data was already sent in this run"
+        if tab is None and trace.sent or tab is not None and (tab.did or not set(trace.sent) <= set(tab.sent)):
+            # something may have been done: starting again elsewhere could do it twice. A search, a filter or a visitor count is no deed
+            notes["no_fallback"] = "data was already sent in this run" + (f": {tab.did[0]}" if tab is not None and tab.did else "")
             return result("unsure", "unsure", reason=f"stopped after sending data: {out.get('why')}", trace=trace)
         return self._fallback_or_fail(task, url, trace, fallback, fallback_runner, meter, deadline, notes, result,
                                       reason=str(out.get("why") or "compass could not finish"), learn=learn, tab=tab)

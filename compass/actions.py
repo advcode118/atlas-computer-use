@@ -40,9 +40,9 @@ from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata,
 from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, _month, as_field, counted, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
-from compass.guards import ACTIVE_JS, DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, harmless_twice, named_commit, purpose
+from compass.guards import ACTIVE_JS, DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, named_commit, purpose
 from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
-from atlas.compass.pageweb import (_SEARCHY, _STATISTICS, BrowserSession, _also_acts, NeedsApproval, PageError, Web, _loading, _other_site,
+from atlas.compass.pageweb import (_ACTS, _ADVERTS, _SEARCHY, _STATISTICS, BrowserSession, _also_acts, NeedsApproval, PageError, Web, _loading, _other_site,
                                    registrable, squash)
 
 YES_S = 10.0  # how long after a step that was said yes to its late requests still go, while nothing else is done
@@ -1801,6 +1801,24 @@ _PLAIN_PAGE_JS = r"""(() => {
 })();"""
 
 
+# For "may another tool start the task again?": a page's own counters, and addresses that look something up. Not "find", "suggest", "graphql" or
+# "admin-ajax", which serve for other things too. Names of buttons are no help: "Get tickets", "In den Warenkorb".
+_COUNTS = re.compile(r"/cdn-cgi/|(?<![a-z])(?:g/collect|beacon|telemetry|analytics|track(?:ing)?|metrics|rum|pixel|page-?views?|web-?vitals|csp-?report|(?:cookie-?)?consent\w*)(?:[/.]|$)", re.I)
+_COUNTS_FOR_OTHERS = re.compile(r"(?:^|\.)(?:nr-data\.net|newrelic\.com|sentry\.io|google-analytics\.com|analytics\.google\.com|googletagmanager\.com|clarity\.ms|hotjar\.(?:com|io)|cookielaw\.org|onetrust\.com|datadoghq\.(?:com|eu)|browser-intake-[\w-]+\.com)$", re.I)
+_LOOKS_UP = re.compile(r"(?i:(?<![a-z])m?search|(?<![a-z])(?:quer(?:y|ies)|filters?|refine|facets?|autocomplete|typeahead|look-?up|load-?more|paginat\w*)(?![a-z]))|(?<=[a-z])Search(?![a-z])")
+_TOLD_TO = re.compile(r"(?<![a-z])(?:action|operation(?:name)?|op|cmd|command|method|do|task|event)[\"']?\s*(?:=|:)\s*[\"']?[\w-]*(?:add|create|insert|update|save|set|put|post|send|submit|delete|remove|cart|basket|order|book|reserv|vote|rate|like|subscri|sign|regist|pay|buy)", re.I)
+
+
+def no_deed(request: Any) -> bool:
+    """Is what a page sends here certainly only a question or a count, so that the same may be sent again? In doubt it is not."""
+    parts = urlsplit(request.url)
+    if request.resource_type != "document" and (_COUNTS_FOR_OTHERS.search(parts.hostname or "") or _ADVERTS.search(parts.hostname or "") or (
+            _STATISTICS if _other_site(request) else _COUNTS).search(parts.path)) and not _ACTS.search(parts.path):
+        return True
+    return (request.method.upper() == "POST" and bool(_LOOKS_UP.search(parts.path)) and not _ACTS.search(parts.path) and not _also_acts(request)
+            and not _TOLD_TO.search(f"{parts.query}\n{request.post_data or ''}"))
+
+
 class Tab:
     """One action tab (and the tabs it opens). Every call runs on the browser's own thread.
 
@@ -1823,8 +1841,7 @@ class Tab:
             web._stops = self.stops  # before the page opens: it may send something by itself
         self.session = BrowserSession(web, url, settle=False, snapshot=False, init_script=_PLAIN_PAGE_JS)
         self.sent: list[str] = []
-        self.did: list[str] = []  # of those, what may have done something: no other tool starts the task again after that
-        self._harmless: tuple[bool | None, bool | None] = (True, True)  # the step before this one, and this one: see ``guards.harmless_twice``
+        self.did: list[str] = []  # what may have done something: no other tool starts the task again after that
         self.said_numbers: list[str] = []  # those of the saved task that are no value of it
         self.only_asks = False
         self.committed = ""  # what the last step committed to, as its control says
@@ -1909,16 +1926,12 @@ class Tab:
             except Exception:  # noqa: BLE001
                 pass
 
-        def asked(request):  # as it is sent, not when it is answered
+        def asked(request):  # as it is sent: the answer may come late, or never
             try:
-                path = urlsplit(request.url).path
-                if (request.method.upper() in ("GET", "HEAD", "OPTIONS") or request.resource_type not in ("document", "xhr", "fetch") or all(self._harmless)
-                        or request.resource_type != "document" and _other_site(request) and _STATISTICS.search(path)):
+                if request.method.upper() in ("GET", "HEAD", "OPTIONS") or request.resource_type not in ("document", "xhr", "fetch") or no_deed(request):
                     return
-                if request.method.upper() == "POST" and False not in self._harmless and _SEARCHY.search(re.sub(r"admin-ajax|views/ajax", "", path)) and not _also_acts(request):
-                    return  # as where sending is not allowed at all: it asks for a list. "admin-ajax" is also where a shop's basket is filled
                 self.did.append(f"{request.method} {request.url[:200]}")
-            except Exception:  # noqa: BLE001 - when in doubt, it did something
+            except Exception:  # noqa: BLE001 - in doubt it did something
                 self.did.append("?")
 
         def dialog(d):
@@ -2601,12 +2614,10 @@ class Tab:
         """What the page may post for this step when sending was not allowed: see ``compass.guards.purpose``."""
         web = self.session._web
         self.only_asks = web._does = False
-        self._harmless = (self._harmless[1], False)
         account = self.committed or getattr(web, "_state", None) or getattr(web, "basic", None)
         if account:
             return ""  # in someone's account, where a setting may save itself
         if verb in ("goto", "scroll", "hover", "back", "wait", "switch_tab", "close_tab"):
-            self._harmless = (self._harmless[0], True)
             return "looks"
         if verb not in ("click", "press", "fill", "choose", "check", "uncheck") or not sel and verb != "press":
             return ""
@@ -2618,7 +2629,6 @@ class Tab:
             return ""
         web._does = verb in ("click", "press") and bool(DOES_FOR_YOU.match(str(about.get("name") or ""))) and not about.get("cookies")
         what = purpose(verb, str(value or ""), about, bool(DISMISS.search(str(about.get("name") or ""))))
-        self._harmless = (self._harmless[0], harmless_twice(verb, str(value or ""), about, what))
         # a list that posts when something is chosen in it may be a setting: only a box to search in just asks
         self.only_asks = bool(what) and (verb in ("click", "press") or bool(about.get("search")))  # "Calculate", "Search", a link: what is posted is a question or a count of visitors, and may be posted again
         if web._sends_nothing:  # what an answered cookie notice or a link posts is dropped, all else stops the step

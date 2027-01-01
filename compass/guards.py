@@ -74,7 +74,7 @@ STAKES_JS = "(e) => {" + DEEP_JS + r"""
 _ASKS = re.compile(r"^\W*(?:search|find(?! out more)|go(?=\W*$)|look ?up|calc|comput|convert|count|encod|decod|encrypt|decrypt|translat|check(?! ?(?:out|in)\b)|show|view|get(?! (?:started|a quote|quote|in touch|the app|access))\b|"
                    r"see\b|display|filter|appl(?:y|ied) (?:the )?filter|sort|factor|revers|generat|solve|evaluat|compar|analy[sz]|test\b|validat|format|"
                    r"such|recherch|chercher|busca|cerca\b|zoek|berechn|calcul|umrechn|c[oó]nvert)", re.I)
-_DOES = re.compile(r"\b(?:save|send|post|publish|submit|sign|log ?in|register|join|subscribe|add|create|pay|buy|order|book|reserve|donate|continue|next(?! (?:month|year|week|day|decade|page)\b)|apply|reply|comment|upload|delete|remove|vote)\b", re.I)
+_DOES = re.compile(r"\b(?:save|send|post|publish|submit|sign|log ?in|register|join|subscribe|add|create|pay|buy|order|book|reserve|donate|continue|next|apply|reply|comment|upload|delete|remove|vote)\b", re.I)
 DOES_FOR_YOU = re.compile(r"^\W*(?:save|send|post|publish|(?:un)?subscribe|follow|delete|vote|donate|buy|pay|(?:create|set|add) (?:an? |my |new )*(?:\w+ )?(?:alert|account|list|reminder))\b", re.I)  # "Save this search" posts to an address that says "search"
 _ANSWERS = re.compile(r"^\W*(?:i )?(?:accept|agree|allow|reject|decline|deny|refuse|ok(?:ay)?|got it|only (?:necessary|essential)|(?:necessary|essential) only|continue without|save (?:my )?(?:choices|preferences|settings))\b", re.I)
 PURPOSE_JS = "(e) => {" + DEEP_JS + r"""
@@ -89,7 +89,6 @@ PURPOSE_JS = "(e) => {" + DEEP_JS + r"""
     search: hit.matches('input,textarea') && (hit.type === 'search' || hit.matches('[role=combobox],[role=searchbox],[aria-autocomplete=list],[aria-autocomplete=both]') || !!closestDeep(hit, '[role=search]') || /search|find|query|look ?up/i.test(about(hit))),
     opens: /^(true|menu|listbox|tree|grid|dialog)$/.test(hit.getAttribute('aria-haspopup') || '') || hit.hasAttribute('aria-expanded') || hit.getAttribute('role') === 'tab' || hit.tagName === 'SUMMARY' ||
       hit.tagName !== 'A' && /\bdates?\b|calendar|date-?picker|\barriv|\bdepart|check-?(in|out)\b/i.test([stakeName(hit), hit.id, hit.getAttribute('name')].join(' ')),
-    tick: hit.matches('input[type=checkbox],input[type=radio]') || !!closestDeep(e, '[role=checkbox],[role=radio]'),
     long: hit.tagName === 'TEXTAREA' || hit.isContentEditable, buttons: all('button,input[type=submit],input[type=button],input[type=image],[role=button]').map(stakeName).filter(Boolean).slice(0, 60),
     suggested: !!closestDeep(hit, '[class*=autocomplete i],[class*=suggest i],[class*=typeahead i],[id*=autocomplete i],[id*=suggest i]'),
     cookies: ((x) => { for (; x && x !== document.body; x = x.parentElement || hostOf(x)) { const t = txt(x);
@@ -119,23 +118,6 @@ def purpose(verb: str, value: str, about: dict[str, Any], notice: bool) -> str:
     if verb in ("fill", "choose", "check", "uncheck"):
         return "asks" if about.get("search") or asks or not does and not about.get("long") else ""
     return ""
-
-
-def harmless_twice(verb: str, value: str, about: dict[str, Any], what: str) -> bool | None:
-    """May what a page posts for this step be posted again by another tool, for someone who is not signed in? A search, a filter, a link, a visitor
-    count. ``what``: its ``purpose``. False: its name says that it does something ("Add to cart" is a link on some
-    pages, with a script that posts). None: nobody knows, so it may only if the address posted to is one that looks something up."""
-    name = str(about.get("name") or "")
-    if verb == "click" and about.get("tick"):
-        what = purpose("check", value, about, False)
-    does = _COMMIT.match(name) or DOES_FOR_YOU.match(name) or _DOES.search(name) and not _ASKS.match(name)
-    return False if does and not about.get("cookies") else True if what else None
-
-
-def asks_for_a_deed(task: str, url: str) -> bool:
-    """Is the task itself to do something ("Subscribe to ...", "Order ..."), not to find something out?"""
-    said = re.sub(r"^\W*(?:please|go to \S+ and|on \S+,?)\s+", "", task, flags=re.I)
-    return bool(_COMMIT.match(said) or DOES_FOR_YOU.match(said) or check_safe_request(said, url))
 
 
 _PERSONAL = re.compile(r"password|e-?mail|courriel|correo|phone|\btel\b|t[e\u00e9]l[e\u00e9]f|mobile|handy|\bcell\b|^\W*names?\W*$|(?:your|first|last|full|middle|user|family|given)[ _-]?name|surname|\bcall you\b|\b(?:pr[e\u00e9])?nom\b|\b(?:vor|nach)name|nombre|apellido|cognome|"

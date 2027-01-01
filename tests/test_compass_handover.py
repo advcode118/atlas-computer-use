@@ -1,38 +1,50 @@
-"""After what was sent may Browser Use start the task again? After a search, a filter or a visitor count, yes. After what may be a deed, no."""
+"""After what was sent may Browser Use start the task again? After a search, a filter or a visitor count, yes; after anything that may be a deed,
+no. Only the request itself tells: names do not ("In den Warenkorb", "Get tickets"), and a deed may be sent long after the click."""
+from types import SimpleNamespace
+
 import pytest
 
 from benchmarks.actions_v1 import fixture
+from compass.actions import no_deed
 from compass.browser_use import FallbackOutcome
-from compass.guards import asks_for_a_deed
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_several import shop  # noqa: F401
 
 pytestmark = pytest.mark.filterwarnings("ignore")
-POST = "fetch('/p',{method:'POST',body:'x'}).then(()=>o.textContent='Done')"
-FIND = POST.replace("/p'", "/searchResults'")
-AJAX = POST.replace("/p'", "/wp-admin/admin-ajax.php'")
-CLICK, LOOK = lambda role, name: {"steps": [("click", (role, name), "")]}, {"steps": [("click", ("link", "More"), "")]}  # noqa: E731
-OVER = {"impossible": "it is not shown"}
+SITE = "https://www.parl.ca"
+
+
+@pytest.mark.parametrize("url, body, kind, same", [
+    ("/legisinfo/en/searchResults?parlsession=39-2", "{}", "xhr", True), ("/legisinfo/en/searchRefiners", "", "xhr", True), ("/search", "q=pay+gap", "document", True),
+    ("/api/filter", "", "fetch", True), ("/index/_msearch", "{}", "fetch", True), ("/cdn-cgi/challenge-platform/h/g/jsd/oneshot/17", "", "xhr", True),
+    ("/wp-json/complianz/v1/track", "", "fetch", True), ("https://bam.eu01.nr-data.net/jserrors/1/NRJS-09", "", "xhr", True), ("https://ad.doubleclick.net/x", "x", "fetch", True),
+    ("/p", "", "fetch", False), ("/research/apply", "", "fetch", False), ("/events", "title=x", "fetch", False), ("/stats", "", "fetch", False), ("/track", "", "document", False),
+    ("/search/cart/add", "", "fetch", False), ("/search/saved", "", "fetch", False), ("/search", "action=add_to_cart&id=3", "fetch", False), ("/search?do=vote", "", "fetch", False),
+    ("/search", '{"query": "mutation { add }"}', "fetch", False), ("/graphql", '{"operationName": "AddToCart"}', "fetch", False), ("/suggestions", "text=x", "fetch", False),
+    ("/wp-admin/admin-ajax.php", "action=load_more", "fetch", False), ("https://formspree.io/f/abc", "", "fetch", False), ("/find-a-doctor/request", "", "fetch", False)])
+def test_what_is_only_a_question_or_a_count(url, body, kind, same):
+    full = url if url.startswith("http") else SITE + url
+    assert no_deed(SimpleNamespace(url=full, method="POST", resource_type=kind, post_data=body, frame=SimpleNamespace(url=SITE + "/bills"))) == same
+
+
+def test_a_lookup_that_changes_something_is_a_deed():
+    for method in ("PUT", "PATCH", "DELETE"):
+        assert not no_deed(SimpleNamespace(url=SITE + "/search/3", method=method, resource_type="fetch", post_data="", frame=SimpleNamespace(url=SITE)))
+
+
+SEND = "fetch('%s',{method:'POST',body:'x'}).then(()=>o.textContent='Done')"
+CLICK, WAIT, OVER = (lambda role, name: {"steps": [("click", (role, name), "")]}), (lambda s: {"steps": [("wait", None, s)]}), {"impossible": "it is not shown"}
 
 
 @pytest.mark.parametrize("html, turns, handed", [
-    (f"<label><input type=checkbox onchange=\"{POST}\">Royal assent received</label>", [CLICK("checkbox", "Royal assent received")], True),
-    (f"<form><button type=button>Next month</button><label><input type=checkbox onchange=\"{POST}\">Senate</label></form>", [CLICK("checkbox", "Senate")], True),
-    (f"<label>Chamber<select onchange=\"{POST}\"><option>All<option>Senate</select></label>", [{"steps": [("choose", ("combobox", "Chamber"), "Senate")]}], True),
-    (f"<button onclick=\"{POST}\">Search</button>", [CLICK("button", "Search")], True),
-    (f"<script>addEventListener('load',()=>{POST})</script>", [LOOK], True),
-    (f"<a href='#' onclick=\"event.preventDefault();{FIND}\">39th Parliament</a>", [CLICK("link", "39th Parliament")], True),
-    (f"<a href='#' onclick=\"event.preventDefault();{POST}\">39th Parliament</a>", [CLICK("link", "39th Parliament")], False),
-    (f"<button onclick=\"{FIND}\">Save it</button>", [CLICK("button", "Save it")], False),
-    (f"<button onclick=\"{AJAX}\">39th Parliament</button>", [CLICK("button", "39th Parliament")], False),
-    (f"<button onclick=\"{POST}\">Add to basket</button>", [CLICK("button", "Add to basket")], False),
-    (f"<a href=/cart onclick=\"event.preventDefault();{POST}\">Add to cart</a>", [CLICK("link", "Add to cart")], False),
-    (f"<button onclick=\"{POST}\">Go ahead</button>", [CLICK("button", "Go ahead")], False),
-    (f"<button onclick=\"setTimeout(()=>{POST},2500)\">Reserve it</button>", [CLICK("button", "Reserve it"), {"steps": [("wait", None, "3")]}], False),
-    (f"<form onsubmit=\"event.preventDefault();{POST}\"><label>E-mail<input type=email></label><label><input type=checkbox onchange=\"{POST}\">News</label><button>OK</button></form>",
-     [CLICK("checkbox", "News")], False),
-    (f"<form onsubmit=\"event.preventDefault();{POST}\"><label><input type=checkbox onchange=\"{POST}\">Green</label><button>Order now</button></form>", [CLICK("checkbox", "Green")], False),
-], ids=["a filter to tick", "a filter beside a calendar", "a filter to choose from", "a search", "a visitor count", "an entry that looks up a list", "an entry that posts", "a deed at an address of a search", "an address that serves for everything", "a basket", "a link that posts", "an unknown button", "a late post", "beside an e-mail address", "part of an order"])
+    ("<label><input type=checkbox onchange=\"%s\">Royal assent received</label>" % (SEND % "/searchResults"), [CLICK("checkbox", "Royal assent received")], True),
+    ("<script>addEventListener('load',()=>%s)</script>" % (SEND % "/cdn-cgi/rum"), [CLICK("link", "More")], True),
+    ("<a href='?add-to-cart=12' onclick=\"event.preventDefault();%s\">In den Warenkorb</a>" % (SEND % "/p"), [CLICK("link", "In den Warenkorb")], False),
+    ("<article><button>Comparer</button><button onclick=\"%s\">Ajouter au panier</button></article>" % (SEND % "/p"), [CLICK("button", "Ajouter au panier")], False),
+    ("<label><input type=radio onchange=\"%s\">5 stars</label>" % (SEND % "/p"), [CLICK("radio", "5 stars")], False),
+    ("<button onclick=\"setTimeout(()=>%s,4500)\">Reserve it</button>" % (SEND % "/p"), [CLICK("button", "Reserve it"), WAIT("1"), WAIT("1"), WAIT("4")], False),
+    ("<form action=/p method=post><button>Absenden</button></form>", [CLICK("button", "Absenden")], False),
+], ids=["a filter", "a visitor count", "a link that fills the basket", "a button beside one that compares", "a vote", "sent late", "a form"])
 def test_only_what_may_be_a_deed_stops_the_handover(tmp_path, shop, monkeypatch, html, turns, handed):  # noqa: F811
     monkeypatch.setitem(fixture.EXTRA_PAGES, "/bills", ("Bills", f"<h1>Bills</h1>{html}<p id=o>nothing yet</p><a href='#o'>More</a>"))
     asked = []
@@ -45,19 +57,4 @@ def test_only_what_may_be_a_deed_stops_the_handover(tmp_path, shop, monkeypatch,
     r = eng.act(f"On {shop.url}/bills how many days did the longest bill take?", f"{shop.url}/bills", fallback_runner=hand_over, commit_approved=True)
     eng.close()
     assert bool(asked) == handed and r.answer == ("245" if handed else None) and len(shop.writes) == 1, (r.reason, shop.writes)
-    assert handed or "after sending data" in r.reason
-
-
-def test_a_task_that_is_a_deed_is_never_started_again(tmp_path, shop, monkeypatch):  # noqa: F811
-    monkeypatch.setitem(fixture.EXTRA_PAGES, "/bills", ("Bills", f"<h1>Bills</h1><button onclick=\"{POST}\">Search</button><p id=o></p>"))
-    eng = _eng(tmp_path, Actor([CLICK("button", "Search"), OVER, OVER, OVER]))
-    r = eng.act("Subscribe to the newsletter on bills and tell me what it says", f"{shop.url}/bills", fallback_runner=lambda *a, **k: 1 / 0, commit_approved=True)
-    eng.close()
-    assert "after sending data" in r.reason
-
-
-@pytest.mark.parametrize("task, deed", [
-    ("Order two lamps and tell me the total", True), ("Please send the form and give me the number", True), ("Follow this page and say what it shows", True),
-    ("How many bills got royal assent?", False), ("canada 41st parliament: longest senate bill, days?", False), ("In which order did the kings reign?", False)])
-def test_which_tasks_are_deeds(task, deed):
-    assert asks_for_a_deed(task, "https://example.org/") == deed
+    assert handed or "after sending data" in r.reason and "POST" in r.metadata["no_fallback"]
