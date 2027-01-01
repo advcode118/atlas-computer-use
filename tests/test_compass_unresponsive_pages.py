@@ -213,7 +213,7 @@ def test_iframe_at_top_of_long_page_appears_in_rendered_observation(site):
 
 def test_a_plain_opener_that_holds_its_closed_options_is_a_control(site, monkeypatch):
     """A date picker made of a <div> with a script, whose option buttons are hidden inside it until it is clicked."""
-    options = "".join(f"<button>{y}</button>" for y in (2025, 2024))
+    options = "".join(f"<button class='x-datepicker__option'>{y}</button>" for y in (2025, 2024, 2023))
     monkeypatch.setitem(fixture.EXTRA_PAGES, "/picker", ("Table", (
         "<h1>Table</h1><div id=year style='cursor:pointer'><span>2026</span><div id=list style='display:none'>" + options + "</div></div>"
         "<script>document.getElementById('year').addEventListener('click', () => { document.getElementById('list').style.display = 'block'; })</script>")))
@@ -221,6 +221,7 @@ def test_a_plain_opener_that_holds_its_closed_options_is_a_control(site, monkeyp
     def work(tab: Tab):
         year = next(e for e in tab.observe()["els"] if e["name"] == "2026")
         tab.act("click", f'[data-compass-i="{year["i"]}"]')
-        assert {"2025", "2024"} <= {e["name"] for e in tab.observe()["els"]}
+        els = [e for e in tab.observe()["els"] if e["name"] in ("2025", "2024", "2023")]
+        assert len(els) == 3 and not any(e.get("calendar") for e in els)  # entries of the picker: none opens a calendar
         assert not tab._number("#gone", 3)  # drawn again since it was found: no error
     _run(site, "/picker", work)
