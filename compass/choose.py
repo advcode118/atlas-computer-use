@@ -151,13 +151,16 @@ def checked(pick: Any, names: list[str]) -> list[dict[str, str]]:
 
 
 _CLOCK = re.compile(r"(\d{1,3}):([0-5]\d)(?::([0-5]\d))?")
+_NOON = re.compile(r"(0?[1-9]|1[0-2]):([0-5]\d) ?([ap])(?:\.?m\.?)?", re.I)
 _HOURS = re.compile(r"(\d+) ?h(?:rs?|ours?)?\.?(?:,? ?(\d+) ?m(?:ins?|inutes?)?\.?)?|(\d+) ?m(?:ins?|inutes?)\.?", re.I)
 
 
-def _lengths(texts: list[str]) -> tuple[list[float], str] | None:
+def _lengths(texts: list[str], how: str = "") -> tuple[list[float], str] | None:
     """Lengths of time ("16:49", "2 h 35 min") in the smallest unit they are written with, and the form, when all have the same."""
     if all(m := [_CLOCK.fullmatch(t.strip()) for t in texts]) and len({x[3] is None for x in m}) == 1:
         return [int(x[1]) * 60 + int(x[2]) if x[3] is None else int(x[1]) * 3600 + int(x[2]) * 60 + int(x[3]) for x in m], "0:00" if m[0][3] is None else "0:00:00"
+    if how == "difference" and all(m := [_NOON.fullmatch(t.strip()) for t in texts]):  # "7:44a", "12:05 PM": times of day
+        return [(int(x[1]) % 12 + 12 * (x[3].lower() == "p")) * 60 + int(x[2]) for x in m], "0:00"
     if all(m := [_HOURS.fullmatch(t.strip()) for t in texts]):
         return [int(x[1] or 0) * 60 + int(x[2] or x[3] or 0) for x in m], "0 h 0 min"
     return None
@@ -165,7 +168,7 @@ def _lengths(texts: list[str]) -> tuple[list[float], str] | None:
 
 def _sum(how: str, texts: list[str]) -> tuple[float, str, int, str]:
     """The difference or total of what ``texts`` say, the unit of it, its decimals and the decimal mark."""
-    if times := _lengths(texts):
+    if times := _lengths(texts, how):
         (nums, unit), mark, places = times, ".", 0
     else:
         nums, unit, mark = amounts(texts)
@@ -174,6 +177,20 @@ def _sum(how: str, texts: list[str]) -> tuple[float, str, int, str]:
             raise ValueError("they are not one number each")
         places = 0 if unit == "date" else max(map(len, ends))
     return round(sum(nums) if how == "total" else nums[0] - nums[1], places), unit, places, mark
+
+
+def comes_to(how: str, texts: list[str], task: str = "") -> str:
+    """The difference or total itself, of plain numbers, as the page writes numbers. "" when its unit is a choice (minutes or hours), or it is below 0.
+    Times that can only be hours and minutes ("7:59a", "1 h 5 min") come to minutes when that is all the task asks for."""
+    try:
+        out, unit, places, mark = _sum(how, texts)
+    except ValueError:
+        return ""
+    if re.search(r"\bmin(?:ute)?s?\b", task, re.I) and not re.search(r"\bh(?:ou)?rs?\b|\bsec(?:ond)?s?\b", task, re.I) and all(_NOON.fullmatch(t.strip()) or _HOURS.fullmatch(t.strip()) for t in texts):
+        unit = "#"
+    if not re.fullmatch(rf"[{_MONEY}]?#", unit) or out < 0 or len(texts) < 2 or how == "difference" and len(texts) != 2:
+        return ""
+    return unit.replace("#", f"{out:.{places}f}".replace(".", mark))
 
 
 def worked(how: str, texts: list[str], answer: str) -> dict[str, Any]:

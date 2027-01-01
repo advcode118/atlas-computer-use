@@ -60,7 +60,7 @@ def _els(msg: str) -> list[dict]:
 
 
 class Actor:
-    """Plays the model from a list of turns. A step names its element as (role, name[, near])."""
+    """Plays the model from a list of turns. A step names its element as (role, name[, near]); near None: the last one of that name."""
 
     def __init__(self, turns: list[dict]):
         self.turns = list(turns)
@@ -89,9 +89,9 @@ class Actor:
             if who:
                 role, name, *near = who
                 hits = [e for e in els if e["role"] == role and e["name"].lower() == name.lower()
-                        and (not near or e["near"].lower() == near[0].lower())]
+                        and (not near or near[0] is None or e["near"].lower() == near[0].lower())]
                 assert hits, f"no {who} in:\n{msg}"
-                idx = hits[0]["i"]
+                idx = hits[-1 if near == [None] else 0]["i"]
             if isinstance(value, tuple):  # an element named like `who`: its number (a drag's drop target)
                 value = str(next(e["i"] for e in els if e["role"] == value[0] and e["name"].lower() == value[1].lower()))
             steps.append({"verb": verb, "el": idx, "value": value})

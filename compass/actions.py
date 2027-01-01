@@ -52,6 +52,17 @@ ALL_VERBS = (*ACT_VERBS, "hover", "scroll", "back", "switch_tab", "close_tab", "
 MAX_ELEMENTS = 160
 TEXT_CHARS = 5000
 MORE_CHARS = 2500  # of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
+READ_ON_CHARS = 5000  # what each further scroll shows of a page, or of a file, that is longer than that
+# Where a link leads within its own page: the first words there, and the how-manieth place that says them.
+SECTION_JS = r"""e => { const a = e.closest('a[href*="#"]'), d = e.ownerDocument; if (!a) return null; const u = new URL(a.href, d.baseURI), l = d.location;
+  if (u.hash.length < 2 || u.origin + u.pathname + u.search !== l.origin + l.pathname + l.search) return null;
+  const id = decodeURIComponent(u.hash.slice(1)), t = d.getElementById(id) || d.getElementsByName(id)[0]; if (!t) return null;
+  const w = d.createTreeWalker(d.body, NodeFilter.SHOW_TEXT), seen = n => { const p = n.parentElement; return p && p.getClientRects().length && getComputedStyle(p).visibility !== 'hidden'; };
+  w.currentNode = t; let n, s = '', nth = 1;
+  while (!s && (n = w.nextNode())) if (seen(n)) s = n.data.split('\n').map(x => x.trim()).find(x => x.length > 3) || '';
+  if (!s) return null; s = s.slice(0, 80); const at = n, low = s.toLowerCase(); w.currentNode = d.body;
+  while ((n = w.nextNode()) && n !== at) { const k = n.data.toLowerCase().split(low).length - 1; if (k && seen(n)) nth += k; }
+  return [s, nth]; }"""
 MAX_OBSERVATION_CHARS = 24_000  # hard prompt-size ceiling: prevents 300k-token blowups on pathological pages
 DOWNLOAD_S = 30.0  # how long a step waits for a file that has begun to arrive
 FILE_LINE = "File | "  # before each line of a downloaded file in the page's text
@@ -82,7 +93,7 @@ const fixedAt = e => { if (!e || e === document.documentElement) return null; if
 const beside = r => r.left >= innerWidth || r.right <= 0 || r.top >= innerHeight || r.bottom <= 0;
 const parked = (e, r) => { if (!beside(r)) return false; const f = fixedAt(e); if (!f) return false; const b = f === e ? r : f.getBoundingClientRect(); return b.width > 0 && b.height > 0 && beside(b); };
 const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1)) return false;  // 1x1: a hidden "skip to" link
-  if (parked(e, r)) return false;
+  if (parked(e, r) || (e.checkVisibility && !e.checkVisibility())) return false;  // what a closed <details> holds still has a size
   const s = getComputedStyle(e); if (s.visibility === 'hidden' || s.display === 'none') return false;
   // custom-styled boxes hide the real input with opacity 0 and draw a picture instead; it still takes clicks
   return Number(s.opacity) !== 0 || (e.tagName === 'INPUT' && ['checkbox', 'radio'].includes((e.type || '').toLowerCase())); };
@@ -93,6 +104,9 @@ const reactClick = e => { for (const k of Object.keys(e)) if (k.startsWith('__re
 const jqClick = e => { try { const q = window.jQuery; const v = q && q._data && q._data(e, 'events'); return !!(v && v.click && v.click.some(h => !h.selector)); }
   catch (err) { return false; } };
 const handled = e => !!(e.onclick || (e._vei && e._vei.onClick) || reactClick(e) || jqClick(e)) && (e.innerText || '').length <= 300;
+// An entry of a menu whose links have no address (Angular keeps the handler to itself, and the style shows no hand). Old anchors have a name or an id.
+const entry = e => e.tagName === 'A' && !e.name && !e.id && e.parentElement?.tagName === 'LI' && norm(e.textContent).length <= 60 && e.parentElement.parentElement &&
+  e.parentElement.parentElement.querySelectorAll(':scope > li > a:not([href]):not([name]):not([id])').length > 2;
 // A consent wall often stands in a shadow root, where a plain search of the page does not look. Only what is on top counts.
 const walls = () => { const out = new Set(); for (const y of [innerHeight / 2, innerHeight - 40]) {
     const t = document.elementFromPoint(innerWidth / 2, y); if (t && t.shadowRoot) out.add(t.shadowRoot); } return [...out]; };
@@ -130,7 +144,7 @@ const listedIn = root => { const found = new Set(root.querySelectorAll(INTERACTI
   const plain = root.querySelectorAll('a:not([href]),div,span,li,td,p,b,strong,em,h1,h2,h3,h4,h5,figure,section,article');
   if (plain.length > 6000) return [...found];
   const extra = new Set();
-  for (const e of plain) { if (found.has(e) || !(handled(e) || (hand(e) && !(e.parentElement && hand(e.parentElement))))) continue;
+  for (const e of plain) { if (found.has(e) || !(handled(e) || entry(e) || (hand(e) && !(e.parentElement && hand(e.parentElement))))) continue;
     if (e.closest(INTERACTIVE) || e.closest('label') || [...e.querySelectorAll(INTERACTIVE)].some(vis)) continue;  // a closed list holds its options, hidden
     if (norm(e.innerText) || e.getAttribute('aria-label') || e.getAttribute('title') || (root !== document && norm(slotText(e)))) extra.add(e); }
   for (const e of [...extra]) if ([...extra].some(x => x !== e && e.contains(x))) extra.delete(e);  // the inner one is the button
@@ -1836,6 +1850,7 @@ class Tab:
             self._download_dir.mkdir(parents=True, exist_ok=True)
         self.nav_log: list[str] = [url] if url else []
         self._typed = ""  # what was filled in last
+        self._read_to: tuple = ("", 0)  # how far down the text the scrolls of this page went: see ``read_on``
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
         self.begins: list[str] | None = None  # [] while an agent drives: an option that only begins with the words will do
         self.codes: dict[str, str] = {}  # field of an address -> what the list calls the option chosen for it: "VA" for "Virginia"
@@ -2198,6 +2213,7 @@ class Tab:
                 {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines")}
                 for d in self.downloads[-5:]
             ]
+        obs["reading"] = self._read_to
         pages = self._pages(tab)
         if len(pages) > 1:
             obs["tabs"] = [{"i": n, "url": p.url[:120], "current": p == tab} for n, p in enumerate(pages)]
@@ -2599,6 +2615,18 @@ class Tab:
         s = self.session
         if verb == "press":
             value = _key(value)  # before anything asks what the key does
+        if verb == "scroll" and not sel:
+            to = "" if _low(value) in ("", "down", "up") else squash(value)
+            (was, n), on, by = self._read_to[:2], sum(self._read_to[2:]), -1 if _low(value) == "up" else 1
+            if was and not to:  # on from the section it went to
+                self._read_to = (was, n, on + by)
+            else:
+                self._read_to = (to, max(0, (n if was == to else 0) + by))
+        elif verb not in ("wait", "hover"):
+            self._read_to = ("", 0)
+            if verb == "click" and sel and not self.brisk:  # a link to a section of the same page: it is read from there
+                with contextlib.suppress(Exception):
+                    self._read_to = tuple(self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, SECTION_JS)) or ("", 0))
         self._ask(verb, sel, value, cleared)
         if not self._waits:
             self._since = time.monotonic()
@@ -2745,8 +2773,8 @@ class Tab:
                     h = (tab.viewport_size or {}).get("height") or 900
                     tab.mouse.move(640, min(400, h // 2))
                     tab.mouse.wheel(0, -0.8 * h if _low(value) == "up" else 0.8 * h)
-                else:  # scroll to the text
-                    tab.get_by_text(str(value)).first.scroll_into_view_if_needed(timeout=4000)
+                elif (at := tab.get_by_text(str(value)).first).count() or not any(_low(value) in _low(d.get("text")) for d in self.downloads):  # to the text
+                    at.scroll_into_view_if_needed(timeout=4000)
             elif verb == "back":
                 tab.go_back(wait_until="domcontentloaded", timeout=15000)
             elif verb in ("switch_tab", "close_tab"):
@@ -3389,13 +3417,33 @@ class Tab:
 _TELLS = re.compile(r"\b(?:error|warning|invalid|not available)\b|[$\u00a3\u20ac] ?\d", re.I)  # a long line that has to be seen all the same
 
 
-def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None, more: int = MORE_CHARS) -> str:
+def read_on(text: str, most: int, reading: tuple) -> int:
+    """Where a reader stands in a long text who scrolled ``reading``: ("", 2) twice down, ("quarter-finals", 2) to the second place
+    that says so, or ("quarter-finals", 2, 1) once down from there. 0: still at the top. A page drawn as one block of plain text, or a file, has nothing on the screen to go by."""
+    (to, n), on = reading[:2], sum(reading[2:])
+    if n < 1 or len(text) <= most:
+        return 0
+    if not to:
+        return min(most + (n - 1) * READ_ON_CHARS, max(most, len(text) - READ_ON_CHARS))
+    low, at = text.lower(), -1
+    for _ in range(n):
+        if (nxt := low.find(to.lower(), at + 1)) < 0:
+            break
+        at = nxt
+    if at < most:  # it stands in what is shown anyway
+        at, on = most, on - 1
+    return 0 if on < 0 and at == most else max(0, min(at + on * READ_ON_CHARS, max(at, len(text) - READ_ON_CHARS)))
+
+
+def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None, more: int = MORE_CHARS, reading: tuple = ("", 0)) -> str:
     """The first ``most`` characters, then from further down the whole lines that speak of the task (the rarer the word,
     the sooner) with the lines around them, and what a scroll brought on the screen. On some pages thousands of
     characters of menu come first."""
     if len(text) <= most:
         return text
     lines = text[most:].split("\n")[1:]
+    if len(lines) < 2:  # all in one line
+        lines = re.findall(r".{1,400}(?:\s|$)", text[most:])
     low = [_low(x) for x in lines]
     keep: dict[int, str] = {}
 
@@ -3420,7 +3468,15 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
     room = more
     seen = [_low(x) for x in screen or [] if len(x) >= 8]
     at = [i for x in seen for i in [n for n, y in enumerate(low) if x in y] if sum(x in y for y in low) == 1] if seen else []
-    if at:  # from the first to the last line known to be on the screen
+    start = read_on(text, most, reading)
+    if start:
+        rest = text[most:].partition("\n")[2]
+        part, seen_to = READ_ON_CHARS, len(text) - len(rest) if "\n" in rest else most  # the line that was cut is not among them
+        for i, x in enumerate(lines):
+            if seen_to >= start - 200 and part > 0:
+                part = add(i, part)
+            seen_to += len(x) + 1
+    elif at:  # from the first to the last line known to be on the screen
         part = more // 2
         for i in range(min(at), max(at) + 1):
             if part <= 0:
@@ -3500,7 +3556,7 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
             )
         )
     text = obs.get("text") or ""
-    text_body = excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or [], more) + (
+    text_body = excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or [], more, obs.get("reading") or ("", 0)) + (
         "\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else "")
     head_len = sum(len(x) + 1 for x in head) + 40
     min_text_room = min(len(text_body), max(1000, max_total // 2))

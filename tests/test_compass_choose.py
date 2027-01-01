@@ -130,6 +130,9 @@ def test_an_agent_picks_the_same_way(tmp_path, shop, page):  # noqa: F811
     ("difference", ["2 h 35 min", "50 min"], "105", ["3 h", "2h 5min"], "55"),
     ("difference", ["1:02:10", "58:10"], None, None, None),
     ("difference", ["16:49", "4:07 PM"], None, None, None),
+    ("difference", ["7:44a", "7:20a"], "24", ["1:05p", "11:50a"], "75"),
+    ("difference", ["12:10 AM", "12:05 PM"], None, None, None),
+    ("total", ["7:44 am", "7:20 am"], None, None, None),
     ("difference", ["$44.50", "$31.00"], "13.50", ["$1,044.50", "$31.00"], "1,013.50"),
     ("difference", ["$44.50", "$31.00"], "$13.50", ["\u20ac44.50", "\u20ac31.00"], None),  # another currency
     ("difference", ["$44.50", "$31.00"], "$13.50", ["$31.00", "$44.50"], None),  # the other one is dearer now
