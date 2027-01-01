@@ -1803,11 +1803,11 @@ _PLAIN_PAGE_JS = r"""(() => {
 
 # For "may another tool start the task again?": a page's own counters, and addresses that look something up. Not "find", "suggest", "graphql" or
 # "admin-ajax", which serve for other things too. Names of buttons are no help: "Get tickets", "In den Warenkorb".
-_COUNTS = re.compile(r"/cdn-cgi/|(?<![a-z])(?:g/collect|beacon|telemetry|analytics|track(?:ing)?|metrics|rum|pixel|page-?views?|web-?vitals|csp-?report|cookie-?consent)(?:\.\w+)?/?$", re.I)
+_COUNTS = re.compile(r"/cdn-cgi/|/(?:g/collect|beacon|telemetry|analytics|track(?:ing)?|metrics|rum|page-?views?|web-?vitals|csp-?report|cookie-?consent)(?:\.\w+)?/?$", re.I)
 _COUNTS_FOR_OTHERS = re.compile(r"(?:^|\.)(?:nr-data\.net|newrelic\.com|sentry\.io|google-analytics\.com|analytics\.google\.com|googletagmanager\.com|clarity\.ms|hotjar\.(?:com|io)|cookielaw\.org|datadoghq\.(?:com|eu)|browser-intake-[\w-]+\.com)$", re.I)
 _LOOKS_UP = re.compile(r"/(?:_?m|do|get|ajax|site|advanced)?[-_]?(?:search(?:[-_]?(?:results?|refiners?|facets?|filters?|hits|ajax|api))?|facets?|autocomplete|typeahead|load-?more)(?:\.\w+)?/?$", re.I)
 _TOLD_TO = re.compile(r"(?<![a-z])(?:action|operation(?:name)?|op|cmd|command|method|do|task|event)[\"']?\s*(?:=|:)\s*[\"']?[\w-]*(?:add|create|insert|update|save|set|put|post|send|submit|delete|remove|cart|basket|order|book|reserv|vote|rate|like|subscri|sign|regist|pay|buy)", re.I)
-_MAY_DO = re.compile(r"__EVENT|\?/|form-data|(?:add|create|insert|update|save|submit|delete|remove|cart|basket|place.?order|reserv|vote|(?<![a-z])rate|subscri|regist|pay|buy|book|hold|mail|phone|message|comment)[\w$.\[\]-]*[\"']?\s*[=:]", re.I)
+_MAY_DO = re.compile(r"__EVENT|ViewState|\?/|form-data|(?:add|create|insert|update|save|submit|delete|remove|cart|basket|place.?order|reserv|vote|(?<![a-z])rate|subscri|regist|pay|buy|book|hold|mail|phone|message|comment)[\w$.\[\]-]*[\"']?\s*[=:]", re.I)
 
 
 def no_deed(request: Any) -> bool:
@@ -1822,8 +1822,10 @@ def no_deed(request: Any) -> bool:
     if aside and (_ADVERTS.search(host) or _COUNTS_FOR_OTHERS.search(host) and not re.search(r"/embed/|survey|feedback", parts.path, re.I) if other
                   else _COUNTS.search(parts.path)):
         return True
+    if not _LOOKS_UP.search(parts.path):
+        return False
     head, said = getattr(request, "headers", {}), request.post_data
-    if not _LOOKS_UP.search(parts.path) or "next-action" in head or "multipart" in head.get("content-type", "") or said is None and head.get("content-type"):
+    if "next-action" in head or "multipart" in head.get("content-type", "") or said is None and head.get("content-type"):
         return False  # the last: a body that cannot be read
     return not _also_acts(request) and not _TOLD_TO.search(f"{parts.query}\n{said or ''}") and not _MAY_DO.search(f"?{parts.query}\n{said or ''}")
 
@@ -1964,7 +1966,7 @@ class Tab:
             self._capture_download(dl)
 
         def failed(request):  # it never left: a dead tracker, or the guard let it not
-            if request in self._asked and (request in self.web.__dict__.get("unsent", ()) or re.search("NAME_NOT_RESOLVED|CONNECTION_REFUSED|ADDRESS_UNREACHABLE|BLOCKED_BY", str(request.failure or ""))):
+            if request in self._asked and (request in self.web.__dict__.get("unsent", ()) or re.search("NAME_NOT_RESOLVED|CONNECTION_REFUSED|ADDRESS_UNREACHABLE|BLOCKED_BY_(?:CLIENT|CSP)", str(request.failure or ""))):
                 with contextlib.suppress(ValueError):
                     self.did.remove(self._asked.pop(request))
 
