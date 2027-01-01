@@ -58,14 +58,28 @@ def _both(a, b, end):
             {"steps": [("click", ("link", b), "")]}, end]
 
 
-def test_noted_facts_are_shown_again_and_read_afresh_on_a_repeat(tmp_path, site):
+def test_noted_facts_are_shown_again_and_make_no_route(tmp_path, site):
     eng, actor = _eng(tmp_path, _both("Marie", "Irene", {"done": True, "table": {"names": ["name", "born"], "rows": [["Marie", "1867"], ["Irene", "1897"]]}}))
-    for a, b, calls in (("Marie", "Irene", 5), ("Marie", "Irene", 0), ("Niels", "Aage", 0)):
-        r = _go(eng, site, f"list the birth years of {a} and {b}")
-        assert (r.answer, r.model_calls) == (f"{a}, {BORN[a][0]}\n{b}, {BORN[b][0]}", calls), r.metadata
+    r = _go(eng, site, "list the birth years of Marie and Irene")
+    assert r.answer == "Marie, 1867\nIrene, 1897" and not r.learned, r.metadata
     assert "- birth year of Marie = 1867" in actor.seen[-1] and "1.60 m" not in actor.seen[-1].split("NOTED ON THE WAY")[1]  # that is on no page
     eng.close()
-    assert b"prize of" not in (tmp_path / "c.sqlite").read_bytes()  # what the answer is not made of is no part of the route
+
+
+def test_an_answer_that_needs_no_note_is_a_route(tmp_path, site):
+    eng, _ = _eng(tmp_path, _both("Marie", "Irene", {"done": True, "answer": "1897", "evidence": "Born: 1897"}))
+    for calls in (5, 0):
+        r = _go(eng, site, "open Marie, then Irene, and give the birth year of Irene")
+        assert (r.answer, r.model_calls) == ("1897", calls), r.metadata
+    eng.close()
+
+
+@pytest.mark.parametrize("insists, answer", [(True, "30"), (False, None)])
+def test_how_far_apart_is_told_once(tmp_path, site, insists, answer):
+    end = {"done": True, "worked": "30", "how": "difference", "of": ["1867", "1897"], "evidence": ""}
+    eng, actor = _eng(tmp_path, _both("Marie", "Irene", end) + [end if insists else {"impossible": "x"}])
+    assert _go(eng, site, "how many years lie between the births of Marie and Irene?").answer == answer and "it is -30; if the task asks how far apart they are, give 1897 first" in actor.seen[-1]
+    eng.close()
 
 
 def _noted(answer, of):
@@ -198,9 +212,8 @@ def test_a_button_that_is_nowhere_is_not_needed(tmp_path, site):
 def test_a_difference_of_noted_years(tmp_path, site):
     end = {"done": True, "worked": "30", "how": "difference", "of": ["1897", "1867"], "evidence": "Born: 1897\nBorn: 1867"}
     eng, _ = _eng(tmp_path, _both("Marie", "Irene", end))
-    for a, b, want, calls in (("Marie", "Irene", "30", 5), ("Marie", "Irene", "30", 0), ("Niels", "Aage", "37", 0)):
-        r = _go(eng, site, f"how many years after {a} was {b} born?")
-        assert (r.answer, r.model_calls) == (want, calls), r.metadata
+    r = _go(eng, site, "how many years after Marie was Irene born?")
+    assert r.answer == "30" and not r.learned, r.metadata
     eng.close()
 
 
