@@ -275,6 +275,7 @@ def test_peek_prevents_cross_page_table_fabrication_and_enforces_whole_line_and_
     runner._task = "list each product and its price"
 
     fake_tab = SimpleNamespace(
+        noted=[],
         catch_up=lambda: None,
         state=lambda: ("https://example.test/list", "Listing\nKettle\nToaster"),
         peeked=[
