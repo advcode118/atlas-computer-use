@@ -2271,11 +2271,13 @@ class ActionRunner:
         if got[2] == "line":
             if re.search(r"\}(?: \w+[^{}]*|:) $", pre) and _low(got[1]).startswith(_low(fill_in(pre, values) + got[0])):
                 line |= set(re.findall(r"\{(\w+)\}", pre))
-            if re.search(r"^ \w+[^{}]*\{", post) and _low(got[1]) == _low(fill_in(pre, values) + got[0] + fill_in(post, values)):
+            if re.search(r"^(?: \w+| ?[-:\u2013\u2014|] )[^{}]*\{", post) and _low(got[1]) == _low(fill_in(pre, values) + got[0] + fill_in(post, values)):
                 line |= set(re.findall(r"\{(\w+)\}", post))
         if line and (headed := spec.get("headed")):  # unless a heading named it as well and now names another one: then the line only repeats the search
             heads = {_bare(h) for _, h in tab.heads()}
-            its = lambda h: {_bare(h), _bare(h.replace(str(spec.get("answer") or got[0]), got[0]))}  # noqa: E731 - "{item} ($799)": with its own price
+            was = str(spec.get("answer") or got[0])
+            was = was if _GAP.fullmatch(was) else fill_in(was, values)
+            its = lambda h: {_bare(h), _bare(h.replace(was, got[0]))}  # noqa: E731 - "{item} ($799)": with its own price
             if any(n in headed and not any(its(fill_in(h, values)) & heads for h in headed[n]) for n in line):
                 return None, "", ""
         typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
