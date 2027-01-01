@@ -866,7 +866,8 @@ class ActionRunner:
         self.download_dir = download_dir
         self._task = ""
         self._said_twice: set[str] = set()  # answers that were called into question once
-        self._from_note: dict[str, Any] | None = None  # the earlier page's fact that the answer is
+        self._from_note: dict[str, Any] | None = None  # a fact of an earlier page that the answer takes
+        self._sent_back = False  # to the page where the answer was noted
         self._given: dict[str, str] = {}  # those the caller named
         self._named: dict[str, str] = {}  # the task's values, as named so far
         self._ahead: Future | None = None  # the start page, being opened while the model looks for a route
@@ -2460,7 +2461,7 @@ class ActionRunner:
     def _drive(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
                values: dict | None = None, hint: str = "", read_first: bool = False, like: dict | None = None) -> dict[str, Any]:
         self._task, tab.words, tab.brisk = task, task_words(task), False
-        self._said_twice, self._from_note = set(), None
+        self._said_twice, self._from_note, self._sent_back = set(), None, False
         if not prefix:
             tab.kept = []
         tab.peeked, tab.noted = [], []
@@ -2468,7 +2469,7 @@ class ActionRunner:
         history: list[str] = []
 
         def so_far(done: list[str] | None = None, but: str = "") -> str:
-            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" for k in tab.noted if k["url"] != but))
+            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + ("" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") for k in tab.noted if k["url"] != but))
             return "DONE SO FAR:\n" + "\n".join((history if done is None else done)[-12:]) + (
                 "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-20:]) if noted else "")
 
@@ -3539,12 +3540,9 @@ class ActionRunner:
             hit_peek = next((p for p in reversed(tab.peeked) if _shown(evidence, p["text"], loose=False)), None) if allow_peek else None
             if hit_peek is None:
                 noted = [k for k in tab.noted if _page_of(k["url"]) != _page_of(tab.state()[0]) and _low(answer) == _low(k["answer"])]
-                if noted and insist and _low(answer) in self._said_twice:  # a fact of an earlier page. Which one it is was a choice: no route gives it again
-                    data["answer"], data["evidence"], self._from_note = noted[-1]["answer"], noted[-1]["line"], noted[-1]
-                    return True, ""
-                if noted:
-                    return False, (f"{answer!r} stands under the notes, not on this page: it is the {noted[-1]['name']!r} of {noted[-1]['url']}. If that is exactly "
-                                   "what the task asks for, give it again; if not, go to the page that shows it")
+                if noted:  # which fact of which page it is was a choice: no route gives it again
+                    self._sent_back = True
+                    return False, f"{answer!r} is what you noted on another page, where the line says {noted[-1]['line'][:120]!r}. `goto` {noted[-1]['url']} and give the answer there"
                 return False, f"the line {evidence[:80]!r} is not on the page"
             source_text = hit_peek["text"]
             from_peek = True
@@ -3642,8 +3640,6 @@ class ActionRunner:
                 evidence = " | ".join(dict.fromkeys(filter(None, lines[0]))) if lines else ""
             if table.get("work"):
                 tab.table, answer = None, squash(str(data["answer"]))
-        elif self._from_note:
-            known = {"noted": True, "beside": {}, "answer_el": None}
         elif (all_of_it := tab.uncut([answer]).get(answer)):
             known = {**where(answer), "as_shown": answer}
             answer = all_of_it
@@ -3654,7 +3650,8 @@ class ActionRunner:
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))
         peek_sources = data.get("_peek_sources") or []
         final_url = data.get("_peek_url") or (self._from_note or {}).get("url") or (peek_sources[0][0] if len({u for u, _ in peek_sources}) == 1 else url)
-        return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **(known or where(answer)),
+        known = {**(known or where(answer)), **({"noted": True} if self._sent_back or self._from_note else {})}
+        return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **known,
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": final_url,
                 **({"peek_evidence": peek_sources} if peek_sources else {}),
                 "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "heads": tab.heads(), "head": tab.head(), "sections": tab.sections()}

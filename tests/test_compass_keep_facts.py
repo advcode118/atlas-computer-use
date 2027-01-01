@@ -86,12 +86,10 @@ def _noted(answer, of):
     return {"done": True, "answer": answer, "evidence": f"birth year of {of} = {answer}"}
 
 
-def test_an_answer_noted_on_an_earlier_page_is_questioned_once_and_never_a_route(tmp_path, site):
-    turns = _both("Marie", "Irene", _noted("1867", "Marie"))
-    eng, actor = _eng(tmp_path, [*turns, _noted("1867", "Marie"), {"impossible": "x"}, {"impossible": "x"}])
+def test_an_answer_noted_on_an_earlier_page_is_given_there_and_makes_no_route(tmp_path, site):
+    eng, actor = _eng(tmp_path, [*_both("Marie", "Irene", _noted("1867", "Marie")), {"steps": [("goto", None, f"{site.url}/w/marie")]}, {"done": True, "answer": "1867", "evidence": "Born: 1867"}])
     r = _go(eng, site, "of Marie and Irene, take the one who was born first; what is the birth year?")
-    assert r.answer == "1867" and not r.learned and r.evidence[0].url.endswith("/w/marie") and "'birth year of Marie' of http" in actor.seen[-1]
-    assert not _go(eng, site, "of Aage and Niels, take the one who was born first; what is the birth year?").ok  # it is the other one of the two there
+    assert r.answer == "1867" and not r.learned and "where the line says 'Born: 1867'" in actor.seen[-2] and "= 1867 (the line there: Born: 1867)" in actor.seen[-2], r.metadata
     eng.close()
 
 
