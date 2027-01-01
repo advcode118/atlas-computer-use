@@ -105,3 +105,23 @@ def test_boxes_in_a_closed_panel_are_not_listed(tmp_path, site, monkeypatch):  #
     r = _go(eng, site, "how many standards are there?", "/filters")
     assert r.answer == "3" and "checkbox" not in actor.seen[0] and "checkbox" in actor.seen[1], r.reason
     eng.close()
+
+
+def test_a_second_look_that_comes_to_no_end_is_a_doubt(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/f", ("F", "<h1>Families</h1><p>Cats: 70</p>"))
+    end = {"done": True, "answer": "70", "evidence": "Cats: 70"}
+    for faults, turns, ok in (((None,), [end, end], True), ((None,) * 9, [end, end, {"impossible": "x"}], False)):
+        eng, actor = _eng(tmp_path / str(ok), turns)
+        actor.faults = faults
+        r = _go(eng, site, "how many cats are there?", "/f")
+        assert r.ok == ok and actor.checked > 1 and "came to no end" in actor.seen[1], r.reason
+        eng.close()
+
+
+def test_a_fact_noted_at_the_same_path_with_another_query_is_given_there(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/c", ("C", "<h1 id=h></h1><p id=d></p><a href='/c?b'>B</a><script>const b=location.search=='?b';h.textContent=b?'B':'A';d.textContent='Since: '+(b?'2017-09':'2012-12')</script>"))
+    end = {"done": True, "answer": "2012-12", "evidence": "Since: 2012-12"}
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "B"), "")], "keep": ["A since = 2012-12"]}, end, {"steps": [("goto", None, f"{site.url}/c?a")]}, end])
+    r = _go(eng, site, "since when is the older of A and B there?", "/c?a")
+    assert r.answer == "2012-12" and "`goto` " in actor.seen[2] and "/c?a" in actor.seen[2], r.reason
+    eng.close()

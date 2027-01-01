@@ -192,6 +192,8 @@ READ_SYSTEM = """You read the result of a browser task whose steps have just bee
 
 READ_SCHEMA = _obj(result={"anyOf": [{"type": "null"}, _obj(answer=_TEXT, evidence=_TEXT), _obj(table=several.SCHEMA, evidence=_TEXT),
                                       _obj(**several.WORKED, evidence=_TEXT)]})
+NO_VERDICT = ("the check of it came to no end. See that every box and setting of the page is as the task wants, also those that the page filled in "
+              "itself, and that the answer follows from them.")
 CHECK_SYSTEM = """Another model was given a browser task and has claimed an answer. Check that answer against what is shown: the TASK, what was DONE and NOTED, and the PAGE TEXT it was read from.
 Go through what the task asks, part by part: the right thing (the winner, not the runner-up), the right row, column, date, unit and period, and for a count, rank, highest or lowest, every item in turn.
 What an earlier page showed is not shown to you: take what was done there as done, unless this page speaks against it. Different wording, formatting or units that say the same are no fault.
@@ -2933,7 +2935,7 @@ class ActionRunner:
             if not isinstance(fault, str):
                 raise ValueError("no whole reply")  # cut off: nothing was checked
             return squash(fault)[:400]
-        faults: list[str] = []
+        faults, endless = [], ""
         with ThreadPoolExecutor(looks) as pool:
             asked = [pool.submit(contextvars.copy_context().run, ask, n) for n in range(looks)]
         for one in asked:
@@ -2941,11 +2943,15 @@ class ActionRunner:
                 faults.append(one.result())
             except (BudgetExceeded, AuthenticationError):
                 raise
+            except ValueError as exc:  # it thought to its limit and came to no verdict: that is no "nothing is wrong"
+                trace.turn(check=True, error=str(exc)[:200])
+                endless = NO_VERDICT
             except Exception as exc:  # noqa: BLE001
                 trace.turn(check=True, error=str(exc)[:200])
         trace.record_phase("check", time.monotonic() - t0)
+        faults = faults or [endless or ("it could not be checked." if self._must_check else "")]
         trace.turn(check=True, s=round(time.monotonic() - t0, 2), doubted=any(faults))
-        return next(filter(None, faults), "it could not be checked." if self._must_check and not faults else "")
+        return next(filter(None, faults), "")
 
     def _look(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float) -> dict[str, Any] | None:
         """``_look_once``, and once more if it was not sure and the page has changed since (it was still at work)."""
@@ -3638,7 +3644,7 @@ class ActionRunner:
         if not _shown(evidence, text, loose=False):
             hit_peek = next((p for p in reversed(tab.peeked) if _shown(evidence, p["text"], loose=False)), None) if allow_peek else None
             if hit_peek is None:
-                noted = [k for k in tab.noted if _page_of(k["url"]) != _page_of(tab.state()[0]) and _low(answer) == _low(k["answer"])]
+                noted = [k for k in tab.noted if k["url"].partition("#")[0] != tab.state()[0].partition("#")[0] and _low(answer) == _low(k["answer"])]
                 if noted:  # which fact of which page it is was a choice: no route gives it again
                     self._sent_back = True
                     return False, f"{answer!r} is what you noted on another page, where the line says {noted[-1]['line'][:120]!r}. `goto` {noted[-1]['url']} and give the answer there"
