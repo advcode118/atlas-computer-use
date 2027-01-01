@@ -88,3 +88,14 @@ def test_lengths_noted_with_their_unit_make_a_sum(tmp_path, site, monkeypatch): 
     r = _go(eng, site, "how many feet longer is a than b?", "/a")
     assert r.answer == "15", r.reason
     eng.close()
+
+
+def test_a_note_about_a_code_the_page_does_not_show_is_not_taken(tmp_path, site, monkeypatch):  # noqa: F811
+    """Seen live: "length of B177 = 30" noted on the page of another campground, and the difference was wrong and sure."""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/hill", ("Hill", "<h1>Hill camp</h1><p>Most sites take 30 feet</p><a href=/r>Site R063</a>"))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/r", ("R063", "<h1>Site R063</h1><p>Max length: 20</p>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Site R063"), "")], "keep": ["max length of B177 = 30"]},
+                                 {"done": True, "worked": "10", "how": "difference", "of": ["30", "20"], "evidence": "", "keep": ["max length of R063 = 20"]}, {"impossible": "x"}])
+    r = _go(eng, site, "by how much do the maximum lengths of B177 and R063 differ?", "/hill")
+    assert not r.ok and "B177 = 30" not in actor.seen[1], r.answer
+    eng.close()

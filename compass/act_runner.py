@@ -3382,7 +3382,10 @@ class ActionRunner:
         url = self._url(tab)
         for said in notes[:6]:
             name, _, got = (x.strip() for x in squash(str(said)).partition("=" if "=" in str(said) else ":"))
-            for fact, line in self._on_page(got, tab.state()[1]) if got else []:
+            text = tab.state()[1]
+            if any(c in _words(self._task) and whole_at(c, text) < 0 for c in _words(name) if re.fullmatch(r"[^\W\d_]+\d\w*", c)):
+                continue  # "length of B177 = 30" noted where no B177 stands: it is a fact of something else
+            for fact, line in self._on_page(got, text) if got else []:
                 if not any((_low(k["name"]), _low(k["answer"]), k["url"]) == (_low(name), _low(fact), url) for k in tab.noted):
                     tab.noted.append({"name": name, "answer": fact, "line": line, "url": url, "said": got})
 
