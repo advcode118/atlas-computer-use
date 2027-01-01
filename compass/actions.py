@@ -2869,13 +2869,19 @@ class Tab:
         except Exception:  # noqa: BLE001
             return None
 
+    def by_columns(self, answer: str, line: str) -> list[tuple[str, str]]:
+        """The table row ``line`` as (column, cell), the cell that says ``answer`` first. [] when it is in none, or in several."""
+        try:
+            return [(str(head), str(cell)) for head, cell in self.on(lambda tab: tab.evaluate(UNDER_JS, [answer, line]))]
+        except Exception as exc:  # noqa: BLE001
+            if "crashed" in str(exc):
+                raise
+            return []
+
     def other_column(self, answer: str, line: str, task: str) -> str:
         """What is wrong when the answer stands under a column that the task does not name, and beside it is one that it does name:
         28.3% under "Part.", where the task asks for "Str."."""
-        try:
-            row = self.on(lambda tab: tab.evaluate(UNDER_JS, [answer, line]))
-        except Exception:  # noqa: BLE001
-            return ""
+        row = self.by_columns(answer, line)
         said = re.findall(r"[^\W_]+", _low(_URL_IN_TEXT.sub(" ", task)))
         words = lambda head: re.findall(r"[^\W_]+", _low(head))  # noqa: E731
         near = lambda w: any(w == x or min(len(w), len(x)) > 2 and (x.startswith(w) or w.startswith(x)) for x in said)  # noqa: E731

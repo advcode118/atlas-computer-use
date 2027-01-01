@@ -68,7 +68,7 @@ def test_noted_facts_are_shown_again_and_make_no_route(tmp_path, site):
 
 def test_an_answer_that_needs_no_note_is_a_route(tmp_path, site):
     eng, _ = _eng(tmp_path, _both("Marie", "Irene", {"done": True, "answer": "1897", "evidence": "Born: 1897"}))
-    for calls in (5, 0):
+    for calls in (6, 0):
         r = _go(eng, site, "open Marie, then Irene, and give the birth year of Irene")
         assert (r.answer, r.model_calls) == ("1897", calls), r.metadata
     eng.close()
@@ -255,17 +255,17 @@ def test_an_answer_under_its_own_column_or_none_that_is_named_is_taken(tmp_path,
 
 
 @pytest.mark.parametrize("times, answer", [(1, "1372"), (2, None)])
-def test_a_page_that_crashes_is_opened_once_more(tmp_path, site, monkeypatch, times, answer):
+def test_a_page_that_crashes_before_anything_was_done_is_opened_once_more(tmp_path, site, monkeypatch, times, answer):
     from compass.actions import Tab
     eng, _ = _eng(tmp_path, [_cell("1372")] * 2)
-    left = [1] * times
+    left, real = [1] * times, Tab.by_columns
 
-    def crash(*_a, **_k):
+    def crash(*a, **k):
         if left:
             left.pop()
             raise RuntimeError("Page.evaluate: Target crashed ")
-        return ""
-    monkeypatch.setattr(Tab, "other_column", crash)
+        return real(*a, **k)
+    monkeypatch.setattr(Tab, "by_columns", crash)
     r = _go(eng, site, "what was the Str. of Rome?", "/results")
     assert r.answer == answer and (r.ok or r.status == "unsure" and "crashed" in r.reason)
     eng.close()
@@ -273,12 +273,12 @@ def test_a_page_that_crashes_is_opened_once_more(tmp_path, site, monkeypatch, ti
 
 def test_a_page_that_crashes_after_something_was_sent_is_not(tmp_path, site, monkeypatch):
     from compass.actions import Tab
-    monkeypatch.setitem(fixture.EXTRA_PAGES, "/send", ("Send", """<h1>Send</h1><button onclick="fetch('/settings',{method:'POST'}).then(()=>{document.getElementById('o').textContent='Done: 7'})">Go</button><p id=o></p>"""))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/send", ("Send", """<h1>Send</h1><button onclick="fetch('/settings',{method:'POST'});document.getElementById('o').textContent='Done: 7'">Go</button><p id=o></p>"""))
     eng, actor = _eng(tmp_path, [{"steps": [("click", ("button", "Go"), "")]}, {"done": True, "answer": "7", "evidence": "Done: 7"}])
 
     def crash(*_a, **_k):
         raise RuntimeError("Page.evaluate: Target crashed ")
-    monkeypatch.setattr(Tab, "other_column", crash)
+    monkeypatch.setattr(Tab, "by_columns", crash)
     assert _go(eng, site, "press Go and give the number", "/send").status == "unsure" and len(site.writes) == 1 and actor.calls == 2
     eng.close()
 
@@ -296,11 +296,44 @@ def test_an_answer_that_stays_in_doubt_is_none(tmp_path, site):
     eng, actor = _eng(tmp_path, [_cell("1372")] * 4)
     actor.faults = ("no",) * 4
     r = _go(eng, site, "what was the strength of Rome?", "/results")
-    assert r.status == "unsure" and "doubted" in r.reason and actor.checked == 3 and not r.learned
+    assert r.status == "unsure" and "doubted" in r.reason and actor.checked == 4 and not r.learned
     eng.close()
 
 
 def test_other_models_get_no_second_look(tmp_path, site):
     eng, actor = _eng(tmp_path, [_cell("1372")], "gpt-6.2-sol")
     assert _go(eng, site, "what was the strength of Rome?", "/results").answer == "1372" and not actor.checked
+    eng.close()
+
+
+def test_other_models_are_not_asked_about_a_column(tmp_path, site):
+    eng, actor = _eng(tmp_path, [_cell("28.3%")], "gpt-6.2-sol")
+    assert _go(eng, site, "in the row of Rome, what stands just left of Str.?", "/results").answer == "28.3%" and actor.calls == 1
+    eng.close()
+
+
+def test_what_is_checked_is_what_is_returned(tmp_path, site, monkeypatch):
+    for n in (13, 14):
+        monkeypatch.setitem(fixture.EXTRA_PAGES, f"/a{n}", (f"Apollo {n}", f"<h1>Apollo {n}</h1><a href=/a14>Next</a>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Next"), "")], "keep": ["first number = 13"]},
+                                 {"done": True, "table": {"names": ["first", "second"], "rows": [["Apollo 13", "Apollo 14"]]}}, *[{"impossible": "x"}] * 2])
+    r = _go(eng, site, "give the full names of this mission and the next one", "/a13")
+    assert r.answer in (None, "Apollo 13, Apollo 14") or r.answer in actor.claim, r.answer
+    eng.close()
+
+
+def test_a_sum_the_other_way_round_is_taken_only_with_a_second_look(tmp_path, site, monkeypatch):
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/sums", ("Sums", "<h1>Sums</h1><p>Revenue: 40</p><p>Expenses: 65</p><button onclick=\"document.getElementById('o').textContent='More'\">Details</button><p id=o></p>"))
+    end = {"worked": "25", "how": "difference", "of": ["40", "65"], "evidence": "Revenue: 40\nExpenses: 65"}
+    eng, _ = _eng(tmp_path, [{"done": True, **end}, {"steps": [("click", ("button", "Details"), "")], "last": True}, {"read": end}, *[{"impossible": "x"}] * 2])
+    assert not _go(eng, site, "what is revenue minus expenses, with its sign?", "/sums").ok
+    eng.close()
+
+
+def test_a_change_that_shows_in_the_address_ends_a_note_too(tmp_path, site, monkeypatch):
+    page = """<h1>Shipping</h1><p id=o>Cost: $4.00</p><button onclick="document.getElementById('o').textContent='Cost: $12.00';history.replaceState(0,'','?by=express')">Express</button><a href=/people>On</a>"""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/ship", ("Shipping", page))
+    old = {"done": True, "answer": "$4.00", "evidence": "Cost: $4.00"}
+    eng, _ = _eng(tmp_path, [{"steps": [("click", ("button", "Express"), ""), ("click", ("link", "On"), "")], "keep": ["cost = $4.00"]}, old, old, {"impossible": "x"}])
+    assert not _go(eng, site, "select Express, go on, and give the shipping cost", "/ship").ok
     eng.close()
