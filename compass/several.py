@@ -84,7 +84,7 @@ def in_words(table: dict[str, Any]) -> str:
     names, rows = table["names"], table["rows"]
     if len(rows) == 1 == len(names):
         return rows[0][0]
-    if len(rows) == 1:
+    if len(rows) == 1 and not all(re.fullmatch(r"value(?: \d+)?", n) for n in names):
         return "\n".join(f"{n}: {v}" for n, v in zip(names, rows[0]) if v)
     return "\n".join(", ".join(v for v in r if v) for r in rows)
 

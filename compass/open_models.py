@@ -25,7 +25,7 @@ Another item, year, amount or filter for a route without `params`, or for a step
     "read": """
 - `seen` comes first, at most 15 words: which thing or page this is, and what it says of the value asked for. `proven`: whether PAGE TEXT proves that exactly this task is complete. If it is false, `answer` and `evidence` are ""; there is no `result` null.""",
     "act": """
-- `keep` comes before you go on: when the task needs facts from more than one page, each one that PAGE TEXT shows now, as "name = value" ("birth year of Curie = 1867"), the value alone and exactly as the page has it. You will not see this page again, and what you write in `note` is forgotten. [] when one page has it all, or when it is noted already.
+- `keep` comes before you go on: when the task needs facts from more than one page, each one that PAGE TEXT shows now, as "name = value" ("birth year of Curie = 1867"), the value alone and exactly as the page has it. You will not see this page again, and what you write in `note` proves nothing. [] when one page has it all, or when it is noted already.
 - `then` begins with its `kind`: "result" (or "table", "worked") when PAGE TEXT shown now already has what the task asks for and nothing is left to do; "steps" when something is still to be done, "closing" when these steps finish the task (never without steps); "impossible".
 - `worked` is the number itself that comes out ("15"), never empty.""",
 }
