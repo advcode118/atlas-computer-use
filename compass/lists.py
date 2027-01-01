@@ -16,7 +16,7 @@ from compass.fields import lists_months
 OPTIONS_JS = "(el, how) => {" + _PRELUDE + r"""return (() => {
   const all = every('[role=option],[role=menuitemradio],[role=treeitem]').filter(vis);
   const plain = () => { const hit = every('li,[data-value],[class*="option" i],[class*="item" i]').filter(e => vis(e) && !['A', 'SELECT', 'OPTION'].includes(e.tagName) &&
-    norm(e.innerText) && e.innerText.length <= 80 && !e.querySelector('a[href],input,button')); const set = new Set(hit); return hit.filter(e => ![...e.querySelectorAll('*')].some(x => set.has(x))); };
+    norm(e.innerText) && e.innerText.length <= 80 && !e.querySelector('a[href],button,input:not([type=radio]):not([type=checkbox])') && e.querySelectorAll('input').length <= 1); const set = new Set(hit); return hit.filter(e => ![...e.querySelectorAll('*')].some(x => set.has(x))); };
   if (how === 'before') { every('[data-compass-old]').forEach(e => e.removeAttribute('data-compass-old'));
     [...all, ...plain()].forEach(e => e.setAttribute('data-compass-old', '1')); return []; }
   every('[data-compass-opt]').forEach(e => e.removeAttribute('data-compass-opt'));

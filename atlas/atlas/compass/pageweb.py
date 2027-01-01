@@ -1066,6 +1066,7 @@ class BrowserSession:
         self._status = 200
         self.refresh = True  # no shortcut until the main response has ruled out a Refresh header
         self.locked = False
+        self._tab_state: dict[Any, tuple[int, bool, bool] | None] = {}
         self._refusals: list[str] = []  # sends refused in this tab and not yet reported
         web._sessions.append(self)
 
@@ -1077,7 +1078,7 @@ class BrowserSession:
                 if init_script:
                     self._tab.add_init_script(init_script)
                 self._busy = _loading(self._tab)
-                self._tab.on("response", self._arrived)
+                self._watch_tab(self._tab)
                 self._files: list = []  # downloads that the address itself started
 
                 def took(download):
@@ -1112,15 +1113,38 @@ class BrowserSession:
             self._stuck = True
             raise
 
-    def _arrived(self, response) -> None:
-        """Keep the answer the page now open came with, so ``page()`` tells a 404 from a real page."""
+    def _record_response(self, page, response) -> None:
         try:
-            if response.request.is_navigation_request() and response.frame == self._tab.main_frame and not 300 <= response.status < 400:
-                self._status = response.status
-                self.refresh = "refresh" in response.headers
-                self.locked = response.status == 401 and bool(response.headers.get("www-authenticate"))  # the browser's own sign-in box
+            if response.request.is_navigation_request() and response.frame == page.main_frame and not 300 <= response.status < 400:
+                state = (response.status, "refresh" in response.headers,
+                         response.status == 401 and bool(response.headers.get("www-authenticate")))
+                self._tab_state[page] = state
+                if page == self._tab:
+                    self._status, self.refresh, self.locked = state
         except Exception:  # noqa: BLE001 - the frame is gone
             pass
+
+    def _watch_tab(self, page) -> None:
+        """Keep each tab's main-frame navigation status, refresh header, and HTTP 401 lock up to date."""
+        if page in self._tab_state:
+            return
+        self._tab_state[page] = None  # no response seen on this listener yet
+        page.on("response", lambda response, p=page: self._record_response(p, response))
+
+    def _sync_tab(self, page) -> None:
+        """Switch the active status/refresh/locked fields to ``page``."""
+        self._watch_tab(page)
+        state = self._tab_state.get(page)
+        if state is None:
+            # A popup's initial navigation can finish before Playwright attaches the page listener.
+            status = 200
+            with contextlib.suppress(Exception):
+                got = page.evaluate("() => (performance.getEntriesByType('navigation')[0] || {}).responseStatus || 0")
+                if isinstance(got, (int, float)) and got > 0:
+                    status = int(got)
+            state = (status, False, False)
+            self._tab_state[page] = state
+        self._status, self.refresh, self.locked = state
 
     def _locate(self, target: str):
         tab = self._tab
