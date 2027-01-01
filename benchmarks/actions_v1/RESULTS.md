@@ -32,7 +32,7 @@ Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser
 
 ## Set 29, on DeepSeek: 44 of 50 right against 50, so it failed, though closer than set 28
 
-[Preregistered](PREREGISTRATION_v29.md). 50 tasks on 10 new sites, half ordinary and half hard, run once per arm on 1 January 2027 with `main` at `6062ee34` (`results/blind29_ds_*`). Both tools used `deepseek-ai/DeepSeek-V4.1-Flash-1214`, so this set is in none of the totals either.
+[Preregistered](PREREGISTRATION_v29.md). 50 tasks on 10 new sites, half ordinary and half hard, run once per arm on 1 January 2027 with `main` at `6062ee34` (`results/deepseek29_*`). Both tools used `deepseek-ai/DeepSeek-V4.1-Flash-1214`, so this set is in none of the totals either.
 
 | | Compass | Browser Use |
 |---|---:|---:|
