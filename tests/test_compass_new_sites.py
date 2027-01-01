@@ -22,11 +22,11 @@ def test_an_answer_in_the_form_asked_for_is_taken_and_repeated_in_that_form(tmp_
     monkeypatch.setitem(fixture.EXTRA_PAGES, "/loan", ("Loan", "<h1>Loan</h1><label>Loan<input id=a></label><button onclick=\"document.getElementById('o').textContent="
                                                                "'Total: \u00a3'+(a.value*3.5).toLocaleString('en-US',{minimumFractionDigits:2})\">Go</button><p id=o></p>"))
     for model in ("gpt-6.1-sol", "deepseek-ai/DeepSeek-V4.1-Flash-1214"):
-        eng, _ = _eng(tmp_path / model[:3], [{"steps": [("fill", ("textbox", "Loan"), "2000"), ("click", ("button", "Go"), "")], "params": {"loan": "2000"}},
+        eng, actor = _eng(tmp_path / model[:3], [{"steps": [("fill", ("textbox", "Loan"), "2000"), ("click", ("button", "Go"), "")], "params": {"loan": "2000"}},
                                             {"done": True, "answer": "7000.00", "evidence": "Total: \u00a37,000.00", "params": {"loan": "2000"}}], model=model)
         say = "give the total for a loan of {}, the number only, without commas"
         r = _go(eng, site, say.format("2000"), "/loan")
-        assert r.answer == "7000.00" and r.learned, r.reason
+        assert r.answer == "7000.00" and r.learned and "CLAIMED ANSWER: 7000.00" in getattr(actor, "claim", "CLAIMED ANSWER: 7000.00"), r.reason
         r = _go(eng, site, say.format("4000"), "/loan")
         assert (r.answer, r.model_calls) == ("14000.00", 0), r.reason
         eng.close()
@@ -162,4 +162,24 @@ def test_the_same_step_again_and_again_is_pointed_out(tmp_path, site, monkeypatc
     eng, actor = _eng(tmp_path, [press, press, press, {"done": True, "answer": "52", "evidence": "Kazakhstan: 52"}])
     r = _go(eng, site, "what is the number of Kazakhstan?", "/t")
     assert r.answer == "52" and ["THE SAME AGAIN" in x for x in actor.seen] == [False, False, True, True], r.reason
+    eng.close()
+
+
+def test_a_sum_of_two_pages_with_both_lines_for_evidence(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/a", ("A", "<h1>Carnivora</h1><p>Mustelidae: 70</p><p>all: 314</p><a href=/b>Next</a>"))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/b", ("B", "<h1>Primates</h1><p>Cercopithecidae: 166</p>"))
+    steps = {"steps": [("click", ("link", "Next"), "")], "keep": ["largest of Carnivora = 70", "species = 314"]}
+    for claim, ok in (("236", True), ("237", False)):
+        end = {"done": True, "answer": claim, "evidence": "Mustelidae: 70\nCercopithecidae: 166", "keep": ["largest of Primates = 166"]}
+        eng, actor = _eng(tmp_path / claim, [steps, end, {"impossible": "x"}])
+        r = _go(eng, site, "add the largest family of Carnivora and that of Primates", "/a")
+        assert r.ok == ok and not r.learned and (not ok or r.answer == claim and actor.checked == 1), r.reason
+        eng.close()
+
+
+def test_minutes_between_two_times_may_be_given_as_a_clock_writes_them(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/f", ("F", "<h1>Train 506</h1><p>San Francisco 7:20a</p><p>Palo Alto 7:59a</p>"))
+    eng, _ = _eng(tmp_path, [{"done": True, "worked": ":39", "how": "difference", "of": ["7:59a", "7:20a"], "evidence": ""}])
+    r = _go(eng, site, "how many minutes does train 506 take?", "/f")
+    assert r.answer == "39", r.reason
     eng.close()

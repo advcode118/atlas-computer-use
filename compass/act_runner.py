@@ -2931,7 +2931,7 @@ class ActionRunner:
         table = data.get("table") or {}
         if table.get("list") or table.get("pick") or deadline - time.monotonic() < CHECK_S + 8:  # a list read by code, over pages that are gone
             return "there is no time to check it." if self._must_check else ""
-        said = f"{data['answer']}\nWORKED OUT AS: the {table['how']} of {' and '.join(table['rows'][0])}" if table.get("work") else several.in_words(table) if table else str(data.get("answer") or "") or str(data.get("evidence") or "")
+        said = f"{data['answer']}\nWORKED OUT AS: the {table['how']} of {' and '.join(table['rows'][0])}" if table.get("work") else several.in_words(table) if table else without(str(data.get("answer") or ""), data.get("left_out")) or str(data.get("evidence") or "")
         row = tab.by_columns(str(data.get("answer") or ""), str(data.get("evidence") or "")) if not table else []
         note, t0 = self._from_note, time.monotonic()
         shown = "\n\n".join([
@@ -3461,12 +3461,13 @@ class ActionRunner:
         """A right answer in the wrong form: several facts in one line ("Brazil nuts, 702 kcal"), or a number that is the difference or
         total of two noted facts and no others. In the form asked for it is proven like any, has to pass the second look, and is never a route."""
         answer = squash(str(data.get("answer") or ""))
-        if data.get("table") or not answer or not why.startswith(("the answer is not in the evidence line", "no evidence line given")):
+        apart = why.startswith("the line ") and why.endswith("is not on the page")  # the lines of two pages given as one: only a sum of what was noted there
+        if data.get("table") or not answer or not (apart or why.startswith(("the answer is not in the evidence line", "no evidence line given"))):
             return None
         line, noted = squash(str(data.get("evidence") or "")), {_low(k["answer"]) for k in tab.noted}
         stands = lambda p: _low(p) in noted or whole_at(p, line) >= 0 and not cuts_a_word(p, line) and not re.search(rf"(?<![\d.,]){re.escape(p)}[.,]\d", line)  # noqa: E731
         parts = [x for x in re.split(r"\s*[,;]\s+|\s+and\s+", answer) if x]
-        ways = [{"names": [f"value {i + 1}" if i else "value" for i in range(len(parts))], "rows": [parts]}] if 1 < len(parts) <= 6 and all(map(stands, parts)) else []
+        ways = [{"names": [f"value {i + 1}" if i else "value" for i in range(len(parts))], "rows": [parts]}] if not apart and 1 < len(parts) <= 6 and all(map(stands, parts)) else []
         if re.fullmatch(r"[\d.,]+(?: \w+)?", answer):
             facts, sums = list(dict.fromkeys(k["answer"] for k in tab.noted if re.search(r"\d", k["answer"]))), {}
             for how, two in itertools.product(("difference", "total"), itertools.permutations(facts, 2)):
@@ -3615,6 +3616,8 @@ class ActionRunner:
                     return False, "those two are noted in different units"
                 if any(_page_of(k["url"]) != _page_of(live_url) for k in its):  # it may stand here too, as something else: no route takes it from here
                     self._from_note = self._from_note or {"url": live_url}
+                if insist and re.fullmatch(r":[0-5]\d", data["answer"]):  # ":39" between two times
+                    data["answer"] = data["answer"][1:]
                 if insist and not data["answer"] and (out := choose.comes_to(how, data["table"]["rows"][0])):  # all there but the sum itself
                     data["answer"], self._must_check = out, True
                 try:
