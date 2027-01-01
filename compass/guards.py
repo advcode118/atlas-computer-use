@@ -124,7 +124,7 @@ def purpose(verb: str, value: str, about: dict[str, Any], notice: bool) -> str:
 def harmless_twice(verb: str, value: str, about: dict[str, Any], what: str) -> bool | None:
     """May what a page posts for this step be posted again by another tool, for someone who is not signed in? A search, a filter, a link, a visitor
     count. ``what``: its ``purpose``. False: its name says that it does something ("Add to cart" is a link on some
-    pages, with a script that posts). None: nobody knows, so it may not, but what the next page posts by itself is not its doing."""
+    pages, with a script that posts). None: nobody knows, so it may only if the address posted to is one that looks something up."""
     name = str(about.get("name") or "")
     if verb == "click" and about.get("tick"):
         what = purpose("check", value, about, False)

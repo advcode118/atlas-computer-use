@@ -1909,14 +1909,15 @@ class Tab:
             except Exception:  # noqa: BLE001
                 pass
 
-        def asked(request):  # as it is sent: a page that opens next may post things of its own
+        def asked(request):  # as it is sent, not when it is answered
             try:
-                if request.method.upper() in ("GET", "HEAD", "OPTIONS"):
-                    if request.is_navigation_request() and request.frame == page.main_frame and not request.redirected_from and False not in self._harmless:
-                        self._harmless = (True, True)
-                elif not all(self._harmless) and request.resource_type in ("document", "xhr", "fetch") and not (
-                        request.resource_type != "document" and _other_site(request) and _STATISTICS.search(urlsplit(request.url).path)):
-                    self.did.append(f"{request.method} {request.url[:200]}")
+                path = urlsplit(request.url).path
+                if (request.method.upper() in ("GET", "HEAD", "OPTIONS") or request.resource_type not in ("document", "xhr", "fetch") or all(self._harmless)
+                        or request.resource_type != "document" and _other_site(request) and _STATISTICS.search(path)):
+                    return
+                if request.method.upper() == "POST" and False not in self._harmless and _SEARCHY.search(re.sub(r"admin-ajax|views/ajax", "", path)) and not _also_acts(request):
+                    return  # as where sending is not allowed at all: it asks for a list. "admin-ajax" is also where a shop's basket is filled
+                self.did.append(f"{request.method} {request.url[:200]}")
             except Exception:  # noqa: BLE001 - when in doubt, it did something
                 self.did.append("?")
 
