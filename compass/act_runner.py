@@ -132,7 +132,7 @@ from compass.actions import (
 from compass.browser_use import FallbackOutcome, HandoffContext, run_browser_use_sync, validate_fallback_outcome
 from compass.lists import NO_LIST
 from compass.pieces import could_be
-from compass.spend import AuthenticationError, BudgetExceeded, price_usd
+from compass.spend import AuthenticationError, BudgetExceeded, is_nebius, price_usd
 from compass.store import goal_key, page_in
 from compass.values import as_written, typed_values
 from compass.verify import PageEvidence, check_safe_request
@@ -189,6 +189,13 @@ READ_SYSTEM = """You read the result of a browser task whose steps have just bee
 
 READ_SCHEMA = _obj(result={"anyOf": [{"type": "null"}, _obj(answer=_TEXT, evidence=_TEXT), _obj(table=several.SCHEMA, evidence=_TEXT),
                                       _obj(**several.WORKED, evidence=_TEXT)]})
+CHECK_SYSTEM = """Another model was given a browser task and has claimed an answer. Check that answer against what is shown: the TASK, what was DONE and NOTED, and the PAGE TEXT it was read from.
+Go through what the task asks, part by part: the right thing (the winner, not the runner-up), the right row, column, date, unit and period, and for a count, rank, highest or lowest, every item in turn.
+What an earlier page showed is not shown to you: take what was done there as done, unless this page speaks against it. Different wording, formatting or units that say the same are no fault.
+`check`: that going-through, short. `fault`: what is wrong, in one sentence, or "" when nothing shown speaks against the answer."""
+CHECK_SCHEMA = _obj(check=_TEXT, fault=_TEXT)
+CHECK_S = 12.0  # half of them take less than 2 s, 9 of 10 less than 7 s
+MOST_DOUBTS = 3  # answers of one run that a second look found wrong
 TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
 TABLE_S = 45.0  # one that writes out a list takes longer
 SHORT_S = 8.0  # the same for the router and for reading a result: 98 of 100 of those take less than 6 s
@@ -218,6 +225,7 @@ _GAP = re.compile(r"\{\w+(?::\w+)?\}")
 _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 
 
+OPEN_TURNS = 2  # open models take smaller steps, at a second and a tenth of a cent each
 STUCK_TURNS = 3  # this many turns in a row with nothing new on the page
 NO_PROGRESS_LIMIT = 3  # repeating the exact same failing or no-op step this many times stops early
 WAKE_S = 45.0  # how long a page that says it is still starting may take, waited for without the model
@@ -444,6 +452,17 @@ def _is_secret(target: dict | None) -> bool:
     return bool(target) and (target.get("type") == "password" or bool(_ONE_TIME.search(str(target.get("name") or ""))))
 
 
+
+
+def _page_of(url: Any) -> tuple[str, ...]:
+    return tuple(urlsplit(str(url or ""))[:3])
+
+
+def _columns(row: list[tuple[str, str]]) -> str:
+    return ", ".join(f"{head} = {cell}" for head, cell in row[:12] if head)
+
+
+_CRASHED = re.compile(r"\b(?:Target|Page) crashed\b")
 _PRIVATE = re.compile(r"pass|pwd|secret|token|pin|card|e-?mail|phone|(?<![a-z])(?:key|api)(?![a-z])", re.I)  # a value of such a name is not kept as a plain word
 
 
@@ -845,6 +864,10 @@ class ActionRunner:
         self.picture = picture_path(picture) if picture else None
         self.download_dir = download_dir
         self._task = ""
+        self._said_twice: set[str] = set()  # answers that were called into question once
+        self._from_note: dict[str, Any] | None = None  # a fact of an earlier page that the answer takes
+        self._must_check = False  # the answer counts only with a second look at it
+        self._sent_back = False  # to the page where the answer was noted
         self._given: dict[str, str] = {}  # those the caller named
         self._named: dict[str, str] = {}  # the task's values, as named so far
         self._ahead: Future | None = None  # the start page, being opened while the model looks for a route
@@ -854,7 +877,7 @@ class ActionRunner:
         self._spec_waste = 0  # shared per-run discarded speculative call budget across act + pick
         self._waited = 0.0  # seconds spent waiting for someone's yes or no, not yet given back to the run
         self.effort = effort
-        self.max_turns = max_turns
+        self.max_turns = max_turns * (OPEN_TURNS if is_nebius(engine.model) else 1)
         self.enable_vision = bool(enable_vision)
         env_dir = os.environ.get("COMPASS_TRACE_DIR", "")
         self.trace_dir = Path(trace_dir) if trace_dir else (Path(env_dir) if env_dir else None)
@@ -2414,15 +2437,34 @@ class ActionRunner:
 
     # ---- the model at the wheel -----------------------------------------------------------------------------------------
 
-    def _cold(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
-              values: dict | None = None, hint: str = "", read_first: bool = False, like: dict | None = None) -> dict[str, Any]:
+    def _cold(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, **kw: Any) -> dict[str, Any]:
+        try:
+            return self._drive(tab, task, url, trace, meter, deadline, **kw)
+        except (BudgetExceeded, AuthenticationError):
+            raise
+        except Exception as exc:  # noqa: BLE001
+            if not _CRASHED.search(str(exc)) and tab.is_alive():
+                raise
+            trace.failure = "session_lost"  # a page too heavy for the browser: no answer, but no error of the caller's either
+            return {"ok": False, "why": "the page crashed in the browser"}
+        finally:
+            tab.noted = []  # the next task in this tab starts with none
+
+    def _drive(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
+               values: dict | None = None, hint: str = "", read_first: bool = False, like: dict | None = None) -> dict[str, Any]:
         self._task, tab.words, tab.brisk = task, task_words(task), False
+        self._said_twice, self._from_note, self._sent_back = set(), None, False
         if not prefix:
             tab.kept = []
-        tab.peeked = []
+        tab.peeked, tab.noted = [], []
         recorded: list[dict] = []
         history: list[str] = []
-        so_far = lambda: "DONE SO FAR:\n" + "\n".join(history[-12:])  # noqa: E731
+
+        def so_far(done: list[str] | None = None, but: str = "") -> str:
+            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + ("" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") for k in tab.noted if k["url"] != but))
+            return "DONE SO FAR:\n" + "\n".join((history if done is None else done)[-12:]) + (
+                "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-20:]) if noted else "")
+
         if read_first:  # every saved step was done, only the result is in doubt: that takes a look at the text, no more
             got = self._look(tab, task, hint, trace, meter, deadline)
             if got:
@@ -2447,7 +2489,17 @@ class ActionRunner:
         last_noop_sig: tuple[Any, ...] | None = None
         noop_streak = 0
         pending_spec: tuple[str, tuple, Future] | None = None
+        doubts = turn = 0
+
+        def doubted(claim: dict[str, Any]) -> str:
+            nonlocal doubts
+            fault = self._second_look(tab, task, claim, so_far(but=self._url(tab)), trace, meter, deadline, 2 if turn > 1 else 1) if is_nebius(self.eng.model) else ""
+            doubts += bool(fault)
+            return fault and f"NOT DONE YET: a second look at your answer says: {fault} Look at PAGE TEXT again; give the answer that it proves, or go on."
         for turn in range(self.max_turns):
+            if doubts >= MOST_DOUBTS:
+                trace.failure = "doubted"
+                break
             spec_cand, pending_spec = pending_spec, None
             deadline += self._take_waited()
             if deadline - time.monotonic() < 8:
@@ -2467,6 +2519,8 @@ class ActionRunner:
             except Exception as exc:  # noqa: BLE001
                 if spec_cand is not None:
                     self._spec_waste += 1
+                if _CRASHED.search(str(exc)):
+                    raise
                 if not tab.is_alive():
                     trace.failure = "session_lost"
                 else:
@@ -2608,13 +2662,24 @@ class ActionRunner:
                        **({"vision_crop": vision_meta} if vision_meta else {}))
             if data.get("steps") and all(s.get("verb") == "wait" for s in data["steps"]):
                 trace.turns[-1]["waited"] = True
+            if notes := data.pop("keep", None):
+                self._note(tab, notes)
+            if data.get("impossible") and turn == 0 and not prefix and is_nebius(self.eng.model):  # open models give up at the first look
+                feedback = f"NOT SO FAST: nothing was tried yet ({str(data['impossible'])[:120]}). Use the page's filters, search box, menus or another page of this site first."
+                continue
             if data.get("impossible"):
                 trace.failure, trace.outcome = "gave_up", "impossible"
                 return {"ok": False, "why": f"impossible: {data['impossible']}"[:300]}
             if data.get("done") and not data.get("steps"):
-                ok, why = self._proven(tab, data)
+                ok, why = self._proven(tab, data, insist=is_nebius(self.eng.model))
+                if ok and (feedback := doubted(data)):
+                    continue
                 if ok:
                     return self._finish(tab, task, data, recorded, prefix, values)
+                if " stands under " in why:  # it has been told: the second time counts
+                    self._said_twice.add(_low(data["answer"]))
+                if not data.get("table") and len(tab.noted) > 1 and re.search(r"\d", data["answer"]):
+                    why += "; a difference or total that no line shows goes in `worked`, with `of` the noted values themselves"
                 feedback = f"NOT DONE YET: {why}. Look at PAGE TEXT again; only claim done with a line copied from it."
                 continue
             gap = "{answer}" in str(data.get("expect") or "")
@@ -2674,7 +2739,7 @@ class ActionRunner:
                     f"START: {url}",
                     *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else []),
                     *([hint] if hint else []),
-                    "DONE SO FAR:\n" + "\n".join(pred_hist[-12:]),
+                    so_far(pred_hist),
                     *([_render_peeked(tab.peeked, tab.words, str(snap.get("text") or ""))] if tab.peeked else []),
                     render_observation(snap),
                 ]
@@ -2780,6 +2845,8 @@ class ActionRunner:
                 ok, why = self._proven(tab, {"evidence": data["expect"], "answer": data.get("answer", ""),
                                              "params": data.get("params") or []}, allow_peek=False)
                 trace.turns[-1]["expect"] = "shown" if ok else why[:160]
+                if ok and (feedback := doubted({**data, "evidence": data["expect"]})):
+                    continue
                 if ok:
                     return self._finish(tab, task, {**data, "evidence": data["expect"]}, recorded, prefix, values)
             elif batch_ok:
@@ -2803,6 +2870,41 @@ class ActionRunner:
         last = next((s for s in reversed(steps) if s.get("verb") != "wait"), {})
         return bool((last.get("_after_raw") or last.get("after") or {}).get("url")) and "#" not in tab.state()[0] and not (
             tab.committed or any(s.get("commits") for s in steps))
+
+    def _second_look(self, tab: Tab, task: str, data: dict, done: str, trace: Trace, meter, deadline: float, looks: int) -> str:
+        """What is wrong with an open model's answer, asked anew with time to think, ``looks`` times at once. One look finds 16 of 18 of its
+        wrong answers and doubts 1 right one of 100. "" when nothing is, or when there is no time or no reply."""
+        table = data.get("table") or {}
+        if table.get("list") or table.get("pick") or deadline - time.monotonic() < CHECK_S + 8:  # a list read by code, over pages that are gone
+            return "there is no time to check it." if self._must_check else ""
+        said = f"{data['answer']}, the {table['how']} of {' and '.join(table['rows'][0])}" if table.get("work") else several.in_words(table) if table else str(data.get("answer") or "") or str(data.get("evidence") or "")
+        row = tab.by_columns(str(data.get("answer") or ""), str(data.get("evidence") or "")) if not table else []
+        note, t0 = self._from_note, time.monotonic()
+        shown = "\n\n".join([
+            f"TASK: {task}", f"TODAY: {as_said(fields.today())}", done, *([_render_peeked(tab.peeked, tab.words, "")] if tab.peeked else []), render_observation(tab.observe()),
+            f"CLAIMED ANSWER: {said}\nREAD FROM: {data.get('evidence') or ''}" + ("\n(noted on " + ", ".join(note["urls"]) + ")" if note and note.get("urls") else "")
+            + (f"\nTHAT ROW BY ITS COLUMNS: {_columns(row)}" if row else "")])
+
+        def ask(_n: int) -> str:
+            reply = self.eng._call_llm(meter, system=CHECK_SYSTEM, max_out=3000, effort="low", tag="act_check", deadline=deadline, most_s=CHECK_S,
+                                       json_schema=CHECK_SCHEMA, schema_name="check", messages=[{"role": "user", "content": shown}])
+            fault = (reply.get("json") or {}).get("fault")
+            if not isinstance(fault, str):
+                raise ValueError("no whole reply")  # cut off: nothing was checked
+            return squash(fault)[:400]
+        faults: list[str] = []
+        with ThreadPoolExecutor(looks) as pool:
+            asked = [pool.submit(contextvars.copy_context().run, ask, n) for n in range(looks)]
+        for one in asked:
+            try:
+                faults.append(one.result())
+            except (BudgetExceeded, AuthenticationError):
+                raise
+            except Exception as exc:  # noqa: BLE001
+                trace.turn(check=True, error=str(exc)[:200])
+        trace.record_phase("check", time.monotonic() - t0)
+        trace.turn(check=True, s=round(time.monotonic() - t0, 2), doubted=any(faults))
+        return next(filter(None, faults), "it could not be checked." if self._must_check and not faults else "")
 
     def _look(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float) -> dict[str, Any] | None:
         """``_look_once``, and once more if it was not sure and the page has changed since (it was still at work)."""
@@ -2925,8 +3027,8 @@ class ActionRunner:
                     text, _, near = value.rpartition(" @ ") if " @ " in value else (value, "", "")
                     got = tab.text_el(text, near, max([*els, 0]) + 1)
                     if not got.get("el"):
-                        history.append(f"- {verb} {value!r}: {got.get('n', 0)} places say that; nothing done"
-                                       + (' (add " @ " and a line from the same card)' if got.get("n", 0) > 1 else ""))
+                        history.append(f"- {verb} {value!r}: {got['n']} places say that; nothing done (add \" @ \" and a line from the same card)" if got.get("n", 0) > 1
+                                       else f"- {verb} {value!r}: nothing on the page says that, so it is not needed; nothing done")
                         batch_ok = False
                         break
                     el, idx, value = got["el"], got["el"]["i"], ""
@@ -2992,6 +3094,8 @@ class ActionRunner:
                                 batch_ok = False
                                 break
                             row = self._do(tab, verb, el, idx, value, trace, el2=el2)
+                if verb not in ("wait", "scroll", "hover") and _page_of(row.get("url_after")) == _page_of(row.get("url_before")):  # it may say something else now
+                    tab.noted = [k for k in tab.noted if _page_of(k["url"]) != _page_of(row.get("url_before"))]
                 history.append(f"- {_describe(row)} -> " + ("ok" if row.get("ok") else f"FAILED: {row.get('error', '')}")
                                + (f"; now at {row['url_after']}" if row.get("url_after") and row.get("url_after") != row.get("url_before") else ""))
                 if row.get("approval"):
@@ -3262,6 +3366,20 @@ class ActionRunner:
         trace.add(verb="keep", value=value[:200], ok=not why, check=why or "passed", ms=0, url=row["url_after"])
         return row
 
+    def _note(self, tab: Tab, notes: list[str]) -> None:
+        """Facts an open model noted beside its steps, each from the page as it is now. They help this run only: an answer that needs them is never a route."""
+        url = self._url(tab)
+        for said in notes[:6]:
+            name, _, got = (x.strip() for x in squash(str(said)).partition("=" if "=" in str(said) else ":"))
+            lines, why = several.lines_of({"rows": [[got]]}, "", tab.state()[1], whole_at) if got else ([], "empty")
+            if not why and not any((_low(k["name"]), _low(k["answer"]), k["url"]) == (_low(name), _low(got), url) for k in tab.noted):
+                tab.noted.append({"name": name, "answer": got, "line": lines[0][0], "url": url})
+
+    @staticmethod
+    def _noted_value(tab: Tab, v: str) -> str:
+        """``v``, or the noted fact it gives as "name = value"."""
+        return next((k["answer"] for k in tab.noted if _low(v) == _low(f"{k['name']} = {k['answer']}")), v)
+
     @staticmethod
     def _chosen(table: dict, pick: list[dict], top: int) -> str:
         """What the task picks from the whole list in ``table``, put in its place. Returns the line that shows it."""
@@ -3361,8 +3479,10 @@ class ActionRunner:
             sources.append((row_match[0], " | ".join(dict.fromkeys(filter(None, row_match[1])))))
         return matched_rows, "", True, sources
 
-    def _proven(self, tab: Tab, data: dict, *, allow_peek: bool = True) -> tuple[bool, str]:
+    def _proven(self, tab: Tab, data: dict, *, allow_peek: bool = True, insist: bool = False) -> tuple[bool, str]:
+        """``insist``: an open model's answer that gets a second look: what it was told about once, and says again, counts."""
         tab.catch_up()
+        self._from_note, self._must_check = None, False
         if data.get("table"):
             live_url, live_text = tab.state()
             all_texts = [live_text, *(p["text"] for p in tab.peeked)] if allow_peek else [live_text]
@@ -3373,12 +3493,34 @@ class ActionRunner:
             lines, why, from_peek, sources = self._match_table_rows(
                 tab, data["table"], str(data.get("evidence") or ""), live_text, live_url, allow_peek=allow_peek
             )
+            if why and tab.noted and not any(data["table"].get(x) for x in ("pick", "more", "list")):  # it may take the facts noted on earlier pages
+                rows = [[self._noted_value(tab, v) for v in r] for r in data["table"]["rows"]]
+                if not several.lines_of({**data["table"], "rows": rows}, "", live_text, whole_at, {**self._elsewhere_said(tab), **{_low(k["answer"]): k["line"] for k in tab.noted}, "": self._task})[1]:
+                    cells = [_low(v) for r in rows for v in r if v]
+                    used = [k for k in tab.noted if _low(k["answer"]) in cells]
+                    said = [_low(k["answer"]) for k in used]
+                    here = [next((x for x in live_text.split("\n") if whole_at(v, x) >= 0), "") for v in dict.fromkeys(cells) if cells.count(v) > said.count(v)]
+                    self._from_note = {"url": (used or [{"url": live_url}])[0]["url"], "urls": list(dict.fromkeys(k["url"] for k in used)),
+                                       "facts": [*((k["url"], k["line"]) for k in used), *((live_url, x) for x in here)]}
+                    data["table"]["rows"], why, from_peek = rows, "", False
             if (how := data["table"].get("how")) and not why:
                 try:
                     data["table"]["work"] = choose.worked(how, data["table"]["rows"][0], data["answer"])
                 except ValueError as exc:
-                    return False, str(exc)
-            if not why and not from_peek:
+                    row, told = data["table"]["rows"][0], f"sum {_low(data['answer'])}"
+                    if not insist or len(row) != 2 or how != "difference" or "how far apart" not in str(exc):
+                        return False, str(exc)
+                    if told not in self._said_twice:
+                        self._said_twice.add(told)
+                        return False, str(exc)
+                    try:
+                        data["table"]["work"] = choose.worked(how, row[::-1], data["answer"])
+                    except ValueError:
+                        return False, str(exc)
+                    row.reverse()  # told once, it says the same: how far apart they are. That is no route: the next two may stand the other way round
+                    self._from_note, self._must_check = self._from_note or {"url": live_url}, True
+                    data["evidence"] = ""
+            if not why and not from_peek and not self._from_note:
                 why = self._to_the_end(tab, data["table"], lines)
             if not why and from_peek and sources:
                 data["_peek_sources"] = sources
@@ -3401,6 +3543,10 @@ class ActionRunner:
         if not _shown(evidence, text, loose=False):
             hit_peek = next((p for p in reversed(tab.peeked) if _shown(evidence, p["text"], loose=False)), None) if allow_peek else None
             if hit_peek is None:
+                noted = [k for k in tab.noted if _page_of(k["url"]) != _page_of(tab.state()[0]) and _low(answer) == _low(k["answer"])]
+                if noted:  # which fact of which page it is was a choice: no route gives it again
+                    self._sent_back = True
+                    return False, f"{answer!r} is what you noted on another page, where the line says {noted[-1]['line'][:120]!r}. `goto` {noted[-1]['url']} and give the answer there"
                 return False, f"the line {evidence[:80]!r} is not on the page"
             source_text = hit_peek["text"]
             from_peek = True
@@ -3421,10 +3567,14 @@ class ActionRunner:
             return False, "the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`"
         holding = [x for x in lines if _low(evidence) in _low(x)]
         if (holding and all(whole_at(evidence, x) < 0 for x in holding)) or \
-                (answer and _low(answer) in _low(evidence) and whole_at(answer, evidence) < 0):
+                (answer and _low(answer) in _low(evidence) and whole_at(answer, evidence) < 0) or \
+                insist and re.fullmatch(r"\d+", answer) and re.sub(rf"(?<![\d.,]){answer}\.\d{{1,2}}(?![\d.])", "", evidence) != evidence and \
+                whole_at(answer, re.sub(rf"(?<![\d.,]){answer}\.\d{{1,2}}(?![\d.])", "", evidence)) < 0:  # "56" of "56.8%"
             return False, "that is only part of a number on the page; give the whole number"
         if answer and cuts_a_word(answer, evidence):
             return False, f"{answer[:40]!r} is only part of a longer word in that line; quote the line where it stands by itself (it may still be loading)"
+        if answer and insist and not from_peek and _low(answer) not in self._said_twice and (other := tab.other_column(answer, evidence, self._task)):
+            return False, f"{other}. If {answer!r} is right all the same, give it again"
         return True, ""
 
     @staticmethod
@@ -3469,6 +3619,11 @@ class ActionRunner:
         if table and table.get("list"):  # read to its end already, and the page may have moved on
             tab.table, answer, evidence = several.as_data(table), several.in_words(table), table["line"]
             known = {"table": table, "beside": {}, "answer_el": None, "list": table["list"]}
+        elif table and self._from_note:
+            tab.table, answer = (None, squash(str(data["answer"]))) if table.get("work") else (several.as_data(table), several.in_words(table))
+            known = {"noted": True, "beside": {}, "answer_el": None}
+            data["_peek_sources"] = self._from_note.get("facts")  # each fact with the page it stood on
+            evidence = " | ".join(dict.fromkeys(line for _, line in data["_peek_sources"] or [] if line)) or evidence
         elif table:
             rows = table["rows"]
             lines, _, from_peek, peek_sources = self._match_table_rows(tab, table, str(data.get("evidence") or ""), text, url)
@@ -3499,8 +3654,9 @@ class ActionRunner:
             known = {"verdict": True, "beside": {}, "answer_el": None}
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))
         peek_sources = data.get("_peek_sources") or []
-        final_url = data.get("_peek_url") or (peek_sources[0][0] if len({u for u, _ in peek_sources}) == 1 else url)
-        return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **(known or where(answer)),
+        final_url = data.get("_peek_url") or (self._from_note or {}).get("url") or (peek_sources[0][0] if len({u for u, _ in peek_sources}) == 1 else url)
+        known = {**(known or where(answer)), **({"noted": True} if self._sent_back or self._from_note else {})}
+        return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **known,
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": final_url,
                 **({"peek_evidence": peek_sources} if peek_sources else {}),
                 "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "heads": tab.heads(), "head": tab.head(), "sections": tab.sections()}
@@ -3522,6 +3678,8 @@ class ActionRunner:
 
     def _learn(self, task: str, url: str, site: str, key: str, out: dict, *, base_values: dict | None = None,
                replaces: str = "", fixed: dict[str, str] | None = None) -> bool:
+        if out.get("noted"):
+            return False  # which facts of which pages it took was a choice, and may be another one next time
         if any(r.get("verb") == "peek" for r in out.get("recorded") or []):
             return False  # peek is a read-only parallel inspection step, not a replayed route step
         if any(without_tokens(x) != x for x in [url, *(str(r.get("value") or "") for r in out.get("recorded") or [] if r.get("verb") == "goto")]):

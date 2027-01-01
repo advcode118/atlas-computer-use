@@ -447,6 +447,8 @@ def responses_call(
     }
     if _is_reasoning_model(model) and effort:
         payload["reasoning"] = {"effort": effort}
+    if is_nebius(model):
+        payload["temperature"] = 0  # left out, the same page gave the same reply three times in 3 cases of 40, not 23, and now and then nonsense
     if prompt_cache_key:
         payload["prompt_cache_key"] = prompt_cache_key
     if cache_system_only and _is_reasoning_model(model) and not is_nebius(model):  # Nebius caches what came first by itself

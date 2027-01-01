@@ -181,12 +181,14 @@ def worked(how: str, texts: list[str], answer: str) -> dict[str, Any]:
     if len(texts) < 2 or how != "total" and len(texts) != 2 or not all(texts):
         raise ValueError("a difference is of two values, a total of two or more")
     given = _NUM.findall(answer)
-    if len(given) != 1 or ":" in answer:
+    if len(given) > 1 or ":" in answer or answer.strip() and not given:
         raise ValueError(f"`worked` {answer[:40]!r} is not one number; give it in the unit that the task asks for")
     try:
         out, unit, _, mark = _sum(how, texts)
     except ValueError as exc:
         raise ValueError(f"the {how} cannot be worked out: {exc}") from None
+    if not given:
+        raise ValueError(f"`worked` is empty: the {how} of {' and '.join(texts)} is {out:g}; give it in `worked`, in the unit that the task asks for")
     try:
         its = _mark(given)
     except ValueError:
@@ -196,7 +198,9 @@ def worked(how: str, texts: list[str], answer: str) -> dict[str, Any]:
         if abs(out / scale - _value(given[0], its)) < 1e-6 and (not said or said[1] in called) and not any(c in answer and c not in unit for c in _MONEY):
             work = {"how": how, "scale": scale, "unit": unit, "mark": mark, "sign": (out > 0) - (out < 0), "said": answer.replace(given[0], "{}", 1)}
             return work if worked_again(work, texts) == answer else {**work, "sign": 0}  # written another way: not to be copied
-    raise ValueError(f"the {how} of {' and '.join(texts)} is not {answer[:40]}")
+    raise ValueError(f"the {how} of {' and '.join(texts)} is not {answer[:40]}" + (
+        "; for a number of years give the years alone" if unit == "date" else
+        f", it is {out:g}; if the task asks how far apart they are, give {texts[1]} first" if how == "difference" and out < 0 else ""))
 
 
 def worked_again(work: dict[str, Any], texts: list[str]) -> str | None:
