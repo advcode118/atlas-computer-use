@@ -1,0 +1,31 @@
+all          n= 50 right= 29 wrong=21 unsure= 0 mean= 26.28s med= 19.59s p90= 47.16s $0.3027 calls=628
+first visit  n= 10 right=  8 wrong= 2 unsure= 0 mean= 22.04s med= 18.40s p90= 31.97s $0.0538 calls=118
+repeats      n= 40 right= 21 wrong=19 unsure= 0 mean= 27.34s med= 19.83s p90= 49.49s $0.2489 calls=510
+exact        n= 10 right=  7 wrong= 3 unsure= 0 mean= 22.09s med= 19.54s p90= 40.20s $0.0524 calls=122
+same shape   n= 10 right=  6 wrong= 4 unsure= 0 mean= 22.64s med= 18.84s p90= 44.14s $0.0520 calls=115
+reworded     n= 10 right=  5 wrong= 5 unsure= 0 mean= 36.76s med= 28.61s p90= 59.37s $0.0793 calls=140
+related      n=0
+first visit: mean 1.03s of loading pages (2.8 pages), 21.01s without it
+repeats: mean 1.62s of loading pages (4.0 pages), 25.72s without it
+failure categories: verification=21
+  l1_airdamping_03 wrong browser_use class=- failure=- at=None "The site's ISO 9613-1 air-absorption calculator (sengpielaudio.com/ca | want 2.7 | 
+  l1_airdamping_04 wrong browser_use class=- failure=- at=None "Using the ISO 9613-1 formula on sengpielaudio's air-damping page:\n\n | want 4.4 | 
+  l1_airdamping_05 wrong browser_use class=- failure=- at=None '**Answer: 1.2 dB per 100 m** (page\'s displayed value, rounded to 0.1 | want 1.2 | 
+  l3_museum_04 wrong browser_use class=- failure=- at=None '61 cm.\n\nSource: Nationalmuseum Collections Online, object page "The | want 61 | 
+  l3_museum_05 wrong browser_use class=- failure=- at=None '140 cm (canvas height, excluding the frame; width 98 cm). Source: Nat | want 140 | 
+  l5_spiders_01 wrong browser_use class=- failure=- at=None '1956 — World Spider Catalog lists the species as Arachnura logio Yagi | want 1956 | 
+  l5_spiders_02 wrong browser_use class=- failure=- at=None '**1956.**\n\nThe World Spider Catalog lists the species as *Arachnura | want 1956 | 
+  l5_spiders_03 wrong browser_use class=- failure=- at=None 'According to the World Spider Catalog, Hypochilus thorelli was first  | want 1888 | 
+  l5_spiders_04 wrong browser_use class=- failure=- at=None 'The World Spider Catalog lists *Poecilotheria metallica* as **Pocock, | want 1899 | 
+  l5_spiders_05 wrong browser_use class=- failure=- at=None '**Deinopis spinosa** was described in **1889** by Marx (originally as | want 1889 | 
+  l6_olympiad_04 wrong browser_use class=- failure=- at=None "Belgium's strongest IMO between 2000 and 2019 was **IMO 2012** (Mar d | want 15 | 
+  l6_olympiad_05 wrong browser_use class=- failure=- at=None 'Norway’s best IMO year in 2000–2019 by team points was 2019, with 122 | want 55 | 
+  l7_sheetmusic_02 wrong browser_use class=- failure=- at=None '{"source": "https://www.mutopiaproject.org/cgibin/make-table.cgi?Comp | want Daniel Škarda | 
+  l7_sheetmusic_03 wrong browser_use class=- failure=- at=None 'Chris Sawer is listed as the maintainer.\n\nReasoning from Mutopia\'s | want Chris Sawer | 
+  l7_sheetmusic_05 wrong browser_use class=- failure=- at=None "The piece is **Gnossienne No. 1** — it was last updated on **23 July  | want Knute Snortum | 
+  l8_crystals_01 wrong browser_use class=- failure=- at=None "227.211 cubic ångströms — COD entry 9000253 (Ag2S; a=4.229 Å, b=6.931 | want 227.211 | 
+  l8_crystals_02 wrong browser_use class=- failure=- at=None 'The smallest unit cell volume is **227.211 Å³**.\n\nIt belongs to COD | want 227.211 | 
+  l8_crystals_03 wrong browser_use class=- failure=- at=None 'The largest unit cell volume is **364.163 Å³**, for COD entry **90006 | want 364.163 | 
+  l8_crystals_04 wrong browser_use class=- failure=- at=None "The largest unit cell belongs to nissonite (COD 9001299; Cu2H12Mg2O15 | want 1169.99 | 
+  l9_diseasecodes_05 wrong browser_use class=- failure=- at=None '31\n\nBreakdown (ICD-10 2019, WHO browser):\n- H25–H28: 20 four-chara | want 31 | 
+  l10_bills_05 wrong browser_use class=- failure=- at=None "The longest was **S-201, the National Philanthropy Day Act**: **534 d | want 534 | 

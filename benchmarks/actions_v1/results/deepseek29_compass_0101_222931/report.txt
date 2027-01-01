@@ -1,0 +1,17 @@
+all          n= 50 right= 44 wrong= 1 unsure= 5 mean= 15.53s med=  9.70s p90= 33.18s $0.4719 calls=434
+first visit  n= 10 right=  9 wrong= 0 unsure= 1 mean= 17.65s med= 13.48s p90= 33.18s $0.1218 calls=114
+repeats      n= 40 right= 35 wrong= 1 unsure= 4 mean= 15.00s med=  8.57s p90= 26.23s $0.3500 calls=320
+exact        n= 10 right=  8 wrong= 1 unsure= 1 mean= 10.51s med=  7.57s p90= 20.02s $0.0518 calls=53
+same shape   n= 10 right=  9 wrong= 0 unsure= 1 mean= 17.41s med=  8.27s p90= 41.05s $0.0845 calls=80
+reworded     n= 10 right=  9 wrong= 0 unsure= 1 mean= 16.64s med= 10.03s p90= 26.23s $0.1166 calls=95
+related      n=0
+first visit: mean 2.38s of loading pages (6.0 pages), 15.28s without it
+repeats: mean 1.99s of loading pages (4.4 pages), 13.01s without it
+failure classes: first_step=5, misunderstanding=1
+failure categories: discovery=5, verification=1
+  l9_diseasecodes_02 wrong action_cold class=misunderstanding failure= at=None '17' | want 18 | 
+  l10_bills_01 unsure unsure class=first_step failure=stuck at=None None | want 245 | stopped after sending data: stuck
+  l10_bills_02 unsure unsure class=first_step failure=stuck at=None None | want 245 | stopped after sending data: stuck
+  l10_bills_03 unsure unsure class=first_step failure=stuck at=None None | want 198 | stopped after sending data: stuck
+  l10_bills_04 unsure unsure class=first_step failure=stuck at=None None | want 390 | stopped after sending data: stuck
+  l10_bills_05 unsure unsure class=first_step failure=turn_limit at=None None | want 534 | stopped after sending data: turn_limit

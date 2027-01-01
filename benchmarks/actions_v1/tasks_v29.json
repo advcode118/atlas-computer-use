@@ -1,0 +1,405 @@
+{
+ "version": "v29",
+ "blind": [
+  {
+   "id": "l1_airdamping_01",
+   "family": "l1_airdamping",
+   "role": "learn",
+   "start_url": "https://sengpielaudio.com/Calculations03.htm",
+   "task": "Using the site's ISO 9613-1 calculator for the damping of sound by air, how strong is the atmospheric absorption, in dB per 100 m, for a 8000 Hz tone at 27 °C and 35 % relative humidity? Answer with the number.",
+   "expected": "11.1"
+  },
+  {
+   "id": "l1_airdamping_02",
+   "family": "l1_airdamping",
+   "role": "exact",
+   "start_url": "https://sengpielaudio.com/Calculations03.htm",
+   "task": "Using the site's ISO 9613-1 calculator for the damping of sound by air, how strong is the atmospheric absorption, in dB per 100 m, for a 8000 Hz tone at 27 °C and 35 % relative humidity? Answer with the number.",
+   "expected": "11.1"
+  },
+  {
+   "id": "l1_airdamping_03",
+   "family": "l1_airdamping",
+   "role": "sibling",
+   "start_url": "https://sengpielaudio.com/Calculations03.htm",
+   "task": "Using the site's ISO 9613-1 calculator for the damping of sound by air, how strong is the atmospheric absorption, in dB per 100 m, for a 4000 Hz tone at 12 °C and 80 % relative humidity? Answer with the number.",
+   "expected": "2.7"
+  },
+  {
+   "id": "l1_airdamping_04",
+   "family": "l1_airdamping",
+   "role": "reworded",
+   "start_url": "https://sengpielaudio.com/Calculations03.htm",
+   "task": "I need to know how much the air itself swallows of a 6300 Hz sound on a day that is 32 °C with 60 % humidity. Work it out per 100 metres (ISO 9613-1) and give me the figure in dB.",
+   "expected": "4.4"
+  },
+  {
+   "id": "l1_airdamping_05",
+   "family": "l1_airdamping",
+   "role": "casual",
+   "start_url": "https://sengpielaudio.com/Calculations03.htm",
+   "task": "air absorption for 2000hz at 5 deg C, 70% humidity - dB per 100m?",
+   "expected": "1.2"
+  },
+  {
+   "id": "l2_drugdose_01",
+   "family": "l2_drugdose",
+   "role": "learn",
+   "start_url": "https://atcddd.fhi.no/",
+   "task": "In the ATC/DDD index, what is the defined daily dose (DDD) of trospium taken orally? Answer with the number and the unit.",
+   "expected": "40 mg"
+  },
+  {
+   "id": "l2_drugdose_02",
+   "family": "l2_drugdose",
+   "role": "exact",
+   "start_url": "https://atcddd.fhi.no/",
+   "task": "In the ATC/DDD index, what is the defined daily dose (DDD) of trospium taken orally? Answer with the number and the unit.",
+   "expected": "40 mg"
+  },
+  {
+   "id": "l2_drugdose_03",
+   "family": "l2_drugdose",
+   "role": "sibling",
+   "start_url": "https://atcddd.fhi.no/",
+   "task": "In the ATC/DDD index, what is the defined daily dose (DDD) of tizanidine taken orally? Answer with the number and the unit.",
+   "expected": "12 mg"
+  },
+  {
+   "id": "l2_drugdose_04",
+   "family": "l2_drugdose",
+   "role": "reworded",
+   "start_url": "https://atcddd.fhi.no/",
+   "task": "What daily amount of betahistine by mouth does the WHO drug statistics centre count as one defined daily dose? Give number and unit.",
+   "expected": "24 mg"
+  },
+  {
+   "id": "l2_drugdose_05",
+   "family": "l2_drugdose",
+   "role": "casual",
+   "start_url": "https://atcddd.fhi.no/",
+   "task": "whats the ddd for oral nabumetone (with unit)",
+   "expected": "1 g"
+  },
+  {
+   "id": "l3_museum_01",
+   "family": "l3_museum",
+   "role": "learn",
+   "start_url": "https://collection.nationalmuseum.se/en/",
+   "task": "In Nationalmuseum's online collection, how tall is the painting \"The Lady with the Veil. The Artist's Wife Marie Suzanne Giroust\" by Alexander Roslin, in cm, measured without the frame? Answer with the number.",
+   "expected": "65"
+  },
+  {
+   "id": "l3_museum_02",
+   "family": "l3_museum",
+   "role": "exact",
+   "start_url": "https://collection.nationalmuseum.se/en/",
+   "task": "In Nationalmuseum's online collection, how tall is the painting \"The Lady with the Veil. The Artist's Wife Marie Suzanne Giroust\" by Alexander Roslin, in cm, measured without the frame? Answer with the number.",
+   "expected": "65"
+  },
+  {
+   "id": "l3_museum_03",
+   "family": "l3_museum",
+   "role": "sibling",
+   "start_url": "https://collection.nationalmuseum.se/en/",
+   "task": "In Nationalmuseum's online collection, how tall is the painting \"Breakfast under the Big Birch. From A Home (26 watercolours)\" by Carl Larsson, in cm, measured without the frame? Answer with the number.",
+   "expected": "32"
+  },
+  {
+   "id": "l3_museum_04",
+   "family": "l3_museum",
+   "role": "reworded",
+   "start_url": "https://collection.nationalmuseum.se/en/",
+   "task": "Nationalmuseum in Stockholm owns Antoine Watteau's \"The Love Lesson\". What is the width of the picture itself (not the frame) in centimetres?",
+   "expected": "61"
+  },
+  {
+   "id": "l3_museum_05",
+   "family": "l3_museum",
+   "role": "casual",
+   "start_url": "https://collection.nationalmuseum.se/en/",
+   "task": "zorn midsummer dance at nationalmuseum - canvas height in cm? (no frame)",
+   "expected": "140"
+  },
+  {
+   "id": "l4_mathproblems_01",
+   "family": "l4_mathproblems",
+   "role": "learn",
+   "start_url": "https://projecteuler.net/",
+   "task": "On what date was Project Euler problem 96 published? Answer as YYYY-MM-DD.",
+   "expected": "2005-05-27"
+  },
+  {
+   "id": "l4_mathproblems_02",
+   "family": "l4_mathproblems",
+   "role": "exact",
+   "start_url": "https://projecteuler.net/",
+   "task": "On what date was Project Euler problem 96 published? Answer as YYYY-MM-DD.",
+   "expected": "2005-05-27"
+  },
+  {
+   "id": "l4_mathproblems_03",
+   "family": "l4_mathproblems",
+   "role": "sibling",
+   "start_url": "https://projecteuler.net/",
+   "task": "On what date was Project Euler problem 215 published? Answer as YYYY-MM-DD.",
+   "expected": "2008-10-31"
+  },
+  {
+   "id": "l4_mathproblems_04",
+   "family": "l4_mathproblems",
+   "role": "reworded",
+   "start_url": "https://projecteuler.net/",
+   "task": "I'd like to know when the puzzle numbered 150 first went up on Project Euler; give the day as YYYY-MM-DD.",
+   "expected": "2007-04-13"
+  },
+  {
+   "id": "l4_mathproblems_05",
+   "family": "l4_mathproblems",
+   "role": "casual",
+   "start_url": "https://projecteuler.net/",
+   "task": "when did euler problem 345 come out? yyyy-mm-dd",
+   "expected": "2011-09-03"
+  },
+  {
+   "id": "l5_spiders_01",
+   "family": "l5_spiders",
+   "role": "learn",
+   "start_url": "https://wsc.nmbe.ch/",
+   "task": "According to the World Spider Catalog, in which year was the spider species Arachnura logio first described (the year given with its author's name)?",
+   "expected": "1956"
+  },
+  {
+   "id": "l5_spiders_02",
+   "family": "l5_spiders",
+   "role": "exact",
+   "start_url": "https://wsc.nmbe.ch/",
+   "task": "According to the World Spider Catalog, in which year was the spider species Arachnura logio first described (the year given with its author's name)?",
+   "expected": "1956"
+  },
+  {
+   "id": "l5_spiders_03",
+   "family": "l5_spiders",
+   "role": "sibling",
+   "start_url": "https://wsc.nmbe.ch/",
+   "task": "According to the World Spider Catalog, in which year was the spider species Hypochilus thorelli first described (the year given with its author's name)?",
+   "expected": "1888"
+  },
+  {
+   "id": "l5_spiders_04",
+   "family": "l5_spiders",
+   "role": "reworded",
+   "start_url": "https://wsc.nmbe.ch/",
+   "task": "Look up the tarantula Poecilotheria metallica in the world catalogue of spiders: what year is attached to its original description?",
+   "expected": "1899"
+  },
+  {
+   "id": "l5_spiders_05",
+   "family": "l5_spiders",
+   "role": "casual",
+   "start_url": "https://wsc.nmbe.ch/",
+   "task": "deinopis spinosa - what year was it described? (spider catalog)",
+   "expected": "1889"
+  },
+  {
+   "id": "l6_olympiad_01",
+   "family": "l6_olympiad",
+   "role": "learn",
+   "start_url": "https://www.imo-official.org/",
+   "task": "In the International Mathematical Olympiad results from 2000 to 2019, take the year in which New Zealand's team scored its highest points total. In the individual results of that same year, what was the overall rank of the best-placed contestant from Norway? Answer with the rank number.",
+   "expected": "83"
+  },
+  {
+   "id": "l6_olympiad_02",
+   "family": "l6_olympiad",
+   "role": "exact",
+   "start_url": "https://www.imo-official.org/",
+   "task": "In the International Mathematical Olympiad results from 2000 to 2019, take the year in which New Zealand's team scored its highest points total. In the individual results of that same year, what was the overall rank of the best-placed contestant from Norway? Answer with the rank number.",
+   "expected": "83"
+  },
+  {
+   "id": "l6_olympiad_03",
+   "family": "l6_olympiad",
+   "role": "sibling",
+   "start_url": "https://www.imo-official.org/",
+   "task": "In the International Mathematical Olympiad results from 2000 to 2019, take the year in which Ireland's team scored its highest points total. In the individual results of that same year, what was the overall rank of the best-placed contestant from Belgium? Answer with the rank number.",
+   "expected": "103"
+  },
+  {
+   "id": "l6_olympiad_04",
+   "family": "l6_olympiad",
+   "role": "reworded",
+   "start_url": "https://www.imo-official.org/",
+   "task": "Find Belgium's strongest olympiad (by team points) between 2000 and 2019 on the IMO site. How many points did New Zealand's top individual scorer collect at that same olympiad?",
+   "expected": "15"
+  },
+  {
+   "id": "l6_olympiad_05",
+   "family": "l6_olympiad",
+   "role": "casual",
+   "start_url": "https://www.imo-official.org/",
+   "task": "norway's best imo year 2000-2019 by team points... what rank did the top irish kid get that year?",
+   "expected": "55"
+  },
+  {
+   "id": "l7_sheetmusic_01",
+   "family": "l7_sheetmusic",
+   "role": "learn",
+   "start_url": "https://www.mutopiaproject.org/",
+   "task": "On Mutopia, look at the piano pieces by Scott Joplin whose date of composition is 1901 (dates written \"c. 1901\" count too). Of these, take the one whose Mutopia edition was last updated most recently. Who is listed as its maintainer?",
+   "expected": "Daniel Škarda"
+  },
+  {
+   "id": "l7_sheetmusic_02",
+   "family": "l7_sheetmusic",
+   "role": "exact",
+   "start_url": "https://www.mutopiaproject.org/",
+   "task": "On Mutopia, look at the piano pieces by Scott Joplin whose date of composition is 1901 (dates written \"c. 1901\" count too). Of these, take the one whose Mutopia edition was last updated most recently. Who is listed as its maintainer?",
+   "expected": "Daniel Škarda"
+  },
+  {
+   "id": "l7_sheetmusic_03",
+   "family": "l7_sheetmusic",
+   "role": "sibling",
+   "start_url": "https://www.mutopiaproject.org/",
+   "task": "On Mutopia, look at the piano pieces by Scott Joplin whose date of composition is 1902 (dates written \"c. 1902\" count too). Of these, take the one whose Mutopia edition was last updated most recently. Who is listed as its maintainer?",
+   "expected": "Chris Sawer"
+  },
+  {
+   "id": "l7_sheetmusic_04",
+   "family": "l7_sheetmusic",
+   "role": "reworded",
+   "start_url": "https://www.mutopiaproject.org/",
+   "task": "Scott Joplin wrote some of the piano music in the Mutopia archive in 1908 (including works dated circa 1908). For whichever of those the archive revised latest, which LilyPond version was used to typeset it?",
+   "expected": "2.19.15"
+  },
+  {
+   "id": "l7_sheetmusic_05",
+   "family": "l7_sheetmusic",
+   "role": "casual",
+   "start_url": "https://www.mutopiaproject.org/",
+   "task": "mutopia: satie piano pieces dated 1890 - the one thats gone longest without an update, whos the maintainer?",
+   "expected": "Knute Snortum"
+  },
+  {
+   "id": "l8_crystals_01",
+   "family": "l8_crystals",
+   "role": "learn",
+   "start_url": "https://www.crystallography.net/cod/",
+   "task": "In the Crystallography Open Database, look only at the entries from American Mineralogist volume 56 (1971) whose composition includes sulfur. What is the smallest unit cell volume among them, in cubic ångströms?",
+   "expected": "227.211"
+  },
+  {
+   "id": "l8_crystals_02",
+   "family": "l8_crystals",
+   "role": "exact",
+   "start_url": "https://www.crystallography.net/cod/",
+   "task": "In the Crystallography Open Database, look only at the entries from American Mineralogist volume 56 (1971) whose composition includes sulfur. What is the smallest unit cell volume among them, in cubic ångströms?",
+   "expected": "227.211"
+  },
+  {
+   "id": "l8_crystals_03",
+   "family": "l8_crystals",
+   "role": "sibling",
+   "start_url": "https://www.crystallography.net/cod/",
+   "task": "In the Crystallography Open Database, look only at the entries from American Mineralogist volume 63 (1978) whose composition includes zinc. What is the largest unit cell volume among them, in cubic ångströms?",
+   "expected": "364.163"
+  },
+  {
+   "id": "l8_crystals_04",
+   "family": "l8_crystals",
+   "role": "reworded",
+   "start_url": "https://www.crystallography.net/cod/",
+   "task": "Among the phosphorus-bearing structures that the Crystallography Open Database takes from the 1990 volume (75) of American Mineralogist, how big is the biggest unit cell? Give its volume in Å³.",
+   "expected": "1169.99"
+  },
+  {
+   "id": "l8_crystals_05",
+   "family": "l8_crystals",
+   "role": "casual",
+   "start_url": "https://www.crystallography.net/cod/",
+   "task": "cod database, am. mineralogist vol 70 from 1985, stuff with sulphur in it - smallest cell volume? (A^3)",
+   "expected": "488.467"
+  },
+  {
+   "id": "l9_diseasecodes_01",
+   "family": "l9_diseasecodes",
+   "role": "learn",
+   "start_url": "https://icd.who.int/browse10/2019/en",
+   "task": "In ICD-10 (version 2019), look at blocks S60-S69 and S90-S99. In each block, find the three-character category that has the most four-character subcategories, and add those two numbers of subcategories together. Answer with the total.",
+   "expected": "18"
+  },
+  {
+   "id": "l9_diseasecodes_02",
+   "family": "l9_diseasecodes",
+   "role": "exact",
+   "start_url": "https://icd.who.int/browse10/2019/en",
+   "task": "In ICD-10 (version 2019), look at blocks S60-S69 and S90-S99. In each block, find the three-character category that has the most four-character subcategories, and add those two numbers of subcategories together. Answer with the total.",
+   "expected": "18"
+  },
+  {
+   "id": "l9_diseasecodes_03",
+   "family": "l9_diseasecodes",
+   "role": "sibling",
+   "start_url": "https://icd.who.int/browse10/2019/en",
+   "task": "In ICD-10 (version 2019), look at blocks M15-M19 and H25-H28. In each block, find the three-character category that has the most four-character subcategories, and add those two numbers of subcategories together. Answer with the total.",
+   "expected": "16"
+  },
+  {
+   "id": "l9_diseasecodes_04",
+   "family": "l9_diseasecodes",
+   "role": "reworded",
+   "start_url": "https://icd.who.int/browse10/2019/en",
+   "task": "Comparing the ICD-10 (2019) blocks G50-G59 and K80-K87: which single three-character category across both is split into the largest number of four-character codes? Give its code.",
+   "expected": "G54"
+  },
+  {
+   "id": "l9_diseasecodes_05",
+   "family": "l9_diseasecodes",
+   "role": "casual",
+   "start_url": "https://icd.who.int/browse10/2019/en",
+   "task": "icd10 2019: count all the 4 character codes in block H25-H28 plus all of them in N17-N19, total?",
+   "expected": "31"
+  },
+  {
+   "id": "l10_bills_01",
+   "family": "l10_bills",
+   "role": "learn",
+   "start_url": "https://www.parl.ca/legisinfo/en/bills",
+   "task": "On LEGISinfo, look at the Senate public bills of the 39th Parliament, 2nd session, that received royal assent. Take the one that needed the longest from its first reading in the Senate to royal assent: how many days is it from the date of that first reading to the date of assent (the later date minus the earlier one)? Answer with the number of days.",
+   "expected": "245"
+  },
+  {
+   "id": "l10_bills_02",
+   "family": "l10_bills",
+   "role": "exact",
+   "start_url": "https://www.parl.ca/legisinfo/en/bills",
+   "task": "On LEGISinfo, look at the Senate public bills of the 39th Parliament, 2nd session, that received royal assent. Take the one that needed the longest from its first reading in the Senate to royal assent: how many days is it from the date of that first reading to the date of assent (the later date minus the earlier one)? Answer with the number of days.",
+   "expected": "245"
+  },
+  {
+   "id": "l10_bills_03",
+   "family": "l10_bills",
+   "role": "sibling",
+   "start_url": "https://www.parl.ca/legisinfo/en/bills",
+   "task": "On LEGISinfo, look at the Senate government bills of the 40th Parliament, 3rd session, that received royal assent. Take the one that needed the shortest from its first reading in the Senate to royal assent: how many days is it from the date of that first reading to the date of assent (the later date minus the earlier one)? Answer with the number of days.",
+   "expected": "198"
+  },
+  {
+   "id": "l10_bills_04",
+   "family": "l10_bills",
+   "role": "reworded",
+   "start_url": "https://www.parl.ca/legisinfo/en/bills",
+   "task": "Of the Senate public bills from Canada's 41st Parliament, 2nd session, that actually became law, which had the slowest journey from first reading in the Senate to royal assent, and how many days did that journey take? Give only the number of days.",
+   "expected": "390"
+  },
+  {
+   "id": "l10_bills_05",
+   "family": "l10_bills",
+   "role": "casual",
+   "start_url": "https://www.parl.ca/legisinfo/en/bills",
+   "task": "canada 41st parliament 1st session, senate public bills that got royal assent - longest one from 1st reading to assent took how many days?",
+   "expected": "534"
+  }
+ ]
+}
