@@ -192,8 +192,10 @@ READ_SCHEMA = _obj(result={"anyOf": [{"type": "null"}, _obj(answer=_TEXT, eviden
 CHECK_SYSTEM = """Another model was given a browser task and has claimed an answer. Check that answer against what is shown: the TASK, what was DONE and NOTED, and the PAGE TEXT it was read from.
 Go through what the task asks, part by part: the right thing (the winner, not the runner-up), the right row, column, date, unit and period, and for a count, rank, highest or lowest, every item in turn.
 What an earlier page showed is not shown to you: take what was done there as done, unless this page speaks against it. Different wording, formatting or units that say the same are no fault.
+"(further down)" and "(more text below)" in PAGE TEXT are gaps. When a highest, lowest, rank or count is claimed and the list has a gap, that is a fault: say that the list has to be sorted, filtered or read whole with `pick`.
 `check`: that going-through, short. `fault`: what is wrong, in one sentence, or "" when nothing shown speaks against the answer."""
 CHECK_SCHEMA = _obj(check=_TEXT, fault=_TEXT)
+CHECK_CHARS = 30_000  # of the page's text: a list that the other model saw with gaps is whole here
 CHECK_S = 12.0  # half of them take less than 2 s, 9 of 10 less than 7 s
 MOST_DOUBTS = 3  # answers of one run that a second look found wrong
 TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
@@ -2461,11 +2463,14 @@ class ActionRunner:
         tab.peeked, tab.noted = [], []
         recorded: list[dict] = []
         history: list[str] = []
+        remarks: list[tuple[str, str]] = []  # what an open model said at each turn, and of which page: shown to itself, never to whoever checks or reads
 
-        def so_far(done: list[str] | None = None, but: str = "") -> str:
+        def so_far(done: list[str] | None = None, but: str = "", mine: str = "") -> str:
             noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + ("" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") for k in tab.noted if k["url"] != but))
+            told = [x for at, x in remarks if at != mine][-6:] if mine else []  # of the page it has before it, the page itself speaks
             return "DONE SO FAR:\n" + "\n".join((history if done is None else done)[-12:]) + (
-                "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-20:]) if noted else "")
+                "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-20:]) if noted else "") + (
+                "\n\nYOUR REMARKS SO FAR (no proof, but what they say is done need not be done again):\n" + "\n".join(f"- {x}" for x in told) if told else "")
 
         if read_first:  # every saved step was done, only the result is in doubt: that takes a look at the text, no more
             got = self._look(tab, task, hint, trace, meter, deadline)
@@ -2596,7 +2601,7 @@ class ActionRunner:
             if hint:
                 msg.append(hint)
             if history:
-                msg.append(so_far())
+                msg.append(so_far(mine=obs_url))
             if plan:
                 asked = list(itertools.takewhile(lambda x: x[1] == "?", plan))  # noqa: B023
                 msg.append("NOW: a saved route for a task like this did here: " + "; ".join(_describe(s) for s, _ in asked) + ". If that is what is needed next, do the first of these and, at once, those after it that need "
@@ -2666,6 +2671,8 @@ class ActionRunner:
                 trace.turns[-1]["waited"] = True
             if notes := data.pop("keep", None):
                 self._note(tab, notes)
+            if is_nebius(self.eng.model) and (said := squash(str(data.get("note") or ""))[:160]) and said not in [x for _, x in remarks]:
+                remarks.append((obs_url, said))
             if data.get("impossible") and turn == 0 and not prefix and is_nebius(self.eng.model):  # open models give up at the first look
                 feedback = f"NOT SO FAST: nothing was tried yet ({str(data['impossible'])[:120]}). Use the page's filters, search box, menus or another page of this site first."
                 continue
@@ -2674,6 +2681,8 @@ class ActionRunner:
                 return {"ok": False, "why": f"impossible: {data['impossible']}"[:300]}
             if data.get("done") and not data.get("steps"):
                 ok, why = self._proven(tab, data, insist=is_nebius(self.eng.model))
+                if not ok and is_nebius(self.eng.model) and (put := self._put_right(tab, data, why)):
+                    data, ok, self._must_check = put, True, True
                 if ok and (feedback := doubted(data)):
                     continue
                 if ok:
@@ -2741,7 +2750,7 @@ class ActionRunner:
                     f"START: {url}",
                     *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else []),
                     *([hint] if hint else []),
-                    so_far(pred_hist),
+                    so_far(pred_hist, mine=str(snap.get("url") or "")),
                     *([_render_peeked(tab.peeked, tab.words, str(snap.get("text") or ""))] if tab.peeked else []),
                     render_observation(snap),
                 ]
@@ -2879,11 +2888,12 @@ class ActionRunner:
         table = data.get("table") or {}
         if table.get("list") or table.get("pick") or deadline - time.monotonic() < CHECK_S + 8:  # a list read by code, over pages that are gone
             return "there is no time to check it." if self._must_check else ""
-        said = f"{data['answer']}, the {table['how']} of {' and '.join(table['rows'][0])}" if table.get("work") else several.in_words(table) if table else str(data.get("answer") or "") or str(data.get("evidence") or "")
+        said = f"{data['answer']}\nWORKED OUT AS: the {table['how']} of {' and '.join(table['rows'][0])}" if table.get("work") else several.in_words(table) if table else str(data.get("answer") or "") or str(data.get("evidence") or "")
         row = tab.by_columns(str(data.get("answer") or ""), str(data.get("evidence") or "")) if not table else []
         note, t0 = self._from_note, time.monotonic()
         shown = "\n\n".join([
-            f"TASK: {task}", f"TODAY: {as_said(fields.today())}", done, *([_render_peeked(tab.peeked, tab.words, "")] if tab.peeked else []), render_observation(tab.observe()),
+            f"TASK: {task}", f"TODAY: {as_said(fields.today())}", done, *([_render_peeked(tab.peeked, tab.words, "")] if tab.peeked else []),
+            render_observation({**tab.observe(), "text": tab.state()[1]}, max_text=CHECK_CHARS, max_total=2 * CHECK_CHARS),
             f"CLAIMED ANSWER: {said}\nREAD FROM: {data.get('evidence') or ''}" + ("\n(noted on " + ", ".join(note["urls"]) + ")" if note and note.get("urls") else "")
             + (f"\nTHAT ROW BY ITS COLUMNS: {_columns(row)}" if row else "")])
 
@@ -3096,7 +3106,8 @@ class ActionRunner:
                                 batch_ok = False
                                 break
                             row = self._do(tab, verb, el, idx, value, trace, el2=el2)
-                if verb not in ("wait", "scroll", "hover") and _page_of(row.get("url_after")) == _page_of(row.get("url_before")):  # it may say something else now
+                if verb not in ("wait", "scroll", "hover") and _page_of(row.get("url_after")) == _page_of(row.get("url_before")) and not (
+                        verb == "goto" and row.get("url_after") != row.get("url_before")):  # it may say something else now; "?city=Oslo" after "?city=Rome" is another page
                     tab.noted = [k for k in tab.noted if _page_of(k["url"]) != _page_of(row.get("url_before"))]
                 history.append(f"- {_describe(row)} -> " + ("ok" if row.get("ok") else f"FAILED: {row.get('error', '')}")
                                + (f"; now at {row['url_after']}" if row.get("url_after") and row.get("url_after") != row.get("url_before") else ""))
@@ -3373,14 +3384,52 @@ class ActionRunner:
         url = self._url(tab)
         for said in notes[:6]:
             name, _, got = (x.strip() for x in squash(str(said)).partition("=" if "=" in str(said) else ":"))
-            lines, why = several.lines_of({"rows": [[got]]}, "", tab.state()[1], whole_at) if got else ([], "empty")
-            if not why and not any((_low(k["name"]), _low(k["answer"]), k["url"]) == (_low(name), _low(got), url) for k in tab.noted):
-                tab.noted.append({"name": name, "answer": got, "line": lines[0][0], "url": url})
+            text = tab.state()[1]
+            if any(c in _words(self._task) and whole_at(c, text) < 0 for c in _words(name) if re.fullmatch(r"[^\W\d_]+\d\w*", c)):
+                continue  # "length of B177 = 30" noted where no B177 stands: it is a fact of something else
+            for fact, line in self._on_page(got, text) if got else []:
+                if not any((_low(k["name"]), _low(k["answer"]), k["url"]) == (_low(name), _low(fact), url) for k in tab.noted):
+                    tab.noted.append({"name": name, "answer": fact, "line": line, "url": url, "said": got})
+
+    @staticmethod
+    def _on_page(got: str, text: str) -> list[tuple[str, str]]:
+        """What of a note stands on the page, with its line: all of it, or the number of "50 ft" in a line "Length (ft): 50"."""
+        lines = [x for x in (squash(x) for x in text.split("\n")) if x]
+        if whole := [x for x in lines if whole_at(got, x) >= 0]:
+            return [(got, min(whole, key=len))]
+        if unit := re.fullmatch(r"([-+]?\d[\d.,:'\u2019]*) ([^\W\d_]+)\.?", got):  # the unit stands right before the number, as in a heading
+            its = [x for x in lines if re.search(rf"(?<![^\W\d_]){re.escape(unit[2])}[\s.:)\]|]{{1,6}}{re.escape(unit[1])}(?![\d.,:]*\d)", x, re.I)]
+            return [(unit[1], min(its, key=len))] if its else []
+        return []
+
+    def _put_right(self, tab: Tab, data: dict, why: str) -> dict[str, Any] | None:
+        """A right answer in the wrong form: several facts in one line ("Brazil nuts, 702 kcal"), or a number that is the difference or
+        total of two noted facts and no others. In the form asked for it is proven like any, has to pass the second look, and is never a route."""
+        answer = squash(str(data.get("answer") or ""))
+        if data.get("table") or not answer or not why.startswith(("the answer is not in the evidence line", "no evidence line given")):
+            return None
+        line, noted = squash(str(data.get("evidence") or "")), {_low(k["answer"]) for k in tab.noted}
+        stands = lambda p: _low(p) in noted or whole_at(p, line) >= 0 and not cuts_a_word(p, line) and not re.search(rf"(?<![\d.,]){re.escape(p)}[.,]\d", line)  # noqa: E731
+        parts = [x for x in re.split(r"\s*[,;]\s+|\s+and\s+", answer) if x]
+        ways = [{"names": [f"value {i + 1}" if i else "value" for i in range(len(parts))], "rows": [parts]}] if 1 < len(parts) <= 6 and all(map(stands, parts)) else []
+        if re.fullmatch(r"[\d.,]+(?: \w+)?", answer):
+            facts, sums = list(dict.fromkeys(k["answer"] for k in tab.noted if re.search(r"\d", k["answer"]))), {}
+            for how, two in itertools.product(("difference", "total"), itertools.permutations(facts, 2)):
+                with contextlib.suppress(ValueError):
+                    choose.worked(how, list(two), answer)
+                    sums.setdefault((how, frozenset(two)), {"names": ["value 1", "value 2"], "rows": [list(two)], "how": how})
+            ways += list(sums.values()) if len(sums) == 1 else []
+        for table in ways:
+            put = {**data, "table": table}
+            if self._proven(tab, put, insist=True)[0]:
+                self._from_note = self._from_note or {"url": self._url(tab)}
+                return put
+        return None
 
     @staticmethod
     def _noted_value(tab: Tab, v: str) -> str:
-        """``v``, or the noted fact it gives as "name = value"."""
-        return next((k["answer"] for k in tab.noted if _low(v) == _low(f"{k['name']} = {k['answer']}")), v)
+        """``v``, or the noted fact it gives as "name = value" or as it was noted ("50 ft" for 50)."""
+        return next((k["answer"] for k in tab.noted if _low(v) in (_low(f"{k['name']} = {k['answer']}"), *([_low(k["said"])] if re.fullmatch(rf"{re.escape(k['answer'])} [^\W\d_]+\.?", k["said"]) else []))), v)
 
     @staticmethod
     def _chosen(table: dict, pick: list[dict], top: int) -> str:
@@ -3506,6 +3555,11 @@ class ActionRunner:
                                        "facts": [*((k["url"], k["line"]) for k in used), *((live_url, x) for x in here)]}
                     data["table"]["rows"], why, from_peek = rows, "", False
             if (how := data["table"].get("how")) and not why:
+                its = [k for k in tab.noted if any(_low(k["answer"]) == _low(v) for v in data["table"]["rows"][0])]
+                if len({m[1].lower() for k in its if (m := re.fullmatch(r"[\d.,:'\u2019+-]+ ([^\W\d_]+)\.?", k["said"]))}) > 1:
+                    return False, "those two are noted in different units"
+                if any(_page_of(k["url"]) != _page_of(live_url) for k in its):  # it may stand here too, as something else: no route takes it from here
+                    self._from_note = self._from_note or {"url": live_url}
                 try:
                     data["table"]["work"] = choose.worked(how, data["table"]["rows"][0], data["answer"])
                 except ValueError as exc:

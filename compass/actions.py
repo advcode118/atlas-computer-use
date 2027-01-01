@@ -131,7 +131,7 @@ const listedIn = root => { const found = new Set(root.querySelectorAll(INTERACTI
   if (plain.length > 6000) return [...found];
   const extra = new Set();
   for (const e of plain) { if (found.has(e) || !(handled(e) || (hand(e) && !(e.parentElement && hand(e.parentElement))))) continue;
-    if (e.closest(INTERACTIVE) || e.closest('label') || e.querySelector(INTERACTIVE)) continue;
+    if (e.closest(INTERACTIVE) || e.closest('label') || [...e.querySelectorAll(INTERACTIVE)].some(vis)) continue;  // a closed list holds its options, hidden
     if (norm(e.innerText) || e.getAttribute('aria-label') || e.getAttribute('title') || (root !== document && norm(slotText(e)))) extra.add(e); }
   for (const e of [...extra]) if ([...extra].some(x => x !== e && e.contains(x))) extra.delete(e);  // the inner one is the button
   return extra.size ? [...root.querySelectorAll('*')].filter(e => found.has(e) || extra.has(e)) : [...found]; };
@@ -188,7 +188,16 @@ const nameOf = e => { const ps = partsOf(e); if (ps.length && ps[0][0] === e) re
   if (e.getAttribute('role') === 'treeitem' && !labelOf(e)) s = norm(s) && s.trim().split('\n')[0];  // not the whole branch under it
   if (!norm(s) && hostOf(e)) s = slotText(e) || (t === 'button' && (hostOf(e).getAttribute('aria-label') || hostOf(e).getAttribute('label'))) || '';
   if (!norm(s) && t === 'img') s = e.alt || '';
-  if (!norm(s)) { const img = e.querySelector && e.querySelector('img[alt]'); s = (img && img.alt) || e.getAttribute('title') || ''; }
+  if (!norm(s)) { const img = e.querySelector && e.querySelector('img[alt]:not([alt=""]),img[title]:not([title=""])'); s = (img && (img.alt || img.title)) || e.getAttribute('title') || ''; }
+  if (!norm(s) && (t === 'a' || t === 'button' || e.getAttribute('role') === 'button')) {
+    const img = e.querySelector && e.querySelector('img[src]');
+    const src = img && img.getAttribute('src') || '';
+    if (src && !/^data:/i.test(src)) {
+      const stem = src.split(/[?#]/)[0].split('/').pop().replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+      if (/[a-z]{2}/i.test(stem) && !/^[0-9a-f]{8,}$/i.test(stem) && !/^(?:spacer|pixel|blank|dot|transparent|1x1)$/i.test(stem)) s = stem;
+    }
+    if (!norm(s) && t === 'a') { const m = (e.getAttribute('href') || '').match(/^javascript:.*\.(submit|reset)\s*\(/i); if (m) s = m[1].toLowerCase(); }
+  }
   return norm(s).slice(0, 80); };
 // Text cut short with dots: the whole of it from a tooltip, else nothing (half a title is a wrong answer).
 const whole = (v, e) => { const cut = v.match(/^(.+?)\s*(?:\.{3}|\u2026)$/); if (!cut) return v || null;
@@ -402,6 +411,18 @@ OBSERVE_JS = "([start, words, mark = true]) => {" + _PRELUDE + r"""
     add(pool.filter(e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }), most);
     add(pool, most);
     const top = new Set(box); pool = [...keep].sort((x, y) => (top.has(y) - top.has(x)) || at.get(x) - at.get(y)); }
+  else if (pool.some(e => closestDeep(e, 'dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]'))) {
+    const box = new Set(pool.filter(e => closestDeep(e, 'dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')));
+    pool = [...pool.filter(e => box.has(e)), ...pool.filter(e => !box.has(e))];
+  }
+  const isDropdownList = e => {
+    if (!/^dropdown$/i.test(e.getAttribute('data-toggle') || e.getAttribute('data-bs-toggle') || '')) return false;
+    const g = e.parentElement, p = g && g.parentElement;
+    const s = (g && g.querySelector('select')) || (p && p.querySelectorAll('[data-toggle=dropdown],[data-bs-toggle=dropdown]').length === 1 && p.querySelector('select'));
+    if (s && !vis(s)) return true;
+    const m = g && g.querySelector('.dropdown-menu,ul');
+    return !!(m && m.querySelector('input[type=radio],input[type=checkbox],[role=option]') && !m.querySelector('a[href]:not([href^="#"]):not([href^="javascript:"])'));
+  };
   for (const e of pool) {
     if (i - first >= most) break; if (!vis(e)) continue; const parts = partsOf(e); if (parts.length && parts[0][0] !== e) continue;
     const sp = specOf(e); const t = sp.tag;
@@ -421,11 +442,12 @@ OBSERVE_JS = "([start, words, mark = true]) => {" + _PRELUDE + r"""
     if (e.disabled || e.getAttribute('aria-disabled') === 'true') o.disabled = true;
     if (closestDeep(e, 'dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')) o.in_dialog = true;
     if ((t === 'input' ? e.readOnly || /^date.?picker/i.test(e.className) && e.disabled : t === 'button' || e.getAttribute('role') === 'button') &&
-      (!/\d:\d\d/.test(o.name) || /\bdate (and|&) time\b/i.test(o.name)) && !/^(tab|menuitem|option|link|checkbox|radio|switch)$/.test(o.role) && /\bdates?\b|date-?picker|flatpickr|calendar|\barriv|\bdepart|check-?(in|out)\b/i.test([o.name, e.id, e.getAttribute('name'), e.className, e.placeholder].join(' '))) o.calendar = true;
+      (!/\d:\d\d/.test(o.name) || /\bdate (and|&) time\b/i.test(o.name)) && !/^(tab|menuitem|option|link|checkbox|radio|switch)$/.test(o.role) && /\bdates?\b|date-?picker|flatpickr|calendar|\barriv|\bdepart|check-?(in|out)\b/i.test([o.name, e.id, e.getAttribute('name'),
+        pool.filter(x => x.className === e.className).length < 3 && e.className, e.placeholder].join(' '))) o.calendar = true;  // one of many alike is an entry of the picker
     if (parts.length) { const is = parts.map(p => p[1]), holds = parts.some(p => p[0].getAttribute('aria-valuenow'));
       o.parts = [is.includes('month') && 'date', is.includes('minute') && 'time'].filter(Boolean).join(' and '); if (holds) o.value = parts.map(p => norm(p[0].innerText)).join(' '); }
     if (e.getAttribute('aria-expanded') === 'true') o.expanded = true;
-    if (t !== 'select' && (sp.role === 'combobox' || e.getAttribute('aria-haspopup') === 'listbox') &&  // not a box to type in, as for a search
+    if (t !== 'select' && (sp.role === 'combobox' || e.getAttribute('aria-haspopup') === 'listbox' || isDropdownList(e)) &&  // not a box to type in, as for a search
       (t !== 'input' && t !== 'textarea' || e.readOnly || e.getAttribute('inputmode') === 'none' || e.offsetWidth < 40 || +getComputedStyle(e).opacity === 0)) o.list = true;
     const ariaInvalid = e.getAttribute('aria-invalid') === 'true';
     const nativeInvalid = !!(['input', 'select', 'textarea'].includes(t) && e.willValidate && e.validity && !e.validity.valid);
@@ -895,7 +917,16 @@ OVER_JS = """(e) => { const r = e.getBoundingClientRect(); let t = document.elem
   if (!t || e.contains(t) || t.contains(e)) return '';
   while (t && t !== document.body && !t.shadowRoot && !['fixed', 'sticky'].includes(getComputedStyle(t).position)) t = t.parentElement;
   if (!t || t === document.body) return '';
-  return (t.innerText || (t.shadowRoot ? [...t.shadowRoot.children].map(x => x.innerText || '').join(' ').trim() : '') || t.getAttribute('aria-label') || t.getAttribute('title') || 'a box').replace(/\\s+/g, ' ').trim().slice(0, 90) || 'a box'; }"""
+  const say = x => (x.innerText || (x.shadowRoot ? [...x.shadowRoot.children].map(c => c.innerText || '').join(' ').trim() : '') || x.getAttribute('aria-label') || x.getAttribute('title') || '').replace(/\\s+/g, ' ').trim();
+  let text = say(t);
+  if (!text) {
+    const dlg = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].find(x => {
+      if (x.contains(e)) return false; const b = x.getBoundingClientRect(), st = getComputedStyle(x);
+      return b.width > 0 && b.height > 0 && st.visibility !== 'hidden' && st.display !== 'none' && say(x);
+    });
+    if (dlg) text = say(dlg);
+  }
+  return text.slice(0, 90) || 'a box'; }"""
 
 # The empty layer that some cookie notices leave over the whole page once they are answered: it takes no more clicks. Not while
 # any box is open, and never a layer that says something.
@@ -1654,6 +1685,83 @@ def _sign_lines(signs: list) -> list[str]:
     return [f"Picture {json.dumps(squash(at), ensure_ascii=False)}: {squash(says)}" for at, says in signs]
 
 
+_FRAME_ANCHOR_JS = r"""fe => {
+  if (!document.body || !document.body.contains(fe)) return null;
+  const seen = n => { const p = n.parentElement; return /\S/.test(n.data) && p && !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(p.tagName) && p.getClientRects().length > 0; };
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, n => seen(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);
+  w.currentNode = fe; const p1 = w.previousNode(), p2 = p1 ? w.previousNode() : null;
+  w.currentNode = fe; const n1 = w.nextNode();
+  const r = fe.getBoundingClientRect();
+  const norm = s => (s || '').replace(/\s+/g, ' ').trim();
+  return {
+    p2: p2 ? norm(p2.data).slice(-40) : '',
+    p1: p1 ? norm(p1.data).slice(-40) : '',
+    n1: n1 ? norm(n1.data).slice(0, 40) : '',
+    onScreen: r.height > 0 && r.bottom > 0 && r.top < innerHeight,
+  };
+}"""
+
+
+def _anchor_rx(s: str) -> str:
+    return r"\s+".join(re.escape(w) for w in squash(s).split())
+
+
+def _place_frame_texts(main_text: str, framed: list[tuple[dict[str, Any] | None, str]]) -> str:
+    """Insert each child iframe's text where the iframe stands in ``main_text``; unmatched frames go at the end."""
+    if not framed:
+        return main_text
+    if not main_text.strip():
+        return "\n".join(t for t in (main_text, *(x for _, x in framed)) if t.strip())
+    placed: list[tuple[int, int, str]] = []
+    tail: list[str] = []
+    search_from = 0
+    for idx, (anchor, ftext) in enumerate(framed):
+        pos = -1
+        if anchor:
+            p2, p1, n1 = anchor.get("p2") or "", anchor.get("p1") or "", anchor.get("n1") or ""
+            patterns: list[tuple[str, bool]] = []
+            if p1 and n1:
+                if p2:
+                    patterns.append((_anchor_rx(p2) + r"\s*" + _anchor_rx(p1) + r"(?=\s*" + _anchor_rx(n1) + ")", False))
+                patterns.append((_anchor_rx(p1) + r"(?=\s*" + _anchor_rx(n1) + ")", False))
+            elif p1:
+                if p2:
+                    patterns.append((_anchor_rx(p2) + r"\s*" + _anchor_rx(p1), False))
+                patterns.append((_anchor_rx(p1), False))
+            elif n1:
+                patterns.append((_anchor_rx(n1), True))
+            for pat, before in patterns:
+                m = re.search(pat, main_text[search_from:], re.I)
+                if m:
+                    pos = search_from + (m.start() if before else m.end())
+                    search_from = pos
+                    break
+        if pos >= 0:
+            placed.append((pos, idx, ftext))
+        else:
+            tail.append(ftext)
+    out = main_text
+    for pos, _idx, ftext in sorted(placed, key=lambda x: (x[0], x[1]), reverse=True):
+        out = out[:pos] + "\n" + ftext + "\n" + out[pos:]
+    if tail:
+        out = out + "\n" + "\n".join(tail)
+    return out
+
+
+def _with_frames(main_text: str, framed: list[tuple[Any, str]]) -> tuple[str, list[str]]:
+    """The page's text with that of its frames, and the texts of the frames on the screen. Only a page long enough to be cut for the
+    model needs each frame in its place: finding that takes a question to every frame, and a page is looked at many times."""
+    if len(main_text) + sum(len(t) for _, t in framed) <= TEXT_CHARS:
+        return "\n".join(x for x in (main_text, *(t for _, t in framed)) if x), []
+    at: list[tuple[dict[str, Any] | None, str]] = []
+    for f, t in framed:
+        anchor = None
+        with contextlib.suppress(Exception):
+            anchor = f.frame_element().evaluate(_FRAME_ANCHOR_JS)
+        at.append((anchor, t))
+    return _place_frame_texts(main_text, at), [t for a, t in at if a and a.get("onScreen")]
+
+
 # A script can remove itself long before the first look at the DOM. Remember
 # active content from document creation; never requalify the same document.
 _PLAIN_PAGE_JS = r"""(() => {
@@ -1744,7 +1852,11 @@ class Tab:
             for dl in self.session._files:  # the start address is itself a file
                 self._capture_download(dl)
             ctx = self.session._own_context or self.session._tab.context
-            ctx.on("page", lambda page: self._pending.append(page))
+
+            def on_page(page):
+                self.session._watch_tab(page)
+                self._pending.append(page)
+            ctx.on("page", on_page)
         self.session._run(listen)
         self.settle(most_s=6.0, quiet_ms=300)
         if self.status() in (500, 502, 503, 504) and "out of order" in self.refused():  # often gone a moment later: load it once more
@@ -2004,6 +2116,7 @@ class Tab:
                 pass
             self._watch(page)
             self.session._tab, self.session._busy = page, _loading(page)
+            self.session._sync_tab(page)
             self.session._touched = False  # a new page: nothing on it has been clicked yet
             return True
         return bool(self.session._run(work, limit=ACT_S))
@@ -2049,6 +2162,7 @@ class Tab:
             self._idx_frame = {}
         nxt = (obs["els"][-1]["i"] + 1) if obs.get("els") else 0
         room = FRAME_ELEMENTS
+        framed: list[tuple[Any, str]] = []
         for f in self._frames(tab):
             try:
                 sub = f.evaluate(OBSERVE_JS, [nxt, self.words, mark])
@@ -2064,9 +2178,13 @@ class Tab:
             if sub["els"]:
                 nxt = sub["els"][-1]["i"] + 1
             if (sub.get("text") or "").strip():
-                obs["text"] = (obs.get("text") or "") + "\n" + sub["text"][:TEXT_CHARS]
+                framed.append((f, sub["text"][:TEXT_CHARS]))
             held += sub.get("boxes") or []
             signs += sub.get("signs") or []
+        if framed:
+            obs["text"], on_screen = _with_frames(obs.get("text") or "", framed)
+            for ftext in on_screen:
+                obs.setdefault("screen", []).extend([ln for ln in _lines(ftext) if len(ln) >= 4][:40])
         says = _sign_lines(signs)  # those about the task come first, like the boxes: a long page is cut at the end
         about = [x for x in says if any(w.startswith(t) or t.startswith(w) for w in self.words for t in re.findall(r"[^\W_]{4,}", _low(x)))][:12]
         obs["text"] = "\n".join([*self._box_lines(held), *about, obs.get("text") or "", *[x for x in says if x not in about][:60]])
@@ -2134,16 +2252,17 @@ class Tab:
     def state(self) -> tuple[str, str]:
         def work(tab):
             url, text, held, signs = tab.evaluate(STATE_JS)
-            parts = [text]
+            framed: list[tuple[Any, str]] = []
             for f in self._frames(tab):
                 try:
                     _, more, sub, says = f.evaluate(STATE_JS)
                 except Exception:  # noqa: BLE001
                     continue
-                parts.append(more)
+                if more and more.strip():
+                    framed.append((f, more))
                 held += sub
                 signs += says
-            parts = self._box_lines(held) + parts + _sign_lines(signs)
+            parts = self._box_lines(held) + [_with_frames(text, framed)[0]] + _sign_lines(signs)
             parts += [f"Dialog: {m}" for m in self.dialogs]
             parts += self._download_lines()
             return url, "\n".join(x for x in parts if x)
@@ -2174,9 +2293,8 @@ class Tab:
         return bool(got.get("ok")) and self._number(got["sel"], idx)
 
     def _number(self, sel: str, idx: Any) -> bool:
-        self.on(lambda tab: self._in(tab, sel).evaluate(
-            "([s, i]) => {" + DEEP_JS + "allDeep(document, s)[0].setAttribute('data-compass-i', i); }", [sel, str(idx)]))
-        return True
+        return bool(self.on(lambda tab: self._in(tab, sel).evaluate(  # the page may have drawn it again since it was found
+            "([s, i]) => {" + DEEP_JS + "const e = allDeep(document, s)[0]; if (e) e.setAttribute('data-compass-i', i); return !!e; }", [sel, str(idx)])))
 
     def count(self, sel: str) -> int:
         return self.on(lambda tab: self._in(tab, sel).locator(sel).count())
@@ -2646,6 +2764,7 @@ class Tab:
                     page = pages[n]
                 page.bring_to_front()
                 s._tab, s._busy = page, _loading(page)
+                s._sync_tab(page)
             elif verb == "upload":
                 if self._of(loc, "e => e.tagName === 'INPUT' && e.type === 'file'"):
                     loc.set_input_files(str(value), timeout=6000)
@@ -3389,6 +3508,8 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
     el_lines: list[str] = ["ELEMENTS (use the number in `el`):"]
     used_el = len(el_lines[0]) + 1
     omitted = 0
+    if any(e.get("in_dialog") for e in els):
+        els = [e for e in els if e.get("in_dialog")] + [e for e in els if not e.get("in_dialog")]
     days, told = _rows_of_days(els), 0
     for idx_pos, e in enumerate(els):
         if idx_pos < told:
@@ -4667,6 +4788,8 @@ def turned_away(obs: dict[str, Any], status: int = 200) -> str:
         return "the site does not serve this browser here (it says: Access is temporarily restricted). Use another source"
     if len(text) < 1200 and len(els) < 8 and _TURNED_AWAY.search(text):
         return "the site refuses this browser (it says: " + next((x.strip() for x in text.split("\n") if _TURNED_AWAY.search(x)), "no access")[:120] + "). Use another source"
+    if status == 403 and not text.strip() and not els:
+        return "the site refuses this browser (HTTP 403 with an empty page). Use another source"
     if status >= 429 and len(text) < 1500 and len(els) < 12:  # little more than the message: nothing to go on with
         if status == 429 or re.search(r"\brate.limit|too many requests", text, re.I):
             return "the site takes no more requests from here for now (too many in a short time). Wait some minutes, or use another source"
