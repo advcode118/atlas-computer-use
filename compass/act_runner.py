@@ -24,7 +24,7 @@ from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, _needs_browser, acts_when_opened, commits_request, squash
-from compass import choose, sessions, several
+from compass import again, choose, sessions, several
 from compass.calendars import with_days
 from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, kind_of, makes, moves, other_make, times_in
 from compass import fields
@@ -1068,16 +1068,37 @@ class ActionRunner:
             return self._ended(tab, login, url, notes, trace, result) if login is not None and tab is not None else None
 
         key = goal_key(f"{task} #{session}" if session else task, url, commit_approved)
-        web = Web(task + " " + url, commit_approved=commit_approved, deadline=deadline, fresh=True,
-                  state=login.state if login else None, choice=self.eng.browser)
-        web.basic = basic
-        web.pictures = bool(self.picture)
+        def a_web() -> Web:
+            web = Web(task + " " + url, commit_approved=commit_approved, deadline=deadline, fresh=True,
+                      state=login.state if login else None, choice=self.eng.browser)
+            web.basic = basic
+            web.pictures = bool(self.picture)
+            return web
+        web = a_web()
         self._waited = 0.0
         self._ahead, pool = None, ThreadPoolExecutor(1)
         ask = web.confirm = self._asks(confirm, web)
         try:
-            # 1. a saved route: exact repeat, same-shaped task, or the router's pick
+            # 0. this very task, and every page it took still says the same
             t_route = time.monotonic()
+            alone = login is None and not basic and ask is None
+            if alone and not self.eng.store.load_action_pointer(key) and (saved := self.eng.store.load_again(key)):
+                trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, planned_steps=len(saved["steps"]), private=False, began=t_route)
+                with contextlib.suppress(PageError, BrowserStuck):
+                    tab = self._open(web, url)
+                    got = again.repeat(tab, saved, task, trace, deadline)
+                    self.eng.store.mark_again(key, bool(got))
+                    if got:
+                        trace.outcome, notes["route"] = "done", "exact"
+                        ev = [PageEvidence(url=self._url(tab), title="", status=200, opened_with="replay", snippet=got[1][:240], captured_at=time.time())]
+                        return result("verified", "action_exact_replay", answer=got[0], trace=trace, evidence=ev, reused=True)
+                if tab is not None:
+                    tab.close()
+                    tab = None
+                notes["replay_failed"] = {"at": len(trace.steps), "why": "page_changed"}
+                web = a_web()
+                web.confirm = ask
+            # 1. a saved route: exact repeat, same-shaped task, or the router's pick
             def ahead() -> None:  # the page is needed whatever the model says: open it meanwhile
                 self._ahead = pool.submit(Tab, web, url, download_dir=self.download_dir)
             skill, values, how = self._find_route(task, url, site, key, meter, deadline, notes, allow_model=not saved_only,
@@ -1215,6 +1236,8 @@ class ActionRunner:
             if out["ok"]:
                 t_learn = time.monotonic()
                 learned = learn and self._learn(task, url, site, key, out)
+                if learn and not learned and alone and (saved := again.remember(task, tab.looks, out, tab)):
+                    self.eng.store.save_again(key, site, saved)
                 if learn:
                     trace.record_phase("learn", time.monotonic() - t_learn)
                 trace.outcome = "done"
@@ -2575,7 +2598,7 @@ class ActionRunner:
         self._said_twice, self._from_note, self._sent_back = set(), None, False
         if not prefix:
             tab.kept = []
-        tab.peeked, tab.noted = [], []
+        tab.peeked, tab.noted, tab.looks = [], [], []
         recorded: list[dict] = []
         history: list[str] = []
         unnoted: list[str] = []  # of the last turn
@@ -2741,6 +2764,7 @@ class ActionRunner:
             obs_text = str(obs.get("text") or "")
             obs_complete = int(obs.get("full") or 0) <= len(obs_text)
             face = _mask(obs_text if obs_complete else tab.state()[1])
+            tab.looks.append((len(recorded), obs_text if obs_complete else tab.state()[1]))
             look = hash((obs.get("url"), read_on(obs_text, TEXT_CHARS, obs.get("reading") or ("", 0)), tuple(obs.get("screen") or []), _mask(obs.get("text")) if trace.turns and trace.turns[-1].get("waited") else obs.get("text")))
             entered = any(r["verb"] in ("fill", "choose", "check", "uncheck", "upload", "keep", "peek") for r in recorded[before:])
             idle = 0 if entered or look not in seen else idle + 1
