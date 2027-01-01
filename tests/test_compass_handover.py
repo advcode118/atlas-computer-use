@@ -10,6 +10,7 @@ from tests.test_compass_several import shop  # noqa: F401
 pytestmark = pytest.mark.filterwarnings("ignore")
 POST = "fetch('/p',{method:'POST',body:'x'}).then(()=>o.textContent='Done')"
 FIND = POST.replace("/p'", "/searchResults'")
+AJAX = POST.replace("/p'", "/wp-admin/admin-ajax.php'")
 CLICK, LOOK = lambda role, name: {"steps": [("click", (role, name), "")]}, {"steps": [("click", ("link", "More"), "")]}  # noqa: E731
 OVER = {"impossible": "it is not shown"}
 
@@ -23,7 +24,7 @@ OVER = {"impossible": "it is not shown"}
     (f"<a href='#' onclick=\"event.preventDefault();{FIND}\">39th Parliament</a>", [CLICK("link", "39th Parliament")], True),
     (f"<a href='#' onclick=\"event.preventDefault();{POST}\">39th Parliament</a>", [CLICK("link", "39th Parliament")], False),
     (f"<button onclick=\"{FIND}\">Save it</button>", [CLICK("button", "Save it")], False),
-    (f"<button onclick=\"{POST.replace("/p'", "/wp-admin/admin-ajax.php'")}\">39th Parliament</button>", [CLICK("button", "39th Parliament")], False),
+    (f"<button onclick=\"{AJAX}\">39th Parliament</button>", [CLICK("button", "39th Parliament")], False),
     (f"<button onclick=\"{POST}\">Add to basket</button>", [CLICK("button", "Add to basket")], False),
     (f"<a href=/cart onclick=\"event.preventDefault();{POST}\">Add to cart</a>", [CLICK("link", "Add to cart")], False),
     (f"<button onclick=\"{POST}\">Go ahead</button>", [CLICK("button", "Go ahead")], False),
