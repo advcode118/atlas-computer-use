@@ -445,8 +445,6 @@ def _is_secret(target: dict | None) -> bool:
     return bool(target) and (target.get("type") == "password" or bool(_ONE_TIME.search(str(target.get("name") or ""))))
 
 
-_SECRET = re.compile(r"\b(?:pass(?:word|code|phrase|key)?s?|pwd|secret|token|pin|otp|cvc|cvv|(?:one[- ]time|verification|security|access|log-?in|sign-?in|confirmation|"
-                     r"recovery|backup|2fa|sms|your) codes?|(?:api|access|private|secret|licen[cs]e) keys?)\b", re.I)  # not carried from page to page
 _PRIVATE = re.compile(r"pass|pwd|secret|token|pin|card|e-?mail|phone|(?<![a-z])(?:key|api)(?![a-z])", re.I)  # a value of such a name is not kept as a plain word
 
 
@@ -849,6 +847,7 @@ class ActionRunner:
         self.download_dir = download_dir
         self._task = ""
         self._said_twice: set[str] = set()  # answers that were called into question once
+        self._from_note: dict[str, Any] | None = None  # the earlier page's fact that the answer is
         self._given: dict[str, str] = {}  # those the caller named
         self._named: dict[str, str] = {}  # the task's values, as named so far
         self._ahead: Future | None = None  # the start page, being opened while the model looks for a route
@@ -2432,7 +2431,7 @@ class ActionRunner:
     def _drive(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
                values: dict | None = None, hint: str = "", read_first: bool = False, like: dict | None = None) -> dict[str, Any]:
         self._task, tab.words, tab.brisk = task, task_words(task), False
-        self._said_twice = set()
+        self._said_twice, self._from_note = set(), None
         if not prefix:
             tab.kept = []
         tab.peeked = []
@@ -2552,6 +2551,7 @@ class ActionRunner:
             idle = 0 if entered or look not in seen else idle + 1
             seen.add(look)
             before = len(recorded)
+            self._still_said(tab)
             if idle >= STUCK_TURNS:  # it cannot find the way: hand over now, not after every turn is used up
                 if spec_cand is not None:
                     self._spec_waste += 1
@@ -2631,7 +2631,7 @@ class ActionRunner:
                 trace.turns[-1]["waited"] = True
             if notes := data.pop("keep", None):
                 self._named = {**(values or {}), **_params_from(data, task)}
-                self._keep_aside(tab, notes, trace, recorded, history)
+                self._keep_aside(tab, notes, recorded)
             if data.get("impossible") and turn == 0 and not prefix and is_nebius(self.eng.model):  # open models give up at the first look
                 feedback = f"NOT SO FAST: nothing was tried yet ({str(data['impossible'])[:120]}). Use the page's filters, search box, menus or another page of this site first."
                 continue
@@ -3181,16 +3181,12 @@ class ActionRunner:
 
     def _elsewhere_said(self, tab: Tab) -> dict[str, str]:
         """Values that need not stand on the page now, and what shows them: noted on earlier pages, or (then) named by the task."""
-        return {**{_low(k["answer"]): k["line"] for k in tab.kept}, "": self._task} if tab.kept else {}
+        kept = [k for k in tab.kept if not k.get("gone")]
+        return {**{_low(k["answer"]): k["line"] for k in kept}, "": self._task} if kept else {}
 
     def _verdict(self, tab: Tab, answer: str) -> bool:
         """"Which is cheaper, A or B?": the answer is one of the task's own names, and what decides it was noted on the way."""
-        about = [k for k in tab.kept if not k.get("aside")]
-        if len(about) < 2:  # what was only noted aside decides nothing unless it is about the things compared, the answer among them
-            things = {_low(v) for v in self._named.values() if several.from_task(v, self._task)}
-            about = {v for v in things for k in tab.kept if _low(v) in _low(k["name"])}
-            about = about if _low(squash(answer)) in about else ()
-        return len(about) > 1 and several.decides(self._task, self._named.values()) and several.from_task(squash(answer), self._task)
+        return sum(not k.get("aside") for k in tab.kept) > 1 and several.decides(self._task, self._named.values()) and several.from_task(squash(answer), self._task)
 
     def _peek(self, tab: Tab, obs: dict[str, Any], value: str, trace: Trace) -> dict[str, Any]:
         """Read-only parallel fetch of 1..MAX_PEEK same-site links currently shown in ``obs``."""
@@ -3283,7 +3279,7 @@ class ActionRunner:
         trace.add(verb="peek", value=row["value"], ok=True, check="passed", ms=row["ms"], url=cur_url, how=f"{loaded} parallel")
         return row
 
-    def _keep(self, tab: Tab, value: str, trace: Trace) -> dict[str, Any]:
+    def _keep(self, tab: Tab, value: str, trace: Trace | None) -> dict[str, Any]:
         """Note a value of the page as it is now, for the answer; the page must show it."""
         name, _, got = (x.strip() for x in value.partition("=" if "=" in value else ":"))
         text = tab.state()[1]
@@ -3295,31 +3291,38 @@ class ActionRunner:
             fact = {"answer": squash(got), "evidence": lines[0][0], **self._where(tab, squash(got), self._task, self._named)}
             row.update(value=name, fact=fact, final_text=text, start_text=tab.start_text)
             tab.kept.append({"name": name, "answer": fact["answer"], "line": fact["evidence"]})
-        trace.add(verb="keep", value=value[:200], ok=not why, check=why or "passed", ms=0, url=row["url_after"])
+        if trace is not None:
+            trace.add(verb="keep", value=value[:200], ok=not why, check=why or "passed", ms=0, url=row["url_after"])
         return row
 
-    def _keep_aside(self, tab: Tab, notes: list[str], trace: Trace, recorded: list[dict], history: list[str]) -> None:
+    def _keep_aside(self, tab: Tab, notes: list[str], recorded: list[dict]) -> None:
         """Facts an open model noted beside its steps. Each must stand on the page. Those the answer is not made of are dropped at the end."""
         url, page = tab.state()
         for said in notes[:6]:
-            name, _, got = (x.strip() for x in squash(str(said)).partition("=" if "=" in str(said) else ":"))
-            at = [x for x in page.split("\n") if whole_at(got, x) >= 0] if got else []
-            if not at or any(_SECRET.search(x) for x in (name, *at)):  # a code to get in is no fact to carry along
+            name, _, got = (_low(x) for x in squash(str(said)).partition("=" if "=" in str(said) else ":"))
+            if any((_low(k["name"]), _low(k["answer"]), k.get("page")) == (name, got, hash(page)) for k in tab.kept):
                 continue
-            # noted already; not so when the page has changed since: "Bristol 12" and, at the same address later, "Oxford 12"
-            if any(_low(k["answer"]) == _low(got) and k.get("page") == hash(page) and (_low(k["name"]) == _low(name) or len(at) == 1) for k in tab.kept):
-                continue
-            row = self._keep(tab, str(said), trace)
+            row = self._keep(tab, str(said), None)  # not in the trace: it may be any word of the page, a code to get in too
             if row["ok"]:
                 tab.kept[-1].update(aside=True, url=url, page=hash(page))
                 recorded.append({**row, "aside": tab.kept[-1]})
+
+    @staticmethod
+    def _still_said(tab: Tab) -> None:
+        """A fact noted aside counts no more once the page at its address says something else: the price before "Express" was chosen."""
+        if any(k.get("aside") for k in tab.kept):
+            url, text = tab.state()
+            lines = text.split("\n")
+            for k in tab.kept:
+                if k.get("aside") and k["url"] == url:
+                    k["gone"] = not any(whole_at(k["answer"], x) >= 0 for x in lines)
 
     @staticmethod
     def _by_note(tab: Tab, table: dict) -> None:
         """A noted fact given as "name = value", or by its whole line when no other number stands there, put as the value itself."""
         for row in table["rows"]:
             for i, v in enumerate(row):
-                own = {k["answer"] for k in tab.kept if k.get("aside") and (_low(v) == _low(f"{k['name']} = {k['answer']}") or _low(v) == _low(k["line"])
+                own = {k["answer"] for k in tab.kept if k.get("aside") and not k.get("gone") and (_low(v) == _low(f"{k['name']} = {k['answer']}") or _low(v) == _low(k["line"])
                        and re.search(r"\d", k["answer"]) and not re.search(r"\d", k["line"].replace(k["answer"], "", 1)))}
                 if len(own) == 1:
                     row[i] = own.pop()
@@ -3332,7 +3335,7 @@ class ActionRunner:
         cells = {_low(v) for r in (table or {}).get("rows") or [] for v in r if v}
         if table and all(k.get("aside") for k in tab.kept) and not several.lines_of(table, str(data.get("evidence") or ""), text, whole_at, {})[1]:
             cells = set()
-        drop = [k for k in tab.kept if k.get("aside") and _low(k["answer"]) not in cells]
+        drop = [k for k in tab.kept if k.get("aside") and (k.get("gone") or _low(k["answer"]) not in cells)]
         tab.kept = [k for k in tab.kept if not any(k is x for x in drop)]
         return [r for r in recorded if not any(r.get("aside") is x for x in drop)]
 
@@ -3441,6 +3444,8 @@ class ActionRunner:
 
     def _proven(self, tab: Tab, data: dict, *, allow_peek: bool = True) -> tuple[bool, str]:
         tab.catch_up()
+        self._from_note = None
+        self._still_said(tab)
         if data.get("table"):
             live_url, live_text = tab.state()
             if data["table"].get("how"):
@@ -3481,9 +3486,9 @@ class ActionRunner:
         if not _shown(evidence, text, loose=False):
             hit_peek = next((p for p in reversed(tab.peeked) if _shown(evidence, p["text"], loose=False)), None) if allow_peek else None
             if hit_peek is None:
-                noted = [k for k in tab.kept if k.get("aside") and k["url"] != tab.state()[0] and _low(answer) == _low(k["answer"])]
+                noted = [k for k in tab.kept if k.get("aside") and not k.get("gone") and k["url"] != tab.state()[0] and _low(answer) == _low(k["answer"])]
                 if noted and _low(answer) in self._said_twice:  # a fact of an earlier page. Which one it is was a choice: no route gives it again
-                    data["answer"], data["evidence"], data["_noted"] = noted[-1]["answer"], noted[-1]["line"], noted[-1]
+                    data["answer"], data["evidence"], self._from_note = noted[-1]["answer"], noted[-1]["line"], noted[-1]
                     return True, ""
                 if noted:
                     return False, (f"{answer!r} stands under the notes, not on this page: it is the {noted[-1]['name']!r} of {noted[-1]['url']}. If that is exactly "
@@ -3580,7 +3585,7 @@ class ActionRunner:
                 evidence = " | ".join(dict.fromkeys(filter(None, lines[0]))) if lines else ""
             if table.get("work"):
                 tab.table, answer = None, squash(str(data["answer"]))
-        elif data.get("_noted"):
+        elif self._from_note:
             known = {"noted": True, "beside": {}, "answer_el": None}
         elif (all_of_it := tab.uncut([answer]).get(answer)):
             known = {**where(answer), "as_shown": answer}
@@ -3591,7 +3596,7 @@ class ActionRunner:
             known = {"verdict": True, "beside": {}, "answer_el": None}
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))
         peek_sources = data.get("_peek_sources") or []
-        final_url = data.get("_peek_url") or (data.get("_noted") or {}).get("url") or (peek_sources[0][0] if len({u for u, _ in peek_sources}) == 1 else url)
+        final_url = data.get("_peek_url") or (self._from_note or {}).get("url") or (peek_sources[0][0] if len({u for u, _ in peek_sources}) == 1 else url)
         return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **(known or where(answer)),
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": final_url,
                 **({"peek_evidence": peek_sources} if peek_sources else {}),

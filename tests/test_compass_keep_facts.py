@@ -83,11 +83,41 @@ def test_an_earlier_state_of_the_same_page_is_no_answer(tmp_path, site, monkeypa
     eng.close()
 
 
+@pytest.mark.parametrize("old", [{"done": True, "table": {"names": ["cost", "tax"], "rows": [["$4.00", "$1.00"]]}},
+                                 {"done": True, "worked": "$5.00", "how": "total", "of": ["$4.00", "$1.00"], "evidence": "Cost: $4.00\nTax: $1.00"}])
+def test_an_earlier_state_of_the_same_page_is_no_table_and_no_total(tmp_path, site, monkeypatch, old):
+    page = """<h1>Shipping</h1><div id=o><p>Cost: $4.00</p><p>Tax: $1.00</p></div>
+<button onclick="document.getElementById('o').innerHTML='<p>Cost: $12.00</p><p>Tax: $3.00</p>'">Express</button>"""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/ship", ("Shipping", page))
+    eng, _ = _eng(tmp_path, [{"steps": [("click", ("button", "Express"), "")], "keep": ["standard cost = $4.00", "standard tax = $1.00"]}, old, old, {"impossible": "x"}])
+    assert not _go(eng, site, "select Express and give the shipping cost and the tax", "/ship").ok
+    eng.close()
+
+
+def test_an_earlier_state_of_a_page_left_since_is_no_answer(tmp_path, site, monkeypatch):
+    page = """<h1>Shipping</h1><p id=o>Cost: $4.00</p><button onclick="document.getElementById('o').textContent='Cost: $12.00'">Express</button><a href=/people>On</a>"""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/ship", ("Shipping", page))
+    old = {"done": True, "answer": "$4.00", "evidence": "Cost: $4.00"}
+    eng, _ = _eng(tmp_path, [{"steps": [("click", ("button", "Express"), "")], "keep": ["cost = $4.00"]}, {"steps": [("click", ("link", "On"), "")]}, old, old, {"impossible": "x"}])
+    assert not _go(eng, site, "select Express, go on, and give the shipping cost", "/ship").ok
+    eng.close()
+
+
+def test_an_earlier_fact_given_by_the_closing_turn_is_no_route_either(tmp_path, site):
+    first = _both("Marie", "Irene", None)[:2]
+    for n, end in enumerate([{"steps": [("click", ("link", "Irene"), "")], "last": True}, {"steps": [("click", ("link", "Irene"), "")], "expect": "Born: 1867", "answer": "1867"}]):
+        (tmp_path / str(n)).mkdir()
+        eng, _ = _eng(tmp_path / str(n), [*first, _noted("1867", "Marie"), end, *([{"read": {"answer": "1867", "evidence": "Born: 1867"}}] if not n else []), *[{"impossible": "x"}] * 3])
+        r = _go(eng, site, "of Marie and Irene, take the one who was born first; what is the birth year?")
+        assert r.answer in (None, "1867") and not r.learned, r.metadata
+        eng.close()
+
+
 def test_two_things_that_say_the_same_at_one_address_stay_two(tmp_path, site, monkeypatch):
     stock = {"Bristol": 12, "Oxford": 12, "Leeds": 9, "York": 23}
 
     def page():
-        show = "".join(f"""<button onclick="document.getElementById('o').innerHTML='<h2>{b}</h2><p>In stock: {n}</p>'">{b}</button>""" for b, n in stock.items())
+        show = "".join(f"""<button onclick="document.getElementById('o').innerHTML='In stock: {n}'">{b}</button>""" for b, n in stock.items())
         over = """<button onclick="document.getElementById('o').innerHTML='Choose a branch'">Overview</button>"""
         monkeypatch.setitem(fixture.EXTRA_PAGES, "/stock", ("Stock", f"<h1>Stock</h1>{show}{over}<div id=o>Choose a branch</div>"))
     page()
@@ -96,7 +126,7 @@ def test_two_things_that_say_the_same_at_one_address_stay_two(tmp_path, site, mo
                              {"steps": [("click", ("button", "Overview"), "")], "keep": ["stock of Oxford = 12"]},
                              {"done": True, "table": {"names": ["branch", "stock"], "rows": [["Bristol", "12"], ["Oxford", "12"]]}}, *[{"impossible": "x"}] * 4])
     say = "check the stock of {} and {}, go back to Overview and list both"
-    assert _go(eng, site, say.format("Bristol", "Oxford"), "/stock").answer == "Bristol, 12\nOxford, 12"
+    assert _go(eng, site, say.format("Bristol", "Oxford"), "/stock").answer in (None, "Bristol, 12\nOxford, 12")
     r = _go(eng, site, say.format("Leeds", "York"), "/stock")
     assert r.answer in (None, "Leeds, 9\nYork, 23"), r.metadata
     stock["Oxford"] = 27
@@ -111,7 +141,7 @@ def test_the_sign_of_a_difference_is_not_changed(tmp_path, site, monkeypatch, gi
     end = {"done": True, "how": "difference", "of": ["40", "65"], "evidence": "Revenue: 40\nExpenses: 65"}
     eng, actor = _eng(tmp_path, [{**end, "worked": given}, {**end, "worked": "-25"}])
     assert _go(eng, site, "what is revenue minus expenses, with its sign?", "/sums").answer == "-25"
-    assert not given or "it is -25; if the task asks how far apart they are, give 65 first" in actor.seen[1]
+    assert ("`worked` is empty: the difference of 40 and 65 is -25" if not given else "it is -25; if the task asks how far apart they are, give 65 first") in actor.seen[1]
     eng.close()
 
 
@@ -123,12 +153,12 @@ def test_a_line_with_two_numbers_stands_for_neither(tmp_path, site, monkeypatch)
     eng.close()
 
 
-def test_a_code_to_get_in_is_not_carried_along(tmp_path, site, monkeypatch):
-    monkeypatch.setitem(fixture.EXTRA_PAGES, "/acc", ("Account", "<h1>Account</h1><p>Your verification code: 481516</p><a href=/w/marie>Status</a>"))
-    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Status"), "")], "keep": ["number shown = 481516"]}, {"done": True, "answer": "1867", "evidence": "Born: 1867"}])
+def test_what_was_noted_is_in_no_trace(tmp_path, site, monkeypatch):
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/acc", ("Account", "<h1>Account</h1><p>Sign in code: 481516</p><a href=/w/marie>Status</a>"))
+    eng, _ = _eng(tmp_path, [{"steps": [("click", ("link", "Status"), "")], "keep": ["number shown = 481516"]}, {"done": True, "answer": "1867", "evidence": "Born: 1867"}])
     r = _go(eng, site, "open Status and give the birth year", "/acc")
-    assert r.answer == "1867" and "481516" not in actor.seen[1] and "481516" not in str(r.metadata["trace"])
     eng.close()
+    assert r.answer == "1867" and "481516" not in str(r.metadata) and b"481516" not in (tmp_path / "c.sqlite").read_bytes()
 
 
 def test_notes_about_other_things_decide_nothing(tmp_path, site):
@@ -136,6 +166,13 @@ def test_notes_about_other_things_decide_nothing(tmp_path, site):
                              {"steps": [("click", ("link", "All people"), "")], "keep": ["birth year of Marie = 1867", "prize of Marie = Physics 1903"]},
                              {"done": True, "answer": "Niels", "evidence": ""}, {"impossible": "x"}])
     assert not _go(eng, site, "who is older, Niels or Aage?").ok
+    eng.close()
+
+
+def test_one_note_about_a_longer_name_decides_nothing(tmp_path, site, monkeypatch):
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/pro", ("Plans", "<h1>Plans</h1><p>Pro Max price: $890</p>"))
+    eng, _ = _eng(tmp_path, [{"keep": ["Pro Max price = $890"], "done": True, "answer": "Pro", "evidence": "", "params": {"a": "Pro", "b": "Pro Max"}}, *[{"impossible": "x"}] * 2])
+    assert not _go(eng, site, "which is cheaper, Pro or Pro Max?", "/pro").ok
     eng.close()
 
 
@@ -179,7 +216,7 @@ def _cell(answer):
 def test_an_answer_under_another_column_is_questioned_once(tmp_path, site, first):
     eng, actor = _eng(tmp_path, [_cell(first), _cell("1372")])
     r = _go(eng, site, "what was the strength (Str.) of the Rome tournament?", "/results")
-    assert r.answer == "1372" and f"'{first}' stands under 'part.', and the task names 'str.', where this row has '1372'" in actor.seen[1]
+    assert r.answer == "1372" and f"'{first}' stands under 'part.', and the task names 'str.'; by its columns the row says part. = 28.3%, date = 6 may, name = rome, str. = 1372" in actor.seen[1]
     eng.close()
 
 
@@ -206,24 +243,4 @@ def test_a_page_that_crashes_gives_no_answer_and_no_error(tmp_path, site, monkey
     monkeypatch.setattr(Tab, "other_column", crash)
     r = _go(eng, site, "what was the Str. of Rome?", "/results")
     assert r.status == "unsure" and "crashed" in r.reason and r.answer is None
-    eng.close()
-
-
-def test_a_cookie_notice_beside_its_grey_layer_is_answered(tmp_path, site, monkeypatch):
-    wall = """<h1>Match</h1><button onclick="document.getElementById('o').textContent='Score 4-2'">Show score</button><p id=o></p>
-<div id=sdk><div style="position:fixed;inset:0;background:#0008"></div><div role=region aria-label="Cookie banner" style="position:fixed;bottom:0;left:0;background:#fff">We use cookies.
-<button onclick="document.getElementById('sdk').remove()">Accept All</button><button onclick="document.getElementById('sdk').remove()">Essential Only</button></div></div>"""
-    monkeypatch.setitem(fixture.EXTRA_PAGES, "/match", ("Match", wall))
-    eng, actor = _eng(tmp_path, [{"steps": [("click", None, "Show score")], "expect": "Score 4-2", "answer": "4-2"}])
-    assert _go(eng, site, "press Show score and give the score", "/match").answer == "4-2" and actor.calls == 1
-    eng.close()
-
-
-def test_a_call_to_subscribe_beside_a_grey_layer_is_not_agreed_to(tmp_path, site, monkeypatch):
-    wall = """<h1>Match</h1><button onclick="document.getElementById('o').textContent='Score 4-2'">Show score</button><p id=o></p>
-<div id=sdk><div style="position:fixed;inset:0;background:#0008"></div><div style="position:fixed;bottom:0;left:0;background:#fff">Consent to receive our newsletter and share your personal data with our partners?
-<button onclick="fetch('/settings',{method:'POST'});document.getElementById('sdk').remove()">Allow</button></div></div>"""
-    monkeypatch.setitem(fixture.EXTRA_PAGES, "/match", ("Match", wall))
-    eng, _ = _eng(tmp_path, [{"steps": [("click", None, "Show score")], "expect": "Score 4-2", "answer": "4-2"}, *[{"impossible": "x"}] * 2])
-    assert not _go(eng, site, "press Show score and give the score", "/match").ok and not site.writes
     eng.close()

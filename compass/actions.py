@@ -913,8 +913,7 @@ WAY_OUT_JS = "(e, i) => {" + _PRELUDE + r"""
   while (t && t !== document.body && !t.shadowRoot && !['fixed', 'sticky'].includes(getComputedStyle(t).position)) t = t.parentElement;
   if (!t || t === document.body) return null;
   // the words may stand in a box of their own beside the grey layer that covers the page
-  const own = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]'), ...((t.innerText || '').trim() || t.parentElement === document.body ? [] :
-    [...t.parentElement.children].filter(x => /\bcookies?\b/i.test(x.innerText) && !/newsletter|mailing list|subscri|sign up|e-?mails?\b/i.test(x.innerText)))].filter(x => vis(x) && !x.contains(e));
+  const own = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(x => vis(x) && !x.contains(e));
   const no = /^(?:(?:reject|decline|deny|refuse)(?: (?:all|optional|non-essential|additional|cookies|and close|all cookies|optional cookies))*|disagree|do not consent|(?:accept |allow |use )?(?:only )?(?:strictly )?(?:necessary|essential)(?: cookies)?(?: only)?)$/;
   const shut = /^(?:(?:close|dismiss)(?: (?:this|the|dialog|form|sign.?in|log.?in|sign.?up|information|info|offer|popup|pop-up|banner|notice|message|window|modal))*\.?|no,? thanks|not now|maybe later|[\u00d7\u2715\u2716x])$/;
   const yes = /^(?:(?:i )?(?:accept|allow|agree|consent)(?: (?:all|cookies|all cookies|and close|& close|and continue|& continue))*|got it!?|ok(?:ay)?|i understand|continue with recommended cookies)$/;
@@ -2882,8 +2881,8 @@ class Tab:
         if len(row) < 2 or not words(row[0][0]) or any(near(w) for w in words(row[0][0])):
             return ""
         named = [(head, cell) for head, cell in row[1:] if cell and words(head) and all(w in said for w in words(head)) and _low(cell) not in _low(task)]
-        others = " and ".join(f"{head!r}, where this row has {cell!r}" for head, cell in named[:4])
-        return f"{answer!r} stands under {row[0][0]!r}, and the task names {others}" if named else ""
+        its = ", ".join(f"{head} = {cell}" for head, cell in row[:12] if head)
+        return f"{answer!r} stands under {row[0][0]!r}, and the task names {' and '.join(repr(h) for h, _ in named[:4])}; by its columns the row says {its}" if named else ""
 
     def heads(self) -> list[tuple[str, str]]:
         """The page's headings: which kind each is ("H1"), and its words."""

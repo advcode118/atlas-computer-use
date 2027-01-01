@@ -181,12 +181,14 @@ def worked(how: str, texts: list[str], answer: str) -> dict[str, Any]:
     if len(texts) < 2 or how != "total" and len(texts) != 2 or not all(texts):
         raise ValueError("a difference is of two values, a total of two or more")
     given = _NUM.findall(answer)
-    if len(given) != 1 or ":" in answer:
+    if len(given) > 1 or ":" in answer or answer.strip() and not given:
         raise ValueError(f"`worked` {answer[:40]!r} is not one number; give it in the unit that the task asks for")
     try:
         out, unit, _, mark = _sum(how, texts)
     except ValueError as exc:
         raise ValueError(f"the {how} cannot be worked out: {exc}") from None
+    if not given:
+        raise ValueError(f"`worked` is empty: the {how} of {' and '.join(texts)} is {out:g}; give it in `worked`, in the unit that the task asks for")
     try:
         its = _mark(given)
     except ValueError:
