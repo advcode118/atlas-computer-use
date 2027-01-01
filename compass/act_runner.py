@@ -3496,12 +3496,12 @@ class ActionRunner:
             if why and tab.noted and not any(data["table"].get(x) for x in ("pick", "more", "list")):  # it may take the facts noted on earlier pages
                 rows = [[self._noted_value(tab, v) for v in r] for r in data["table"]["rows"]]
                 if not several.lines_of({**data["table"], "rows": rows}, "", live_text, whole_at, {**self._elsewhere_said(tab), **{_low(k["answer"]): k["line"] for k in tab.noted}, "": self._task})[1]:
-                    cells = {_low(v) for r in rows for v in r if v}
+                    cells = [_low(v) for r in rows for v in r if v]
                     used = [k for k in tab.noted if _low(k["answer"]) in cells]
-                    elsewhere = [k for k in used if not any(whole_at(k["answer"], x) >= 0 for x in live_text.split("\n"))]
-                    self._from_note = {"url": (elsewhere or used or [{"url": live_url}])[0]["url"], "urls": list(dict.fromkeys(k["url"] for k in elsewhere or used)),
-                                       "facts": [(k["url"], k["line"]) for k in elsewhere] + [
-                                           (live_url, next((x for x in live_text.split("\n") if whole_at(v, x) >= 0), "")) for r in rows for v in r if v and _low(v) not in {_low(k["answer"]) for k in elsewhere}]}
+                    said = [_low(k["answer"]) for k in used]
+                    here = [next((x for x in live_text.split("\n") if whole_at(v, x) >= 0), "") for v in dict.fromkeys(cells) if cells.count(v) > said.count(v)]
+                    self._from_note = {"url": (used or [{"url": live_url}])[0]["url"], "urls": list(dict.fromkeys(k["url"] for k in used)),
+                                       "facts": [*((k["url"], k["line"]) for k in used), *((live_url, x) for x in here)]}
                     data["table"]["rows"], why, from_peek = rows, "", False
             if (how := data["table"].get("how")) and not why:
                 try:

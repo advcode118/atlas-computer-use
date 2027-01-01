@@ -391,3 +391,13 @@ def test_a_cut_off_second_look_checked_nothing(tmp_path, site, monkeypatch):
     actor.faults = (None,) * 9
     assert not _go(eng, site, "what is revenue minus expenses, with its sign?", "/sums").ok and actor.checked
     eng.close()
+
+
+def test_the_same_number_on_the_last_page_is_no_source(tmp_path, site, monkeypatch):
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/a", ("A", "<h1>Marie</h1><p>Born: 1867</p><p>Prize: Physics 1903</p><a href=/b>Next</a>"))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/b", ("B", "<h1>Irene</h1><p>Catalogue number: 1867</p>"))
+    eng, _ = _eng(tmp_path, [{"steps": [("click", ("link", "Next"), "")], "keep": ["born = 1867", "prize = Physics 1903"]},
+                             {"done": True, "table": {"names": ["born", "prize"], "rows": [["1867", "Physics 1903"]]}}])
+    r = _go(eng, site, "give the birth year and prize of Marie, then look at the next page", "/a")
+    assert r.ok and [(e.url[-2:], "Born: 1867" in e.snippet, "Catalogue" in e.snippet) for e in r.evidence] == [("/a", True, False)], r.metadata
+    eng.close()
