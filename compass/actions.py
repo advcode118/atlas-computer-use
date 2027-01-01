@@ -568,6 +568,7 @@ SPEC_JS = "(i) => {" + _PRELUDE + r"""
 
 # What a table or a list of facts calls a value: "Rarity" in <dt>Rarity</dt><dd>Exotic</dd>, or in a row of two cells.
 _LABEL = r"""
+  const byId = (tr, x) => !!(tr && x && x.id && tr.contains(x));  // a row found by an id of its own: however many rows there are
   const word = t => low(t).replace(/\s*:$/, '');
   const pairOf = e => { for (let k = 0; e && e !== document.body && k < 5; k++, e = e.parentElement) {
       if (e.tagName === 'DD') { const d = e.previousElementSibling; return d && d.tagName === 'DT' ? [d, e] : null; }
@@ -650,8 +651,7 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
   if (says_.length <= 40 && /\p{L}{2}/u.test(says_)) { out.label = says_; out.whole = low(pair[1].innerText) === want; if (block) out.block = true; }
   if (attr === 'text' && !out.label) { const lead = leadOf(el); if (lead && wanted(lead)) out.lead = lead; else if (inText(el) === 1) out.alone = true;
     const tr = el.closest && el.closest('tr'); const sec = tr && tr.parentElement;
-    const pinnedRow = !!(root && tr && (e === tr || tr.contains(e)));
-    if (!pinnedRow && sec && /^(TBODY|TABLE)$/i.test(sec.tagName)) {
+    if (sec && !byId(tr, root && e) && /^(TBODY|TABLE)$/i.test(sec.tagName)) {
       const trs = [...sec.children].filter(x => x.tagName === 'TR' && x.getClientRects().length);
       if (trs.length >= 2) out.rows = trs.length; } }
   const over = headOf(el); if (over && over.length <= 60) out.col = over;  // also where the heading beside the table is its label
@@ -719,9 +719,7 @@ READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 
     if (spec.col && headOf(e) !== low(spec.col)) return null;  // another column stands here now
     if (spec.says && !stillSays(e, spec.says)) return null;  // only asked by ``in_its_row``
     if (spec.rows) { const tr = e.closest && e.closest('tr'); const sec = tr && tr.parentElement;
-      const rootEl = spec.sel && spec.sel.startsWith('#') ? get(spec.sel.split(' > ')[0]) : null;
-      const pinnedRow = !!(tr && rootEl && (rootEl === tr || tr.contains(rootEl)));
-      if (!pinnedRow && (!sec || [...sec.children].filter(x => x.tagName === 'TR' && shown(x)).length !== spec.rows)) return null; }
+      if (!byId(tr, spec.sel && spec.sel.startsWith('#') && get(spec.sel.split(' > ')[0])) && (!sec || [...sec.children].filter(x => x.tagName === 'TR' && shown(x)).length !== spec.rows)) return null; }
     const v = norm(attr === 'title' ? e.getAttribute('title') : attr === 'value' ? e.value : e.innerText);
     return attr === 'text' ? whole(v, e) : v || null; };
   let a = text(get(spec.sel)), b = null;
@@ -4173,65 +4171,6 @@ def line_below(answer: str, evidence: str, text: str) -> tuple[str, str] | None:
                 not re.search(r"\d", above) and (evidence[len(_low(above)):].strip(" :") in _low(line)):
             return above, line
     return None
-
-
-def line_above(answer: str, evidence: str, text: str) -> tuple[str, str] | None:
-    """The label right under the answer, when the proof runs over both ("Oswald Hafenrichter" / "Editor")."""
-    answer, evidence, lines = _low(answer), _low(evidence), _lines(text)
-    if not answer or any(evidence in _low(x) for x in lines):
-        return None
-    for line, below in zip(lines, lines[1:]):
-        if _low(line) == answer and evidence == _low(f"{line} {below}") and answer not in _low(below) and len(below) <= 40 and not re.search(r"\d", below):
-            return below, line
-    return None
-
-
-def adjacent_pair(spec: dict[str, Any], said: str, text: str, values: dict[str, str]) -> bool:
-    """Does ``said`` stand on a line of its own right beside the learned ``pre`` or ``post`` on the neighbouring line?"""
-    pre, post = bool(squash(spec.get("pre"))), bool(squash(spec.get("post")))
-    if pre == post:
-        return False
-    want, lines = _low(said), _lines(text)
-    for a, b in zip(lines, lines[1:]):
-        if _low(b) == want if pre else _low(a) == want:
-            got, _ = read_answer({**spec, "fresh": False}, f"{a} {b}", values)
-            if got and _low(got) == want:
-                return True
-    return False
-
-
-def read_over(spec: dict[str, Any], text: str, values: dict[str, str]) -> tuple[str | None, str]:
-    """Within the one line pinned by ``spec['over']``, read a number framed by the exact learned ``<label>:`` before it
-    and ``<next_label>:`` after it (e.g. ``... PM Att: 115,902 Venue: ...``), when every ``{param}`` of the learned line
-    also stands in that line."""
-    over = spec.get("over")
-    if not over or spec.get("kind") != "pattern":
-        return None, ""
-    own = line_under(over, text, values)
-    if not own:
-        return None, ""
-    pre, post = str(spec.get("pre") or ""), str(spec.get("post") or "")
-    for n in dict.fromkeys(m[1] for m in _PLACE.finditer(pre + " " + post)):
-        if not value_in(own, {n: str(values.get(n) or "")}):
-            return None, ""
-    num = re.fullmatch(r"\d[\d.,]*\s*([^\W\d_]{0,6}|%)", squash(spec.get("answer") or ""))
-    pre_m = re.search(r"(?:^|[^\w\s]|\d)\s*([^\W\d_]+(?: [^\W\d_]+){0,2}):\s*$", pre)
-    post_m = re.match(r"^\s*([^\W\d_]{2,}(?: [^\W\d_]+){0,2}):", post)
-    if not (num and pre_m and post_m):
-        return None, ""
-    unit = num.group(1)
-    rx = re.compile(
-        r"(?:^|[^\w\s]|\d)\s*"
-        + re.escape(pre_m.group(1))
-        + r":\s*(\d[\d.,]*"
-        + (r"\s*" + re.escape(unit) if unit else "")
-        + r")(?![a-z\d%])\s+"
-        + re.escape(post_m.group(1))
-        + r":",
-        re.I,
-    )
-    hits = [m.group(1).strip() for m in rx.finditer(own)]
-    return (hits[0], own) if len(hits) == 1 else (None, "")
 
 
 def labels_of(answer: str, text: str) -> list[tuple[str, str]]:

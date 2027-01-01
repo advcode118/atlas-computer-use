@@ -45,13 +45,11 @@ from compass.actions import (
     title_beside,
     typed_gaps,
     acting_params,
-    adjacent_pair,
     asked_for,
     bad_transform,
     in_a_pair,
     inline_fact,
     labels_of,
-    line_above,
     line_below,
     names_in,
     says_name,
@@ -102,7 +100,6 @@ from compass.actions import (
     place_under,
     read_card,
     read_answer,
-    read_over,
     in_section,
     named_over,
     said_in_heads,
@@ -2276,9 +2273,9 @@ class ActionRunner:
                 line |= set(re.findall(r"\{(\w+)\}", post))
         if line and (headed := spec.get("headed")):  # unless a heading named it as well and now names another one: then the line only repeats the search
             heads = {_bare(h) for _, h in tab.heads()}
-            raw = str(spec.get("answer") or "")
-            was = "" if _GAP.fullmatch(raw) else (fill_in(raw, values) or got[0])
-            its = lambda h: {_bare(h), *({_bare(h.replace(was, got[0]))} if was else set())}  # noqa: E731 - "{item} ($799)": with its own price
+            was = str(spec.get("answer") or got[0])
+            was = was if _GAP.fullmatch(was) else fill_in(was, values)
+            its = lambda h: {_bare(h), _bare(h.replace(was, got[0]))}  # noqa: E731 - "{item} ($799)": with its own price
             if any(n in headed and not any(its(fill_in(h, values)) & heads for h in headed[n]) for n in line):
                 return None, "", ""
         typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
@@ -2386,22 +2383,7 @@ class ActionRunner:
                 got = next((x for x in every or [answer] if _low(x) == _low(said)), None)
                 if got:
                     return got, said, "beside"
-            el_ok = exact or (by_position and not el.get("many"))
-            pair_cands = [*(there[:1] if el and (exact or not only) and el_ok else []), *(there[1:] if el and (exact or not only) else there)]
-            for said in filter(None, pair_cands):
-                if adjacent_pair(spec, said, text, values):
-                    return said, said, "beside"
-            if spec.get("over"):
-                got, own = read_over(spec, text, values)
-                if got and _low(own) not in old:
-                    return got, own, "line"
             return None, "", ""
-        if spec.get("over"):
-            got, own = read_over(spec, text, values)
-            if got and _low(own) not in old:
-                return got, own, "line"
-        if spec.get("under"):
-            return None, "", ""  # the label under the answer did not appear once: never guess by position
         # values that only name the answer's row: what stands in its place on another page may belong to another name
         rows = set() if exact else gaps(spec.get("pre"), spec.get("post"), spec.get("line")) - acting - gaps(
             (spec.get("el") or {}).get("label"))
@@ -3980,21 +3962,13 @@ class ActionRunner:
         under = line_below(got["answer"], got["evidence"], out.get("final_text") or "")
         if under and not asked_for(under[0], task, params):
             under = None
-        over_lbl = None if under else line_above(got["answer"], got["evidence"], out.get("final_text") or "")
-        if over_lbl and not names_it(over_lbl[0], task, params):
-            over_lbl = None
-        answer_spec = make_answer_spec(got["answer"], under[1] if under else over_lbl[1] if over_lbl else got["evidence"], out.get("final_text") or "", params,
+        answer_spec = make_answer_spec(got["answer"], under[1] if under else got["evidence"], out.get("final_text") or "", params,
                                        start_text=out.get("start_text") or "", el=dict(got["answer_el"]) if got.get("answer_el") else None)
         if under:
             if answer_spec["kind"] == "literal":  # the whole line is the answer
                 answer_spec.update(kind="pattern", pre="", post="")
             answer_spec["above"] = templatize(under[0], params)
             answer_spec.pop("row", None)
-        elif over_lbl:
-            known = {**answer_spec, "kind": "pattern", "pre": "", "post": "", "under": templatize(over_lbl[0], params)}
-            known.pop("row", None)
-            if _low(read_answer(known, out.get("final_text") or "", params, start_text=out.get("start_text") or "")[0]) == _low(got["answer"]):
-                answer_spec = known
         if answer_spec.get("row") and not re.search(r"[\d{]", answer_spec["pre"]) and names_it(answer_spec["pre"], task, params):
             del answer_spec["row"]  # "Copper, Cu | 0.754 mg | ...": the row is headed by what the task asks for, not by data
         if answer_spec["kind"] == "pattern" and not answer_spec.get("row") and re.fullmatch(r"\d[\d.,]*", answer_spec["answer"]) and \
@@ -4058,7 +4032,7 @@ class ActionRunner:
         near_name = min(((n, way) for n, way in (got.get("beside") or {}).items() if n in params),
                         # the closest: its own row, not the heading from which the answer is so many rows down
                         key=lambda x: x[1]["up"] + x[1]["rel"].count(" > "), default=None)
-        if near_name and not (over_lbl and near_name[0] in (out.get("acting") or ())):
+        if near_name:
             answer_spec["beside"] = {"param": near_name[0], **near_name[1]}
             if col := answer_spec["beside"].get("col"):
                 answer_spec["beside"]["col"] = templatize(col, params)
