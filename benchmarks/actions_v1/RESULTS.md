@@ -30,6 +30,43 @@ Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Brows
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
 
+## Set 29, on DeepSeek: 44 of 50 right against 50, so it failed, though closer than set 28
+
+[Preregistered](PREREGISTRATION_v29.md). 50 tasks on 10 new sites, half ordinary and half hard, run once per arm on 1 January 2027 with `main` at `6062ee34` (`results/deepseek29_*`). Both tools used `deepseek-ai/DeepSeek-V4.1-Flash-1214`, so this set is in none of the totals either.
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure, as graded | 44 / 1 / 5 | 29 / 21 / 0 |
+| Right / wrong / unsure, read by hand | 44 / 1 / 5 | 50 / 0 / 0 |
+| First visit (10), mean / median / p90 | 17.7 s / 13.5 s / 33.2 s, $0.122 | 22.0 s / 18.4 s / 32.0 s, $0.054 |
+| Repeats (40), mean / median / p90 | 15.0 s / 8.6 s / 26.2 s, $0.350 | 27.3 s / 19.8 s / 49.5 s, $0.249 |
+| - exact (10) | 10.5 s | 22.1 s |
+| - same shape (10) | 17.4 s | 22.6 s |
+| - reworded (10) | 16.6 s | 36.8 s |
+| - casual (10) | 15.4 s | 27.9 s |
+| All, mean / median / p90 | 15.5 s / 9.7 s / 33.2 s, $0.472 | 26.3 s / 19.6 s / 47.2 s, $0.303 |
+
+| Bar | Result | |
+|---|---|---|
+| At least 95% as many right as Browser Use | **44 against 50 read by hand (88%)** | **missed** |
+| First visit at most 1.25x its time and 1.2x its cost | 0.80x its time, **2.26x its cost** | **missed** (cost) |
+| Repeats at least 3x faster | **1.82x** (95% range over the sites 1.21 to 3.19) | **missed** |
+| Repeats at least 3x cheaper | **0.71x**, so dearer | **missed** |
+
+| | Compass right | Browser Use right | Compass, mean | Browser Use, mean | Compass, cost | Browser Use, cost |
+|---|---:|---:|---:|---:|---:|---:|
+| ordinary (25) | 25 | 25 | 8.0 s | 19.9 s | $0.052 | $0.096 |
+| hard (25) | 19 | 25 | 23.1 s | 32.6 s | $0.420 | $0.207 |
+
+- **Ordinary tasks: all right, 2.5x as fast and at about half the cost. Hard tasks: 6 fewer right, and twice the cost.** Set 28 had 14 hard ones right. The sites differ, so that is an indication and no proof.
+- **All five tasks without an answer are one site** (LEGISinfo, bills compared by date), and one rule of Compass's kept it from handing them over. After "data was sent" it does not start again elsewhere, so that nothing is done twice. What was sent here were the site's own search filters. Looking back, all ten unanswered tasks of set 28 ended at the same rule, where the stored traces show visitor counters and Cloudflare's check of the browser. Browser Use had these five right.
+- **The one wrong answer:** 17 for 18 (ICD-10, two counts added up) on the exact repeat of a task it had right the first time; no route had been saved, so the model did it anew. The live WHO site lists 10 and 8. The goal is none in 50.
+- **Twelve of Compass's right answers are Browser Use's**, after it got stuck or doubted itself (all five on Project Euler). On its own it has 32 of 50, against 34 in set 28.
+- **Only 6 of 40 repeats ran with no model** (15%, goal 60%), five of them exact ones.
+- **Browser Use's 21 answers read as right** give the value that was asked for in a text longer than the grader allows. One is finer than the key (4.36 for 4.4, which the page shows rounded). All of Compass's right answers were kept as graded. Three are long texts too, and one gives "140 x 98 cm" where the height alone was asked for; without that one it is 43.
+- **No answer key had to be corrected.** Browser Use came to every one of the 50 on its own.
+- **Conditions:** 12 calls were timed before each arm; the longest took 0.9 s and 0.7 s. The author of the tasks was not fully blind: its session started in the project's folder.
+
 ## Set 28, on DeepSeek: faster, but 38 of 50 right against 49, so it failed
 
 [Preregistered](PREREGISTRATION_v28.md) with two amendments, both before any run. 50 tasks on 10 new sites, half ordinary and half hard, run once per arm on 31 December 2026 with `main` at `22c000d5` (`results/deepseek28_*`). Both tools used `deepseek-ai/DeepSeek-V4.1-Flash-1214` instead of an OpenAI model, so this set is in none of the totals and can't be compared with the sets before.

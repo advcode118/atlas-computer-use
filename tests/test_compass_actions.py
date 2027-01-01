@@ -585,6 +585,9 @@ def test_blind_action_set_is_pinned():
     v28 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v28.json").read_text(encoding="utf-8"))
     digest28 = hashlib.sha256(json.dumps(v28["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
     assert digest28 == "5879a0938b420a8e751e90d1c8d21ff19be8a31b830e5a6f13d83d44716a02be"
+    v29 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v29.json").read_text(encoding="utf-8"))
+    digest29 = hashlib.sha256(json.dumps(v29["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest29 == "a2899fc278f7d6212028a06d91e437772e1002e6ab7fac8adca132925f84c261"
     assert len(v17["blind"]) == 94
 
 
