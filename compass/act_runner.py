@@ -4367,7 +4367,7 @@ class ActionRunner:
             return result("approval_required", "approval_required", reason=f"APPROVAL_REQUIRED: {out.get('why')}", trace=trace)
         trace.outcome = trace.outcome or "failed"
         sent = {*trace.sent, *(tab.sent if tab is not None else [])}
-        if sent and (tab is None or tab.did or not sent <= set(tab.sent) or asks_for_a_deed(task, url)):
+        if tab is not None and tab.did or sent and (tab is None or not sent <= set(tab.sent) or asks_for_a_deed(task, url)):
             # something may have been done: starting again elsewhere could do it twice. What a search, a filter or a visitor count posts is no deed
             notes["no_fallback"] = "data was already sent in this run"
             return result("unsure", "unsure", reason=f"stopped after sending data: {out.get('why')}", trace=trace)

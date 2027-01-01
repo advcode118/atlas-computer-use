@@ -1824,7 +1824,7 @@ class Tab:
         self.session = BrowserSession(web, url, settle=False, snapshot=False, init_script=_PLAIN_PAGE_JS)
         self.sent: list[str] = []
         self.did: list[str] = []  # of those, what may have done something: no other tool starts the task again after that
-        self._harmless = (True, True)  # the step before this one, and this one: see ``guards.harmless_twice``
+        self._harmless: tuple[bool | None, bool | None] = (True, True)  # the step before this one, and this one: see ``guards.harmless_twice``
         self.said_numbers: list[str] = []  # those of the saved task that are no value of it
         self.only_asks = False
         self.committed = ""  # what the last step committed to, as its control says
@@ -1906,10 +1906,19 @@ class Tab:
                 if (request.method.upper() not in ("GET", "HEAD", "OPTIONS") and request.resource_type in ("document", "xhr", "fetch")
                         and not (counter and request.resource_type != "document")):
                     self.sent.append(f"{request.method} {request.url[:200]}")
-                    if not all(self._harmless):
-                        self.did.append(self.sent[-1])
             except Exception:  # noqa: BLE001
                 pass
+
+        def asked(request):  # as it is sent: a page that opens next may post things of its own
+            try:
+                if request.method.upper() in ("GET", "HEAD", "OPTIONS"):
+                    if request.is_navigation_request() and request.frame == page.main_frame and not request.redirected_from and False not in self._harmless:
+                        self._harmless = (True, True)
+                elif not all(self._harmless) and request.resource_type in ("document", "xhr", "fetch") and not (
+                        request.resource_type != "document" and _other_site(request) and _STATISTICS.search(urlsplit(request.url).path)):
+                    self.did.append(f"{request.method} {request.url[:200]}")
+            except Exception:  # noqa: BLE001 - when in doubt, it did something
+                self.did.append("?")
 
         def dialog(d):
             try:
@@ -1929,6 +1938,7 @@ class Tab:
         def download(dl):
             self._capture_download(dl)
 
+        page.on("request", asked)
         page.on("response", answered)
         page.on("dialog", dialog)
         page.on("download", download)

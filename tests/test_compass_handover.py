@@ -19,6 +19,9 @@ OVER = {"impossible": "it is not shown"}
     (f"<label>Chamber<select onchange=\"{POST}\"><option>All<option>Senate</select></label>", [{"steps": [("choose", ("combobox", "Chamber"), "Senate")]}], True),
     (f"<button onclick=\"{POST}\">Search</button>", [CLICK("button", "Search")], True),
     (f"<script>addEventListener('load',()=>{POST})</script>", [LOOK], True),
+    ("<a href='#' onclick=\"event.preventDefault();location='/bills2'\">39th Parliament</a>", [CLICK("link", "39th Parliament")], True),
+    (f"<a href='#' onclick=\"event.preventDefault();{POST}.then(()=>location='/bills2')\">39th Parliament</a>", [CLICK("link", "39th Parliament")], False),
+    ("<button onclick=\"location='/bills2'\">Place order</button>", [CLICK("button", "Place order")], False),
     (f"<button onclick=\"{POST}\">Add to basket</button>", [CLICK("button", "Add to basket")], False),
     (f"<a href=/cart onclick=\"event.preventDefault();{POST}\">Add to cart</a>", [CLICK("link", "Add to cart")], False),
     (f"<button onclick=\"{POST}\">Go ahead</button>", [CLICK("button", "Go ahead")], False),
@@ -26,9 +29,10 @@ OVER = {"impossible": "it is not shown"}
     (f"<form onsubmit=\"event.preventDefault();{POST}\"><label>E-mail<input type=email></label><label><input type=checkbox onchange=\"{POST}\">News</label><button>OK</button></form>",
      [CLICK("checkbox", "News")], False),
     (f"<form onsubmit=\"event.preventDefault();{POST}\"><label><input type=checkbox onchange=\"{POST}\">Green</label><button>Order now</button></form>", [CLICK("checkbox", "Green")], False),
-], ids=["a filter to tick", "a filter beside a calendar", "a filter to choose from", "a search", "a visitor count", "a basket", "a link that posts", "an unknown button", "a late post", "beside an e-mail address", "part of an order"])
+], ids=["a filter to tick", "a filter beside a calendar", "a filter to choose from", "a search", "a visitor count", "what the next page posts", "a post and then the next page", "an order that the next page posts", "a basket", "a link that posts", "an unknown button", "a late post", "beside an e-mail address", "part of an order"])
 def test_only_what_may_be_a_deed_stops_the_handover(tmp_path, shop, monkeypatch, html, turns, handed):  # noqa: F811
     monkeypatch.setitem(fixture.EXTRA_PAGES, "/bills", ("Bills", f"<h1>Bills</h1>{html}<p id=o>nothing yet</p><a href='#o'>More</a>"))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/bills2", ("Bills 2", "<h1>Bills of the 39th</h1><p id=o></p>" + ("" if ".then(()=>location" in html else f"<script>addEventListener('load',()=>{POST})</script>")))
     asked = []
 
     def hand_over(task, url, **kw):

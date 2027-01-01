@@ -121,14 +121,15 @@ def purpose(verb: str, value: str, about: dict[str, Any], notice: bool) -> str:
     return ""
 
 
-def harmless_twice(verb: str, value: str, about: dict[str, Any], what: str) -> bool:
+def harmless_twice(verb: str, value: str, about: dict[str, Any], what: str) -> bool | None:
     """May what a page posts for this step be posted again by another tool, for someone who is not signed in? A search, a filter, a link, a visitor
-    count. ``what``: its ``purpose``. In doubt it may not: "Add to cart" is a link on some pages, with a script that posts."""
+    count. ``what``: its ``purpose``. False: its name says that it does something ("Add to cart" is a link on some
+    pages, with a script that posts). None: nobody knows, so it may not, but what the next page posts by itself is not its doing."""
     name = str(about.get("name") or "")
     if verb == "click" and about.get("tick"):
         what = purpose("check", value, about, False)
     does = _COMMIT.match(name) or DOES_FOR_YOU.match(name) or _DOES.search(name) and not _ASKS.match(name)
-    return bool(what) and (bool(about.get("cookies")) or not does)
+    return False if does and not about.get("cookies") else True if what else None
 
 
 def asks_for_a_deed(task: str, url: str) -> bool:
