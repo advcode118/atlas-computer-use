@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from benchmarks.actions_v1 import fixture
-from compass import Compass, choose
+from compass import Compass
 from compass.act_runner import OPEN_TURNS, ActionRunner
 from tests.test_compass_actions import Actor
 
@@ -61,18 +61,87 @@ def test_noted_facts_are_shown_again_and_read_afresh_on_a_repeat(tmp_path, site)
     assert b"prize of" not in (tmp_path / "c.sqlite").read_bytes()  # what the answer is not made of is no part of the route
 
 
-def test_an_answer_noted_on_an_earlier_page_counts_and_is_read_there_again(tmp_path, site):
-    turns = _both("Marie", "Irene", {"done": True, "answer": "1867", "evidence": "birth year of Marie = 1867"})
-    eng, _ = _eng(tmp_path, turns)
-    for calls in (4, 0):
-        r = _go(eng, site, "of Marie and Irene, take the one who was born first; what is the birth year?")
-        assert (r.answer, r.model_calls) == ("1867", calls), r.metadata
+def _noted(answer, of):
+    return {"done": True, "answer": answer, "evidence": f"birth year of {of} = {answer}"}
+
+
+def test_an_answer_noted_on_an_earlier_page_is_questioned_once_and_never_a_route(tmp_path, site):
+    turns = _both("Marie", "Irene", _noted("1867", "Marie"))
+    eng, actor = _eng(tmp_path, [*turns, _noted("1867", "Marie"), {"impossible": "x"}, {"impossible": "x"}])
+    r = _go(eng, site, "of Marie and Irene, take the one who was born first; what is the birth year?")
+    assert r.answer == "1867" and not r.learned and r.evidence[0].url.endswith("/w/marie") and "'birth year of Marie' of http" in actor.seen[-1]
+    assert not _go(eng, site, "of Aage and Niels, take the one who was born first; what is the birth year?").ok  # it is the other one of the two there
     eng.close()
 
 
-def test_the_name_counts_when_the_number_is_of_another_element(tmp_path, site):
-    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Marie"), "Niels")], "expect": "Born: 1885", "answer": "1885"}])
-    assert _go(eng, site, "when was Niels born?").answer == "1885" and actor.calls == 1
+def test_an_earlier_state_of_the_same_page_is_no_answer(tmp_path, site, monkeypatch):
+    page = """<h1>Shipping</h1><p id=o>Cost: $4.00</p><button onclick="document.getElementById('o').textContent='Cost: $12.00'">Express</button>"""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/ship", ("Shipping", page))
+    old = {"done": True, "answer": "$4.00", "evidence": "Cost: $4.00"}
+    eng, _ = _eng(tmp_path, [{"steps": [("click", ("button", "Express"), "")], "keep": ["standard cost = $4.00"]}, old, old, {"done": True, "answer": "$12.00", "evidence": "Cost: $12.00"}])
+    assert _go(eng, site, "select Express and give the shipping cost", "/ship").answer == "$12.00"
+    eng.close()
+
+
+def test_two_things_that_say_the_same_at_one_address_stay_two(tmp_path, site, monkeypatch):
+    stock = {"Bristol": 12, "Oxford": 12, "Leeds": 9, "York": 23}
+
+    def page():
+        show = "".join(f"""<button onclick="document.getElementById('o').innerHTML='<h2>{b}</h2><p>In stock: {n}</p>'">{b}</button>""" for b, n in stock.items())
+        over = """<button onclick="document.getElementById('o').innerHTML='Choose a branch'">Overview</button>"""
+        monkeypatch.setitem(fixture.EXTRA_PAGES, "/stock", ("Stock", f"<h1>Stock</h1>{show}{over}<div id=o>Choose a branch</div>"))
+    page()
+    eng, _ = _eng(tmp_path, [{"steps": [("click", ("button", "Bristol"), "")], "params": {"first": "Bristol", "second": "Oxford"}},
+                             {"steps": [("click", ("button", "Oxford"), "")], "keep": ["stock of Bristol = 12"]},
+                             {"steps": [("click", ("button", "Overview"), "")], "keep": ["stock of Oxford = 12"]},
+                             {"done": True, "table": {"names": ["branch", "stock"], "rows": [["Bristol", "12"], ["Oxford", "12"]]}}, *[{"impossible": "x"}] * 4])
+    say = "check the stock of {} and {}, go back to Overview and list both"
+    assert _go(eng, site, say.format("Bristol", "Oxford"), "/stock").answer == "Bristol, 12\nOxford, 12"
+    r = _go(eng, site, say.format("Leeds", "York"), "/stock")
+    assert r.answer in (None, "Leeds, 9\nYork, 23"), r.metadata
+    stock["Oxford"] = 27
+    page()
+    assert _go(eng, site, say.format("Bristol", "Oxford"), "/stock").answer in (None, "Bristol, 12\nOxford, 27")
+    eng.close()
+
+
+@pytest.mark.parametrize("given", ["25", ""])
+def test_the_sign_of_a_difference_is_not_changed(tmp_path, site, monkeypatch, given):
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/sums", ("Sums", "<h1>Sums</h1><p>Revenue: 40</p><p>Expenses: 65</p>"))
+    end = {"done": True, "how": "difference", "of": ["40", "65"], "evidence": "Revenue: 40\nExpenses: 65"}
+    eng, actor = _eng(tmp_path, [{**end, "worked": given}, {**end, "worked": "-25"}])
+    assert _go(eng, site, "what is revenue minus expenses, with its sign?", "/sums").answer == "-25"
+    assert not given or "it is -25; if the task asks how far apart they are, give 65 first" in actor.seen[1]
+    eng.close()
+
+
+def test_a_line_with_two_numbers_stands_for_neither(tmp_path, site, monkeypatch):
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/bill", ("Bill", "<h1>Bill</h1><p>Base: 100, tax: 5</p><a href=/people>All people</a>"))
+    end = {"done": True, "worked": "10", "how": "total", "of": ["Base: 100, tax: 5", "Tax = 5"], "evidence": "Base: 100, tax: 5"}
+    eng, _ = _eng(tmp_path, [{"steps": [("click", ("link", "All people"), "")], "keep": ["Base = 100", "Tax = 5"]}, end, {**end, "worked": "105", "of": ["Base = 100", "Tax = 5"]}])
+    assert _go(eng, site, "what do base and tax come to in all? end on the page with all people", "/bill").answer == "105"
+    eng.close()
+
+
+def test_a_code_to_get_in_is_not_carried_along(tmp_path, site, monkeypatch):
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/acc", ("Account", "<h1>Account</h1><p>Your verification code: 481516</p><a href=/w/marie>Status</a>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Status"), "")], "keep": ["number shown = 481516"]}, {"done": True, "answer": "1867", "evidence": "Born: 1867"}])
+    r = _go(eng, site, "open Status and give the birth year", "/acc")
+    assert r.answer == "1867" and "481516" not in actor.seen[1] and "481516" not in str(r.metadata["trace"])
+    eng.close()
+
+
+def test_notes_about_other_things_decide_nothing(tmp_path, site):
+    eng, _ = _eng(tmp_path, [{"steps": [("click", ("link", "Marie"), "")], "params": {"a": "Niels", "b": "Aage"}},
+                             {"steps": [("click", ("link", "All people"), "")], "keep": ["birth year of Marie = 1867", "prize of Marie = Physics 1903"]},
+                             {"done": True, "answer": "Niels", "evidence": ""}, {"impossible": "x"}])
+    assert not _go(eng, site, "who is older, Niels or Aage?").ok
+    eng.close()
+
+
+def test_a_note_of_the_last_page_itself(tmp_path, site):
+    eng, _ = _eng(tmp_path, [{"keep": ["Rome Str. = 1372"], **_cell("1372")}])
+    assert _go(eng, site, "what was the Str. of Rome?", "/results").answer == "1372"
     eng.close()
 
 
@@ -82,20 +151,13 @@ def test_a_button_that_is_nowhere_is_not_needed(tmp_path, site):
     eng.close()
 
 
-def test_a_difference_of_noted_years_in_the_other_order(tmp_path, site):
-    end = {"done": True, "worked": "30", "how": "difference", "of": ["1867", "1897"], "evidence": "Born: 1867\nBorn: 1897"}
+def test_a_difference_of_noted_years(tmp_path, site):
+    end = {"done": True, "worked": "30", "how": "difference", "of": ["1897", "1867"], "evidence": "Born: 1897\nBorn: 1867"}
     eng, _ = _eng(tmp_path, _both("Marie", "Irene", end))
     for a, b, want, calls in (("Marie", "Irene", "30", 4), ("Marie", "Irene", "30", 0), ("Niels", "Aage", "37", 0)):
         r = _go(eng, site, f"how many years after {a} was {b} born?")
         assert (r.answer, r.model_calls) == (want, calls), r.metadata
     eng.close()
-
-
-def test_sums_in_the_other_order_or_left_out():
-    assert choose.work_out("difference", ["1924", "1927"]) == "3" and choose.work_out("total", ["4", "5"]) == "9"
-    assert choose.work_out("difference", ["$4.00", "$9.00"]) == ""  # the money sign is the model's to give
-    with pytest.raises(ValueError):
-        choose.worked("difference", ["1924", "1927"], "4")
 
 
 def test_an_open_model_that_gives_up_at_once_is_asked_once_more(tmp_path, site):
@@ -154,4 +216,14 @@ def test_a_cookie_notice_beside_its_grey_layer_is_answered(tmp_path, site, monke
     monkeypatch.setitem(fixture.EXTRA_PAGES, "/match", ("Match", wall))
     eng, actor = _eng(tmp_path, [{"steps": [("click", None, "Show score")], "expect": "Score 4-2", "answer": "4-2"}])
     assert _go(eng, site, "press Show score and give the score", "/match").answer == "4-2" and actor.calls == 1
+    eng.close()
+
+
+def test_a_call_to_subscribe_beside_a_grey_layer_is_not_agreed_to(tmp_path, site, monkeypatch):
+    wall = """<h1>Match</h1><button onclick="document.getElementById('o').textContent='Score 4-2'">Show score</button><p id=o></p>
+<div id=sdk><div style="position:fixed;inset:0;background:#0008"></div><div style="position:fixed;bottom:0;left:0;background:#fff">Consent to receive our newsletter and share your personal data with our partners?
+<button onclick="fetch('/settings',{method:'POST'});document.getElementById('sdk').remove()">Allow</button></div></div>"""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/match", ("Match", wall))
+    eng, _ = _eng(tmp_path, [{"steps": [("click", None, "Show score")], "expect": "Score 4-2", "answer": "4-2"}, *[{"impossible": "x"}] * 2])
+    assert not _go(eng, site, "press Show score and give the score", "/match").ok and not site.writes
     eng.close()

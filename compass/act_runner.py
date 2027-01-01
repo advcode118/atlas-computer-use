@@ -445,6 +445,8 @@ def _is_secret(target: dict | None) -> bool:
     return bool(target) and (target.get("type") == "password" or bool(_ONE_TIME.search(str(target.get("name") or ""))))
 
 
+_SECRET = re.compile(r"\b(?:pass(?:word|code|phrase|key)?s?|pwd|secret|token|pin|otp|cvc|cvv|(?:one[- ]time|verification|security|access|log-?in|sign-?in|confirmation|"
+                     r"recovery|backup|2fa|sms|your) codes?|(?:api|access|private|secret|licen[cs]e) keys?)\b", re.I)  # not carried from page to page
 _PRIVATE = re.compile(r"pass|pwd|secret|token|pin|card|e-?mail|phone|(?<![a-z])(?:key|api)(?![a-z])", re.I)  # a value of such a name is not kept as a plain word
 
 
@@ -2960,10 +2962,6 @@ class ActionRunner:
                         break
                     el, idx, value = got["el"], got["el"]["i"], ""
                     els[idx] = el
-                elif verb in ("click", "check", "uncheck") and el is not None and value.strip() and _low(value) != _low(el.get("name") or ""):
-                    named = [e for e in els.values() if e.get("role") == el.get("role") and _low(e.get("name") or "") == _low(value)]
-                    if len(named) == 1:  # "check [49] 18th century", where 49 is the 7th century: the name is what it means
-                        el, idx, value = named[0], named[0]["i"], ""
                 if verb == "keep":
                     row = self._keep(tab, value, trace)
                     history.append(f"- keep {value!r} -> " + ("ok" if row["ok"] else f"FAILED: {row['error']}"))
@@ -3187,7 +3185,12 @@ class ActionRunner:
 
     def _verdict(self, tab: Tab, answer: str) -> bool:
         """"Which is cheaper, A or B?": the answer is one of the task's own names, and what decides it was noted on the way."""
-        return len(tab.kept) > 1 and several.decides(self._task, self._named.values()) and several.from_task(squash(answer), self._task)
+        about = [k for k in tab.kept if not k.get("aside")]
+        if len(about) < 2:  # what was only noted aside decides nothing unless it is about the things compared, the answer among them
+            things = {_low(v) for v in self._named.values() if several.from_task(v, self._task)}
+            about = {v for v in things for k in tab.kept if _low(v) in _low(k["name"])}
+            about = about if _low(squash(answer)) in about else ()
+        return len(about) > 1 and several.decides(self._task, self._named.values()) and several.from_task(squash(answer), self._task)
 
     def _peek(self, tab: Tab, obs: dict[str, Any], value: str, trace: Trace) -> dict[str, Any]:
         """Read-only parallel fetch of 1..MAX_PEEK same-site links currently shown in ``obs``."""
@@ -3297,31 +3300,39 @@ class ActionRunner:
 
     def _keep_aside(self, tab: Tab, notes: list[str], trace: Trace, recorded: list[dict], history: list[str]) -> None:
         """Facts an open model noted beside its steps. Each must stand on the page. Those the answer is not made of are dropped at the end."""
+        url, page = tab.state()
         for said in notes[:6]:
-            got = _low(squash(str(said)).partition("=" if "=" in str(said) else ":")[2])
-            if not got or any(_low(k["answer"]) == got and k.get("url") == self._url(tab) for k in tab.kept):
+            name, _, got = (x.strip() for x in squash(str(said)).partition("=" if "=" in str(said) else ":"))
+            at = [x for x in page.split("\n") if whole_at(got, x) >= 0] if got else []
+            if not at or any(_SECRET.search(x) for x in (name, *at)):  # a code to get in is no fact to carry along
+                continue
+            # noted already; not so when the page has changed since: "Bristol 12" and, at the same address later, "Oxford 12"
+            if any(_low(k["answer"]) == _low(got) and k.get("page") == hash(page) and (_low(k["name"]) == _low(name) or len(at) == 1) for k in tab.kept):
                 continue
             row = self._keep(tab, str(said), trace)
             if row["ok"]:
-                tab.kept[-1].update(aside=True, url=self._url(tab))
+                tab.kept[-1].update(aside=True, url=url, page=hash(page))
                 recorded.append({**row, "aside": tab.kept[-1]})
 
     @staticmethod
     def _by_note(tab: Tab, table: dict) -> None:
-        """A noted fact given by its whole line, or as "name = value", put as the value itself."""
+        """A noted fact given as "name = value", or by its whole line when no other number stands there, put as the value itself."""
         for row in table["rows"]:
             for i, v in enumerate(row):
-                own = [k for k in tab.kept if k.get("aside") and re.search(r"\d", k["answer"]) and _low(v) in (_low(k["line"]), _low(f"{k['name']} = {k['answer']}"))]
-                if own:
-                    row[i] = min((k["answer"] for k in own), key=len)
+                own = {k["answer"] for k in tab.kept if k.get("aside") and (_low(v) == _low(f"{k['name']} = {k['answer']}") or _low(v) == _low(k["line"])
+                       and re.search(r"\d", k["answer"]) and not re.search(r"\d", k["line"].replace(k["answer"], "", 1)))}
+                if len(own) == 1:
+                    row[i] = own.pop()
 
-    def _needed(self, tab: Tab, data: dict, answer: str, recorded: list[dict], url: str, text: str) -> list[dict]:
-        """``recorded`` without the facts noted aside that the answer is not made of, or that this page shows by itself."""
-        if not data.get("table") and self._verdict(tab, answer):
+    def _needed(self, tab: Tab, data: dict, answer: str, recorded: list[dict], text: str) -> list[dict]:
+        """``recorded`` without the facts noted aside that the answer is not made of; without any when this page shows all of it by itself."""
+        table = data.get("table")
+        if not table and self._verdict(tab, answer):
             return recorded
-        cells = {_low(v) for r in (data.get("table") or {}).get("rows") or [] for v in r if v}
-        drop = [k for k in tab.kept if k.get("aside") and (
-            _low(k["answer"]) not in cells or k["url"] == url and any(whole_at(k["answer"], x) >= 0 for x in text.split("\n")))]
+        cells = {_low(v) for r in (table or {}).get("rows") or [] for v in r if v}
+        if table and all(k.get("aside") for k in tab.kept) and not several.lines_of(table, str(data.get("evidence") or ""), text, whole_at, {})[1]:
+            cells = set()
+        drop = [k for k in tab.kept if k.get("aside") and _low(k["answer"]) not in cells]
         tab.kept = [k for k in tab.kept if not any(k is x for x in drop)]
         return [r for r in recorded if not any(r.get("aside") is x for x in drop)]
 
@@ -3444,12 +3455,7 @@ class ActionRunner:
             )
             if (how := data["table"].get("how")) and not why:
                 try:
-                    given = list(row := data["table"]["rows"][0])
-                    if not re.search(r"\d", data["answer"]):
-                        data["answer"] = choose.work_out(how, row) or data["answer"]
-                    data["table"]["work"] = choose.worked(how, row, data["answer"])
-                    if row != given:  # their lines go with them
-                        data["evidence"] = "\n".join(reversed(str(data.get("evidence") or "").split("\n")))
+                    data["table"]["work"] = choose.worked(how, data["table"]["rows"][0], data["answer"])
                 except ValueError as exc:
                     return False, str(exc)
             if not why and not from_peek:
@@ -3475,10 +3481,13 @@ class ActionRunner:
         if not _shown(evidence, text, loose=False):
             hit_peek = next((p for p in reversed(tab.peeked) if _shown(evidence, p["text"], loose=False)), None) if allow_peek else None
             if hit_peek is None:
-                noted = [k for k in tab.kept if k.get("aside") and _low(answer) in (_low(k["answer"]), _low(k["line"]), _low(f"{k['name']} = {k['answer']}"))]
-                if noted:  # the answer itself was noted on a page before this one
-                    data["answer"], data["table"] = noted[-1]["answer"], {"names": [noted[-1]["name"]], "rows": [[noted[-1]["answer"]]]}
-                    return self._proven(tab, data, allow_peek=allow_peek)
+                noted = [k for k in tab.kept if k.get("aside") and k["url"] != tab.state()[0] and _low(answer) == _low(k["answer"])]
+                if noted and _low(answer) in self._said_twice:  # a fact of an earlier page. Which one it is was a choice: no route gives it again
+                    data["answer"], data["evidence"], data["_noted"] = noted[-1]["answer"], noted[-1]["line"], noted[-1]
+                    return True, ""
+                if noted:
+                    return False, (f"{answer!r} stands under the notes, not on this page: it is the {noted[-1]['name']!r} of {noted[-1]['url']}. If that is exactly "
+                                   "what the task asks for, give it again; if not, go to the page that shows it")
                 return False, f"the line {evidence[:80]!r} is not on the page"
             source_text = hit_peek["text"]
             from_peek = True
@@ -3528,7 +3537,7 @@ class ActionRunner:
                 values: dict | None) -> dict[str, Any]:
         url, text = tab.state()
         answer = squash(str(data.get("answer") or ""))
-        recorded = self._needed(tab, data, answer, recorded, url, text)
+        recorded = self._needed(tab, data, answer, recorded, text)
         params = _params_from(data, task)
         params.update({n: v for n, v in self._given.items() if v not in params.values() and v in task})
         if not params and not values:  # the model named none: what was typed as the task says it is what another task would change
@@ -3571,6 +3580,8 @@ class ActionRunner:
                 evidence = " | ".join(dict.fromkeys(filter(None, lines[0]))) if lines else ""
             if table.get("work"):
                 tab.table, answer = None, squash(str(data["answer"]))
+        elif data.get("_noted"):
+            known = {"noted": True, "beside": {}, "answer_el": None}
         elif (all_of_it := tab.uncut([answer]).get(answer)):
             known = {**where(answer), "as_shown": answer}
             answer = all_of_it
@@ -3580,7 +3591,7 @@ class ActionRunner:
             known = {"verdict": True, "beside": {}, "answer_el": None}
             evidence = " | ".join(dict.fromkeys(f'{k["name"]}: {k["line"]}' for k in tab.kept))
         peek_sources = data.get("_peek_sources") or []
-        final_url = data.get("_peek_url") or (peek_sources[0][0] if len({u for u, _ in peek_sources}) == 1 else url)
+        final_url = data.get("_peek_url") or (data.get("_noted") or {}).get("url") or (peek_sources[0][0] if len({u for u, _ in peek_sources}) == 1 else url)
         return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **(known or where(answer)),
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": final_url,
                 **({"peek_evidence": peek_sources} if peek_sources else {}),
@@ -3603,6 +3614,8 @@ class ActionRunner:
 
     def _learn(self, task: str, url: str, site: str, key: str, out: dict, *, base_values: dict | None = None,
                replaces: str = "", fixed: dict[str, str] | None = None) -> bool:
+        if out.get("noted"):
+            return False
         if any(r.get("verb") == "peek" for r in out.get("recorded") or []):
             return False  # peek is a read-only parallel inspection step, not a replayed route step
         if any(without_tokens(x) != x for x in [url, *(str(r.get("value") or "") for r in out.get("recorded") or [] if r.get("verb") == "goto")]):

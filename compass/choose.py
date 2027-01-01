@@ -5,7 +5,6 @@ is only compared when it is certain what its numbers mean: one unit, one number 
 compared when each is a whole one that can only be read one way."""
 from __future__ import annotations
 
-import contextlib
 import re
 from datetime import date
 from typing import Any
@@ -186,9 +185,6 @@ def worked(how: str, texts: list[str], answer: str) -> dict[str, Any]:
         raise ValueError(f"`worked` {answer[:40]!r} is not one number; give it in the unit that the task asks for")
     try:
         out, unit, _, mark = _sum(how, texts)
-        if how == "difference" and out < 0 and not re.search(r"[-\u2212]\s*\d", answer):  # "3" for 1924 and 1927: given the other way round
-            texts.reverse()
-            out = -out
     except ValueError as exc:
         raise ValueError(f"the {how} cannot be worked out: {exc}") from None
     try:
@@ -200,16 +196,9 @@ def worked(how: str, texts: list[str], answer: str) -> dict[str, Any]:
         if abs(out / scale - _value(given[0], its)) < 1e-6 and (not said or said[1] in called) and not any(c in answer and c not in unit for c in _MONEY):
             work = {"how": how, "scale": scale, "unit": unit, "mark": mark, "sign": (out > 0) - (out < 0), "said": answer.replace(given[0], "{}", 1)}
             return work if worked_again(work, texts) == answer else {**work, "sign": 0}  # written another way: not to be copied
-    raise ValueError(f"the {how} of {' and '.join(texts)} is not {answer[:40]}" + ("; for a number of years give the years alone" if unit == "date" else ""))
-
-
-def work_out(how: str, texts: list[str]) -> str:
-    """The plain number that comes out, when the reply names the values and leaves it out. "" when it takes a unit to say it."""
-    with contextlib.suppress(ValueError):
-        out, unit, places, mark = _sum(how, texts)
-        if unit == "#" and mark == "." and (how == "total" or len(texts) == 2):
-            return f"{abs(out) if how == 'difference' else out:.{places}f}"
-    return ""
+    raise ValueError(f"the {how} of {' and '.join(texts)} is not {answer[:40]}" + (
+        "; for a number of years give the years alone" if unit == "date" else
+        f", it is {out:g}; if the task asks how far apart they are, give {texts[1]} first" if how == "difference" and out < 0 else ""))
 
 
 def worked_again(work: dict[str, Any], texts: list[str]) -> str | None:
