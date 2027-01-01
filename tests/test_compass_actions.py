@@ -981,12 +981,13 @@ def test_a_link_that_opens_a_new_tab_is_followed(tmp_path, shop):
 
 
 def test_tabs_can_be_switched_and_closed(tmp_path, shop):
-    task = f"On {shop.url}/popup open the jacket, go back to the first tab, open the torch and tell me its price"
+    task = f"On {shop.url}/popup open the jacket, go back to the first tab, open the torch and tell me both prices"
     _twice(tmp_path, shop, "/popup", task, [
         {"steps": [("click", ("button", "Open the jacket"), "")]},
-        {"steps": [("close_tab", None, "")]},
+        {"steps": [("keep", None, "jacket = $89.90"), ("close_tab", None, "")]},
         {"steps": [("click", ("link", "Open the torch in a new tab"), "")]},
-        {"done": True, "answer": "$27.25", "evidence": "Price $27.25"}], "$27.25")
+        {"done": True, "table": {"names": ["jacket", "torch"], "rows": [["$89.90", "$27.25"]]}}],
+        "jacket: $89.90\ntorch: $27.25")
 
 
 def test_alerts_and_confirms_are_accepted_and_read(tmp_path, shop):
@@ -1039,12 +1040,13 @@ def test_drag_and_drop_onto_a_control_or_a_place_named_by_text(tmp_path, shop):
 
 
 def test_back_returns_to_the_last_page(tmp_path, shop):
-    task = f"On {shop.url}/catalogue open the Steel Bottle, go back, open the Camp Mug and tell me its price"
+    task = f"On {shop.url}/catalogue open the Steel Bottle, go back, open the Camp Mug and tell me both prices"
     _twice(tmp_path, shop, "/catalogue", task, [
         {"steps": [("click", ("link", "Steel Bottle"), "")]},
-        {"steps": [("back", None, "")]},
+        {"steps": [("keep", None, "Steel Bottle = $18.50"), ("back", None, "")]},
         {"steps": [("click", ("link", "Camp Mug"), "")]},
-        {"done": True, "answer": "$9.75", "evidence": "Price $9.75"}], "$9.75")
+        {"done": True, "table": {"names": ["bottle", "mug"], "rows": [["$18.50", "$9.75"]]}}],
+        "bottle: $18.50\nmug: $9.75")
 
 
 # ---- fewer model calls, and no wrong answer for it ----------------------------------------------------------------------
