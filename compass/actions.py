@@ -1801,33 +1801,22 @@ _PLAIN_PAGE_JS = r"""(() => {
 })();"""
 
 
-# For "may another tool start the task again?": a page's own counters, and addresses that look something up. Not "find", "suggest", "graphql" or
-# "admin-ajax", which serve for other things too. Names of buttons are no help: "Get tickets", "In den Warenkorb".
-_COUNTS = re.compile(r"/cdn-cgi/|/(?:g/collect|beacon|telemetry|analytics|track(?:ing)?|metrics|rum|page-?views?|web-?vitals|csp-?report|cookie-?consent)(?:\.\w+)?/?$", re.I)
-_COUNTS_FOR_OTHERS = re.compile(r"(?:^|\.)(?:nr-data\.net|newrelic\.com|sentry\.io|google-analytics\.com|analytics\.google\.com|googletagmanager\.com|clarity\.ms|hotjar\.(?:com|io)|cookielaw\.org|datadoghq\.(?:com|eu)|browser-intake-[\w-]+\.com)$", re.I)
-_LOOKS_UP = re.compile(r"/(?:_?m|do|get|ajax|site|advanced)?[-_]?(?:search(?:[-_]?(?:results?|refiners?|facets?|filters?|hits|ajax|api))?|facets?|autocomplete|typeahead|load-?more)(?:\.\w+)?/?$", re.I)
-_TOLD_TO = re.compile(r"(?<![a-z])(?:action|operation(?:name)?|op|cmd|command|method|do|task|event)[\"']?\s*(?:=|:)\s*[\"']?[\w-]*(?:add|create|insert|update|save|set|put|post|send|submit|delete|remove|cart|basket|order|book|reserv|vote|rate|like|subscri|sign|regist|pay|buy)", re.I)
-_MAY_DO = re.compile(r"__EVENT|ViewState|\?/|form-data|(?:add|create|insert|update|save|submit|delete|remove|cart|basket|place.?order|reserv|vote|(?<![a-z])rate|subscri|regist|pay|buy|book|hold|mail|phone|message|comment)[\w$.\[\]-]*[\"']?\s*[=:]", re.I)
+# For "may another tool start the task again?" once a step was done: only these are certainly no deed. Two kinds of host that only count or advertise,
+# Cloudflare's own address, and addresses that do nothing but look up. Not "/search", "/track", "/events" or "/graphql": other things are sent there
+# too. Names of buttons are no help either: "Get tickets", "In den Warenkorb".
+_COUNTS_FOR_OTHERS = re.compile(r"(?:^|\.)(?:nr-data\.net|google-analytics\.com|analytics\.google\.com|googletagmanager\.com|fundingchoicesmessages\.google\.com|clarity\.ms|hotjar\.io"
+                                r"|cookielaw\.org|cloudflareinsights\.com|monorail-edge\.shopifysvc\.com|ezoic\.net|browser-intake-[\w-]+\.com)$", re.I)
+_LOOKS_UP = re.compile(r"/(?:_?msearch|search-?(?:results?|refiners?|facets?|hits)|autocomplete|typeahead)/?$", re.I)
 
 
 def no_deed(request: Any) -> bool:
     """Is what a page sends here certainly only a question or a count, so that the same may be sent again? In doubt it is not."""
+    if request.method.upper() != "POST" or request.resource_type == "document":
+        return False
     parts = urlsplit(request.url)
-    other, aside = _other_site(request), request.resource_type != "document"
-    if aside and other and _STATISTICS.search(parts.path):
-        return True  # was never counted as sent
-    if request.method.upper() != "POST" or _ACTS.search(parts.path):
-        return False
-    host = parts.hostname or ""
-    if aside and (_ADVERTS.search(host) or _COUNTS_FOR_OTHERS.search(host) and not re.search(r"/embed/|survey|feedback", parts.path, re.I) if other
-                  else _COUNTS.search(parts.path)):
+    if parts.path.startswith("/cdn-cgi/") or _other_site(request) and (_COUNTS_FOR_OTHERS.search(parts.hostname or "") or _ADVERTS.search(parts.hostname or "")):
         return True
-    if not _LOOKS_UP.search(parts.path):
-        return False
-    head, said = getattr(request, "headers", {}), request.post_data
-    if "next-action" in head or "multipart" in head.get("content-type", "") or said is None and head.get("content-type"):
-        return False  # the last: a body that cannot be read
-    return not _also_acts(request) and not _TOLD_TO.search(f"{parts.query}\n{said or ''}") and not _MAY_DO.search(f"?{parts.query}\n{said or ''}")
+    return bool(_LOOKS_UP.search(parts.path)) and not _ACTS.search(parts.path) and not _also_acts(request)
 
 
 class Tab:
@@ -1854,6 +1843,7 @@ class Tab:
         self.sent: list[str] = []
         self._asked: dict[Any, str] = {}
         self.did: list[str] = []  # what may have done something: no other tool starts the task again after that
+        self._stepped = False  # a step was done: what pages send before that they send whoever opens them
         self.said_numbers: list[str] = []  # those of the saved task that are no value of it
         self.only_asks = False
         self.committed = ""  # what the last step committed to, as its control says
@@ -1903,6 +1893,8 @@ class Tab:
                 self.session._watch_tab(page)
                 self._pending.append(page)
             ctx.on("page", on_page)
+            if self.session._own_context is not None:  # a new tab too, from its first request on
+                self._listen(ctx)
         self.session._run(listen)
         self.settle(most_s=6.0, quiet_ms=300)
         if self.status() in (500, 502, 503, 504) and "out of order" in self.refused():  # often gone a moment later: load it once more
@@ -1927,6 +1919,27 @@ class Tab:
                 thread._current_tab = prev
         return s._run(work, limit=limit or CALL_S)
 
+    def _asked_for(self, request: Any) -> None:
+        """Note what may be a deed as it is sent: the answer may come late, or never."""
+        try:
+            if not self._stepped or request.method.upper() in ("GET", "HEAD", "OPTIONS") or request.resource_type not in ("document", "xhr", "fetch") or no_deed(request):
+                return
+            self._asked[request] = f"{request.method} {request.url[:200]}"
+            self.did.append(self._asked[request])
+        except Exception:  # noqa: BLE001 - in doubt it did something
+            self.did.append("?")
+
+    def _never_left(self, request: Any) -> None:
+        """A dead tracker, or the guard let it not."""
+        if request in self._asked and (request in self.web.__dict__.get("unsent", ()) or re.search(
+                "NAME_NOT_RESOLVED|CONNECTION_REFUSED|ADDRESS_UNREACHABLE|BLOCKED_BY_(?:CLIENT|CSP)", str(request.failure or ""))):
+            with contextlib.suppress(ValueError):
+                self.did.remove(self._asked.pop(request))
+
+    def _listen(self, where: Any) -> None:
+        where.on("request", self._asked_for)
+        where.on("requestfailed", self._never_left)
+
     def _watch(self, page: Any) -> None:
         def answered(response):  # not when the reply is read to its end: some pages never do that
             try:
@@ -1937,15 +1950,6 @@ class Tab:
                     self.sent.append(f"{request.method} {request.url[:200]}")
             except Exception:  # noqa: BLE001
                 pass
-
-        def asked(request):  # as it is sent: the answer may come late, or never
-            try:
-                if request.method.upper() in ("GET", "HEAD", "OPTIONS") or request.resource_type not in ("document", "xhr", "fetch") or no_deed(request):
-                    return
-                self.did.append(f"{request.method} {request.url[:200]}")
-                self._asked[request] = self.did[-1]
-            except Exception:  # noqa: BLE001 - in doubt it did something
-                self.did.append("?")
 
         def dialog(d):
             try:
@@ -1965,13 +1969,8 @@ class Tab:
         def download(dl):
             self._capture_download(dl)
 
-        def failed(request):  # it never left: a dead tracker, or the guard let it not
-            if request in self._asked and (request in self.web.__dict__.get("unsent", ()) or re.search("NAME_NOT_RESOLVED|CONNECTION_REFUSED|ADDRESS_UNREACHABLE|BLOCKED_BY_(?:CLIENT|CSP)", str(request.failure or ""))):
-                with contextlib.suppress(ValueError):
-                    self.did.remove(self._asked.pop(request))
-
-        page.on("request", asked)
-        page.on("requestfailed", failed)
+        if self.session._own_context is None:
+            self._listen(page)
         page.on("response", answered)
         page.on("dialog", dialog)
         page.on("download", download)
@@ -2660,6 +2659,7 @@ class Tab:
             on_still: Callable[[dict[str, Any]], None] | None = None) -> None:
         """Do one step. ``sel2``: where a drag drops. ``cleared``: someone already said yes to what it commits to."""
         s = self.session
+        self._stepped = self._stepped or verb not in ("wait", "scroll")
         if verb == "press":
             value = _key(value)  # before anything asks what the key does
         if verb == "scroll" and not sel:
