@@ -1142,7 +1142,7 @@ class BrowserSession:
                 got = page.evaluate("() => (performance.getEntriesByType('navigation')[0] || {}).responseStatus || 0")
                 if isinstance(got, (int, float)) and got > 0:
                     status = int(got)
-            state = (status, False, False)
+            state = (status, True, False)  # its headers were missed: a Refresh has not been ruled out
             self._tab_state[page] = state
         self._status, self.refresh, self.locked = state
 

@@ -188,6 +188,9 @@ def test_dropdown_button_with_radio_and_checkbox_items_is_choosable(site):
         obs2 = tab.observe()
         cat_btn2 = next(e for e in obs2["els"] if e["name"] == "--Choose category--")
         tab.act("choose", f'[data-compass-i="{cat_btn2["i"]}"]', "Cinematography")
+        cat_btn3 = next(e for e in tab.observe()["els"] if e.get("list") and e["name"] != "Award Category")
+        tab.act("choose", f'[data-compass-i="{cat_btn3["i"]}"]', "Cinematography")  # ticked already: it stays so
+        assert tab.on(lambda t: t.evaluate("() => [...document.querySelectorAll('input[type=checkbox]:checked')].map(e => e.value)")) == ["2"]
         obs3 = tab.observe()
         assert "Field: Award Category | Cat: Cinematography" in obs3["text"]
     _run(site, "/script-dropdown", work)

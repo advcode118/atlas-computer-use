@@ -1746,6 +1746,20 @@ def _place_frame_texts(main_text: str, framed: list[tuple[dict[str, Any] | None,
     return out
 
 
+def _with_frames(main_text: str, framed: list[tuple[Any, str]]) -> tuple[str, list[str]]:
+    """The page's text with that of its frames, and the texts of the frames on the screen. Only a page long enough to be cut for the
+    model needs each frame in its place: finding that takes a question to every frame, and a page is looked at many times."""
+    if len(main_text) + sum(len(t) for _, t in framed) <= TEXT_CHARS:
+        return "\n".join(x for x in (main_text, *(t for _, t in framed)) if x), []
+    at: list[tuple[dict[str, Any] | None, str]] = []
+    for f, t in framed:
+        anchor = None
+        with contextlib.suppress(Exception):
+            anchor = f.frame_element().evaluate(_FRAME_ANCHOR_JS)
+        at.append((anchor, t))
+    return _place_frame_texts(main_text, at), [t for a, t in at if a and a.get("onScreen")]
+
+
 # A script can remove itself long before the first look at the DOM. Remember
 # active content from document creation; never requalify the same document.
 _PLAIN_PAGE_JS = r"""(() => {
@@ -2146,7 +2160,7 @@ class Tab:
             self._idx_frame = {}
         nxt = (obs["els"][-1]["i"] + 1) if obs.get("els") else 0
         room = FRAME_ELEMENTS
-        framed: list[tuple[dict[str, Any] | None, str]] = []
+        framed: list[tuple[Any, str]] = []
         for f in self._frames(tab):
             try:
                 sub = f.evaluate(OBSERVE_JS, [nxt, self.words, mark])
@@ -2162,17 +2176,13 @@ class Tab:
             if sub["els"]:
                 nxt = sub["els"][-1]["i"] + 1
             if (sub.get("text") or "").strip():
-                anchor = None
-                with contextlib.suppress(Exception):
-                    anchor = f.frame_element().evaluate(_FRAME_ANCHOR_JS)
-                ftext = sub["text"][:TEXT_CHARS]
-                framed.append((anchor, ftext))
-                if anchor and anchor.get("onScreen"):
-                    obs.setdefault("screen", []).extend([ln for ln in _lines(ftext) if len(ln) >= 4][:40])
+                framed.append((f, sub["text"][:TEXT_CHARS]))
             held += sub.get("boxes") or []
             signs += sub.get("signs") or []
         if framed:
-            obs["text"] = _place_frame_texts(obs.get("text") or "", framed)
+            obs["text"], on_screen = _with_frames(obs.get("text") or "", framed)
+            for ftext in on_screen:
+                obs.setdefault("screen", []).extend([ln for ln in _lines(ftext) if len(ln) >= 4][:40])
         says = _sign_lines(signs)  # those about the task come first, like the boxes: a long page is cut at the end
         about = [x for x in says if any(w.startswith(t) or t.startswith(w) for w in self.words for t in re.findall(r"[^\W_]{4,}", _low(x)))][:12]
         obs["text"] = "\n".join([*self._box_lines(held), *about, obs.get("text") or "", *[x for x in says if x not in about][:60]])
@@ -2240,20 +2250,17 @@ class Tab:
     def state(self) -> tuple[str, str]:
         def work(tab):
             url, text, held, signs = tab.evaluate(STATE_JS)
-            framed: list[tuple[dict[str, Any] | None, str]] = []
+            framed: list[tuple[Any, str]] = []
             for f in self._frames(tab):
                 try:
                     _, more, sub, says = f.evaluate(STATE_JS)
                 except Exception:  # noqa: BLE001
                     continue
                 if more and more.strip():
-                    anchor = None
-                    with contextlib.suppress(Exception):
-                        anchor = f.frame_element().evaluate(_FRAME_ANCHOR_JS)
-                    framed.append((anchor, more))
+                    framed.append((f, more))
                 held += sub
                 signs += says
-            parts = self._box_lines(held) + [_place_frame_texts(text, framed)] + _sign_lines(signs)
+            parts = self._box_lines(held) + [_with_frames(text, framed)[0]] + _sign_lines(signs)
             parts += [f"Dialog: {m}" for m in self.dialogs]
             parts += self._download_lines()
             return url, "\n".join(x for x in parts if x)
