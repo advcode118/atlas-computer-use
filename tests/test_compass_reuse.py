@@ -268,6 +268,7 @@ def test_no_wording_is_kept_of_a_route_with_a_password_or_one_that_names_too_lit
     kept = []
 
     class Eng:
+        model = "gpt-6.2-sol"
         store = type("S", (), {"save_action_skill": staticmethod(lambda s: kept.append(s["aliases"][0]))})
     run = ActionRunner(Eng, trace_dir=None)
     route = {"summary": "open {b} and tell me its genre", "params": ["b"]}
