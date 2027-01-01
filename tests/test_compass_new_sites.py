@@ -212,6 +212,44 @@ def test_a_fact_goes_when_another_box_is_changed(tmp_path, site, monkeypatch):  
     eng.close()
 
 
+LIFE = """<h1>Life</h1>%s<p id=o></p><script>const L={Sweden:{2000:79.6,2010:81.5},Mexico:{2000:73.1,2010:75.1}};let year=2000,land='';
+const f=()=>{o.textContent=L[land]?'Life: '+L[land][year]:''}</script>"""
+BOX, GO = "<label>Land<input id=l %s></label>", "<button onclick='land=l.value;f()'>Go</button>"
+YEAR = "<button onclick='year=2010;f()'>2010</button>"
+LISTS = "".join(f"<select %s onchange='{do};f()'>{''.join(f'<option>{x}' for x in of)}</select>" for do, of in (("land=this.value", ("-", "Sweden", "Mexico")), ("year=this.value", ("2000", "2010"))))
+TYPE = [{"steps": [("fill", ("textbox", "Land"), x)]} for x in ("Sweden", "Mexico")]
+PRESS = {x: {"steps": [("click", ("button", x), "")]} for x in ("2010", "Go")}
+
+
+@pytest.mark.parametrize("body, turns, ok", [
+    (BOX % "oninput='land=l.value;f()'" + YEAR, [TYPE[0], PRESS["2010"], TYPE[1]], False),
+    (BOX % "oninput='land=l.value;f()'" + YEAR, [TYPE[0], TYPE[1], PRESS["2010"]], False),
+    (BOX % "" + GO, [TYPE[0], PRESS["Go"], TYPE[1], PRESS["Go"]], True),
+    (LISTS % ("", ""), [_pick("", "Sweden"), {"steps": [("choose", ("combobox", "", None), "2010")]}, _pick("", "Mexico")], False),
+    (LISTS % (("aria-label=Filter",) * 2), [_pick("Filter", "Sweden"), {"steps": [("choose", ("combobox", "Filter", None), "2010")]}, _pick("Filter", "Mexico")], False),
+], ids=["a button sets the year", "a button after the next land", "the same button again", "two lists without a name", "two lists of one name"])
+def test_what_is_kept_of_a_fact_once_the_page_is_set_otherwise(tmp_path, site, monkeypatch, body, turns, ok):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/life", ("Life", LIFE % body))
+    at = next(i for i, t in enumerate(turns[1:], 1) if t is not PRESS["Go"] or ok and i == 2)
+    turns = [{**t, "keep": ["life in Sweden = 79.6"]} if i == at else t for i, t in enumerate(turns)]
+    a, out = ("73.1", "6.5") if ok else ("75.1", "4.5")
+    eng, actor = _eng(tmp_path, [*turns, {"done": True, "worked": out, "how": "difference", "of": ["79.6", a], "evidence": ""}, {"impossible": "x"}])
+    r = _go(eng, site, "how much longer is life in Sweden than in Mexico?", "/life")
+    assert r.ok == ok and ("- life in Sweden = " in actor.seen[len(turns)]) == ok, (r.answer, r.reason)
+    eng.close()
+
+
+def test_the_same_number_in_another_box_of_that_name_changes_the_total(tmp_path, site, monkeypatch):  # noqa: F811
+    one = lambda n: f"<p>{n}</p><label>Quantity<input id={n} oninput=f()></label>"  # noqa: E731
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/cart3", ("Cart", f"<h1>Cart</h1>{one('apples')}{one('pears')}<p id=t></p><p>Shipping: 3</p>"
+                                                                "<script>const f=()=>{t.textContent='Total: '+(7*apples.value+10*pears.value)}</script>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("fill", ("textbox", "Quantity"), "2")]}, {"steps": [("fill", ("textbox", "Quantity", None), "2")], "keep": ["total = 14"]},
+                                 {"done": True, "worked": "17", "how": "total", "of": ["14", "3"], "evidence": ""}, {"impossible": "x"}])
+    r = _go(eng, site, "what do total and shipping come to for 2 apples and 2 pears?", "/cart3")
+    assert not r.ok and "Total: 34" in actor.seen[2] and "- total = 14" not in actor.seen[2], r.answer
+    eng.close()
+
+
 def test_a_button_that_is_a_bare_link_outdates_what_was_noted_and_a_jump_link_does_not(tmp_path, site, monkeypatch):  # noqa: F811
     monkeypatch.setitem(fixture.EXTRA_PAGES, "/cart2", ("Cart", "<h1>Cart</h1><p id=t>Total: 5</p><p>Shipping: 3</p><a href='#' onclick=\"t.textContent='Total: 10'\">One more</a> <a href='#s'>Terms</a><p id=s>Nothing else</p>"))
     for link, kept in (("One more", False), ("Terms", True)):
@@ -222,10 +260,11 @@ def test_a_button_that_is_a_bare_link_outdates_what_was_noted_and_a_jump_link_do
 
 
 def test_a_line_that_is_nowhere_proves_no_sum_of_other_facts(tmp_path, site, monkeypatch):  # noqa: F811
-    monkeypatch.setitem(fixture.EXTRA_PAGES, "/home", ("Home", "<h1>Home</h1><p>Beds: 3</p><p>Baths: 2</p><p>Floors: 7</p><button>More</button>"))
-    eng, _ = _eng(tmp_path, [{"steps": [("click", ("button", "More"), "")]}, {"done": True, "answer": "5", "evidence": "Floors: 5", "keep": ["beds = 3", "baths = 2"]}, {"impossible": "x"}])
-    assert not _go(eng, site, "how many floors has it?", "/home").ok
-    eng.close()
+    for i, (rooms, line) in enumerate((("<p>Beds: 3</p><p>Baths: 2</p>", "Floors: 5"), ("<p>Beds</p><p>3</p><p>Baths</p><p>2</p>", "Floors: 5 (2013)"), ("<p>Beds</p><p>3</p><p>Baths</p><p>2</p>", "Floors: 5 (3, 2)"))):
+        monkeypatch.setitem(fixture.EXTRA_PAGES, "/home", ("Home", f"<h1>Home</h1>{rooms}<p>Floors: 7</p><button>More</button>"))
+        eng, _ = _eng(tmp_path / str(i), [{"steps": [("click", ("button", "More"), "")]}, {"done": True, "answer": "5", "evidence": line, "keep": ["beds = 3", "baths = 2"]}, {"impossible": "x"}])
+        assert not _go(eng, site, "how many floors has it?", "/home").ok
+        eng.close()
 
 
 def test_plain_links_in_a_shadow_root_do_not_stop_the_reading(tmp_path, site, monkeypatch):  # noqa: F811

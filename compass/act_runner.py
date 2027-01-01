@@ -2581,7 +2581,7 @@ class ActionRunner:
         remarks: list[tuple[str, str]] = []  # what an open model said at each turn, and of which page: shown to itself, never to whoever checks or reads
 
         def so_far(done: list[str] | None = None, but: str = "", mine: str = "") -> str:
-            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + ("" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else f" (noted at {q[:100]})" if (q := urlsplit(k["url"]).query) and mine else "") for k in tab.noted if k["url"] != but or k.get("old")))
+            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + ("" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else f" (noted at {q[:100]})" if (q := urlsplit(k["url"]).query) else "") for k in tab.noted if k["url"] != but or k.get("old")))
             told = [x for at, x in remarks if at != mine][-6:] if mine else []  # of the page it has before it, the page itself speaks
             return "DONE SO FAR:\n" + "\n".join((history if done is None else done)[-12:]) + (
                 "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-20:]) if noted else "") + (
@@ -3513,21 +3513,23 @@ class ActionRunner:
     @staticmethod
     def _outdate(tab: Tab, row: dict, recorded: list[dict]) -> None:
         """What was noted on a page that a step changed in place may be something else now. "life in Sweden" stays true once Mexico is chosen in that
-        same box, as an older fact; not once another box holds something else ("2010"). "?city=Oslo" after "?city=Rome" is another page."""
+        same box, as an older fact; not once another box holds something else ("2010"), nor after a button that had no part in it. "?city=Oslo" after "?city=Rome" is another page."""
         spot = lambda u: u if re.search(r"#[!/]", u or "") else (u or "").partition("#")[0]  # noqa: E731 - "#" alone is a button
         here = spot(row.get("url_before"))
-        if not row.get("ok") or row["verb"] in ("wait", "scroll", "hover", "peek") or spot(row.get("url_after")) != here or (
-                row.get("url_after") != row.get("url_before") and same_text(str(row.get("_text_after") or "")) == row.get("_from")):  # a link to a section
+        own = lambda r: tuple(str((r.get("target") or {}).get(k) or "") for k in ("role", "name", "near", "cands", "nth"))  # noqa: E731 - two boxes may share a name, or have none
+        if not row.get("ok") or row["verb"] in ("wait", "scroll", "hover", "peek") or spot(row.get("url_after")) != here:
             return
+        before = [r for r in recorded if r is not row and r.get("ok")]
         boxes: dict[Any, list[str]] = {}
-        for r in recorded:
-            if r is not row and r.get("ok") and r.get("verb") in ("fill", "choose"):
-                boxes.setdefault((r.get("target") or {}).get("name"), []).append(str(r.get("value") or ""))
-        typed = row["verb"] in ("fill", "choose")
-        its = boxes.get((row.get("target") or {}).get("name"), [])
-        if typed and its and _low(its[-1]) == _low(row.get("value")):
-            return  # it held that already
-        put = its if typed else [] if row["verb"] in ("check", "uncheck") else [v for vs in boxes.values() for v in vs]
+        for r in before:
+            if r.get("verb") in ("fill", "choose"):
+                boxes.setdefault(own(r), []).append(str(r.get("value") or ""))
+        typed, its = row["verb"] in ("fill", "choose"), boxes.get(own(row), [])
+        if (row.get("url_after") != row.get("url_before") or typed and its and _low(its[-1]) == _low(row.get("value"))) and (
+                same_text(str(row.get("_text_after") or "")) == row.get("_from")):  # a link to a section, or what the box held already
+            return
+        again = row["verb"] not in ("check", "uncheck") and any((r.get("verb"), own(r)) == (row["verb"], own(row)) for r in before)  # "Go", as for the value before
+        put = its if typed else [v for vs in boxes.values() for v in vs[:-1]] if again else []
         tab.noted = [k for k in tab.noted if spot(k["url"]) != here or any(len(v) > 2 and whole_at(v, k["name"]) >= 0 for v in put)]
         for k in tab.noted:
             k["old"] = k.get("old") or spot(k["url"]) == here
@@ -3573,8 +3575,11 @@ class ActionRunner:
         parts = [x for x in re.split(r"\s*[,;]\s+|\s+and\s+", answer) if x]
         ways = [{"names": [f"value {i + 1}" if i else "value" for i in range(len(parts))], "rows": [parts]}] if not apart and 1 < len(parts) <= 6 and all(map(stands, parts)) else []
         if re.fullmatch(r"[\d.,]+(?: \w+)?", answer):
-            facts, sums = list(dict.fromkeys(k["answer"] for k in tab.noted if re.search(r"\d", k["answer"]) and (not apart or _low(k["line"]) in _low(line)))), {}
+            facts, sums = list(dict.fromkeys(k["answer"] for k in tab.noted if re.search(r"\d", k["answer"]))), {}
+            lines = {k["answer"]: _low(k["line"]) for k in tab.noted}
             for how, two in itertools.product(("difference", "total"), itertools.permutations(facts, 2)):
+                if apart and re.search(r"\w", functools.reduce(lambda x, y: x.replace(y, " ", 1), sorted((lines[x] for x in two), key=len, reverse=True), _low(line))):
+                    continue  # more than those two lines was given, or something else
                 with contextlib.suppress(ValueError):
                     choose.worked(how, list(two), answer)
                     sums.setdefault((how, frozenset(two)), {"names": ["value 1", "value 2"], "rows": [list(two)], "how": how})
