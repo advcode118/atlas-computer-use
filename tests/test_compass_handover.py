@@ -15,6 +15,7 @@ OVER = {"impossible": "it is not shown"}
 
 @pytest.mark.parametrize("html, turns, handed", [
     (f"<label><input type=checkbox onchange=\"{POST}\">Royal assent received</label>", [CLICK("checkbox", "Royal assent received")], True),
+    (f"<form><button type=button>Next month</button><label><input type=checkbox onchange=\"{POST}\">Senate</label></form>", [CLICK("checkbox", "Senate")], True),
     (f"<label>Chamber<select onchange=\"{POST}\"><option>All<option>Senate</select></label>", [{"steps": [("choose", ("combobox", "Chamber"), "Senate")]}], True),
     (f"<button onclick=\"{POST}\">Search</button>", [CLICK("button", "Search")], True),
     (f"<script>addEventListener('load',()=>{POST})</script>", [LOOK], True),
@@ -25,7 +26,7 @@ OVER = {"impossible": "it is not shown"}
     (f"<form onsubmit=\"event.preventDefault();{POST}\"><label>E-mail<input type=email></label><label><input type=checkbox onchange=\"{POST}\">News</label><button>OK</button></form>",
      [CLICK("checkbox", "News")], False),
     (f"<form onsubmit=\"event.preventDefault();{POST}\"><label><input type=checkbox onchange=\"{POST}\">Green</label><button>Order now</button></form>", [CLICK("checkbox", "Green")], False),
-], ids=["a filter to tick", "a filter to choose from", "a search", "a visitor count", "a basket", "a link that posts", "an unknown button", "a late post", "beside an e-mail address", "part of an order"])
+], ids=["a filter to tick", "a filter beside a calendar", "a filter to choose from", "a search", "a visitor count", "a basket", "a link that posts", "an unknown button", "a late post", "beside an e-mail address", "part of an order"])
 def test_only_what_may_be_a_deed_stops_the_handover(tmp_path, shop, monkeypatch, html, turns, handed):  # noqa: F811
     monkeypatch.setitem(fixture.EXTRA_PAGES, "/bills", ("Bills", f"<h1>Bills</h1>{html}<p id=o>nothing yet</p><a href='#o'>More</a>"))
     asked = []

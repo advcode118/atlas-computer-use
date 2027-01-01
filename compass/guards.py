@@ -74,7 +74,7 @@ STAKES_JS = "(e) => {" + DEEP_JS + r"""
 _ASKS = re.compile(r"^\W*(?:search|find(?! out more)|go(?=\W*$)|look ?up|calc|comput|convert|count|encod|decod|encrypt|decrypt|translat|check(?! ?(?:out|in)\b)|show|view|get(?! (?:started|a quote|quote|in touch|the app|access))\b|"
                    r"see\b|display|filter|appl(?:y|ied) (?:the )?filter|sort|factor|revers|generat|solve|evaluat|compar|analy[sz]|test\b|validat|format|"
                    r"such|recherch|chercher|busca|cerca\b|zoek|berechn|calcul|umrechn|c[oó]nvert)", re.I)
-_DOES = re.compile(r"\b(?:save|send|post|publish|submit|sign|log ?in|register|join|subscribe|add|create|pay|buy|order|book|reserve|donate|continue|next|apply|reply|comment|upload|delete|remove|vote)\b", re.I)
+_DOES = re.compile(r"\b(?:save|send|post|publish|submit|sign|log ?in|register|join|subscribe|add|create|pay|buy|order|book|reserve|donate|continue|next(?! (?:month|year|week|day|decade|page)\b)|apply|reply|comment|upload|delete|remove|vote)\b", re.I)
 DOES_FOR_YOU = re.compile(r"^\W*(?:save|send|post|publish|(?:un)?subscribe|follow|delete|vote|donate|buy|pay|(?:create|set|add) (?:an? |my |new )*(?:\w+ )?(?:alert|account|list|reminder))\b", re.I)  # "Save this search" posts to an address that says "search"
 _ANSWERS = re.compile(r"^\W*(?:i )?(?:accept|agree|allow|reject|decline|deny|refuse|ok(?:ay)?|got it|only (?:necessary|essential)|(?:necessary|essential) only|continue without|save (?:my )?(?:choices|preferences|settings))\b", re.I)
 PURPOSE_JS = "(e) => {" + DEEP_JS + r"""
