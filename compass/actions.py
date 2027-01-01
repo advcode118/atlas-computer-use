@@ -40,7 +40,7 @@ from compass.approvals import ApprovalError, ApprovalToken, attachment_metadata,
 from compass.fields import DATE_FORMS, NUMBER_FORMS, PART_FORMS, SPAN_FORMS, TIME_FORMS, _month, as_field, counted, date_gaps, forms_of, period_gap, lists_months, same_month, span, when
 from compass.files import MOST_BYTES, file_text, free_path
 from compass import several
-from compass.guards import ACTIVE_JS, DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, named_commit, purpose
+from compass.guards import ACTIVE_JS, DEEP_JS, DOES_FOR_YOU, PURPOSE_JS, STAKES_JS, commits, commits_request, grave_question, harmless_twice, named_commit, purpose
 from compass.visual import VisualError, VisualLease, click_at_with_lease, parse_xy
 from atlas.compass.pageweb import (_SEARCHY, _STATISTICS, BrowserSession, _also_acts, NeedsApproval, PageError, Web, _loading, _other_site,
                                    registrable, squash)
@@ -1823,6 +1823,8 @@ class Tab:
             web._stops = self.stops  # before the page opens: it may send something by itself
         self.session = BrowserSession(web, url, settle=False, snapshot=False, init_script=_PLAIN_PAGE_JS)
         self.sent: list[str] = []
+        self.did: list[str] = []  # of those, what may have done something: no other tool starts the task again after that
+        self._harmless = (True, True)  # the step before this one, and this one: see ``guards.harmless_twice``
         self.said_numbers: list[str] = []  # those of the saved task that are no value of it
         self.only_asks = False
         self.committed = ""  # what the last step committed to, as its control says
@@ -1904,6 +1906,8 @@ class Tab:
                 if (request.method.upper() not in ("GET", "HEAD", "OPTIONS") and request.resource_type in ("document", "xhr", "fetch")
                         and not (counter and request.resource_type != "document")):
                     self.sent.append(f"{request.method} {request.url[:200]}")
+                    if not all(self._harmless):
+                        self.did.append(self.sent[-1])
             except Exception:  # noqa: BLE001
                 pass
 
@@ -2586,10 +2590,12 @@ class Tab:
         """What the page may post for this step when sending was not allowed: see ``compass.guards.purpose``."""
         web = self.session._web
         self.only_asks = web._does = False
+        self._harmless = (self._harmless[1], False)
         account = self.committed or getattr(web, "_state", None) or getattr(web, "basic", None)
         if account:
             return ""  # in someone's account, where a setting may save itself
         if verb in ("goto", "scroll", "hover", "back", "wait", "switch_tab", "close_tab"):
+            self._harmless = (self._harmless[0], True)
             return "looks"
         if verb not in ("click", "press", "fill", "choose", "check", "uncheck") or not sel and verb != "press":
             return ""
@@ -2601,6 +2607,7 @@ class Tab:
             return ""
         web._does = verb in ("click", "press") and bool(DOES_FOR_YOU.match(str(about.get("name") or ""))) and not about.get("cookies")
         what = purpose(verb, str(value or ""), about, bool(DISMISS.search(str(about.get("name") or ""))))
+        self._harmless = (self._harmless[0], harmless_twice(verb, str(value or ""), about, what))
         # a list that posts when something is chosen in it may be a setting: only a box to search in just asks
         self.only_asks = bool(what) and (verb in ("click", "press") or bool(about.get("search")))  # "Calculate", "Search", a link: what is posted is a question or a count of visitors, and may be posted again
         if web._sends_nothing:  # what an answered cookie notice or a link posts is dropped, all else stops the step
