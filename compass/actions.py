@@ -57,10 +57,12 @@ READ_ON_CHARS = 5000  # what each further scroll shows of a page, or of a file, 
 SECTION_JS = r"""e => { const a = e.closest('a[href*="#"]'), d = e.ownerDocument; if (!a) return null; const u = new URL(a.href, d.baseURI), l = d.location;
   if (u.hash.length < 2 || u.origin + u.pathname + u.search !== l.origin + l.pathname + l.search) return null;
   const id = decodeURIComponent(u.hash.slice(1)), t = d.getElementById(id) || d.getElementsByName(id)[0]; if (!t) return null;
-  const w = d.createTreeWalker(d.body, NodeFilter.SHOW_TEXT); w.currentNode = t; let n, s = '';
-  while (!s && (n = w.nextNode())) if (n.parentElement && n.parentElement.getClientRects().length) s = n.data.split('\n').map(x => x.trim()).find(x => x.length > 3) || '';
-  if (!s) return null; s = s.slice(0, 80); const r = d.createRange(); r.setStart(d.body, 0); r.setEndBefore(t);
-  return [s, r.toString().toLowerCase().split(s.toLowerCase()).length]; }"""
+  const w = d.createTreeWalker(d.body, NodeFilter.SHOW_TEXT), seen = n => { const p = n.parentElement; return p && p.getClientRects().length && getComputedStyle(p).visibility !== 'hidden'; };
+  w.currentNode = t; let n, s = '', nth = 1;
+  while (!s && (n = w.nextNode())) if (seen(n)) s = n.data.split('\n').map(x => x.trim()).find(x => x.length > 3) || '';
+  if (!s) return null; s = s.slice(0, 80); const at = n, low = s.toLowerCase(); w.currentNode = d.body;
+  while ((n = w.nextNode()) && n !== at) { const k = n.data.toLowerCase().split(low).length - 1; if (k && seen(n)) nth += k; }
+  return [s, nth]; }"""
 MAX_OBSERVATION_CHARS = 24_000  # hard prompt-size ceiling: prevents 300k-token blowups on pathological pages
 DOWNLOAD_S = 30.0  # how long a step waits for a file that has begun to arrive
 FILE_LINE = "File | "  # before each line of a downloaded file in the page's text
@@ -103,7 +105,7 @@ const jqClick = e => { try { const q = window.jQuery; const v = q && q._data && 
   catch (err) { return false; } };
 const handled = e => !!(e.onclick || (e._vei && e._vei.onClick) || reactClick(e) || jqClick(e)) && (e.innerText || '').length <= 300;
 // An entry of a menu whose links have no address (Angular keeps the handler to itself, and the style shows no hand). Old anchors have a name or an id.
-const entry = e => e.tagName === 'A' && !e.name && !e.id && e.parentElement.tagName === 'LI' && norm(e.textContent).length <= 60 &&
+const entry = e => e.tagName === 'A' && !e.name && !e.id && e.parentElement?.tagName === 'LI' && norm(e.textContent).length <= 60 && e.parentElement.parentElement &&
   e.parentElement.parentElement.querySelectorAll(':scope > li > a:not([href]):not([name]):not([id])').length > 2;
 // A consent wall often stands in a shadow root, where a plain search of the page does not look. Only what is on top counts.
 const walls = () => { const out = new Set(); for (const y of [innerHeight / 2, innerHeight - 40]) {
@@ -3468,7 +3470,8 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
     at = [i for x in seen for i in [n for n, y in enumerate(low) if x in y] if sum(x in y for y in low) == 1] if seen else []
     start = read_on(text, most, reading)
     if start:
-        part, seen_to = READ_ON_CHARS, most
+        rest = text[most:].partition("\n")[2]
+        part, seen_to = READ_ON_CHARS, len(text) - len(rest) if "\n" in rest else most  # the line that was cut is not among them
         for i, x in enumerate(lines):
             if seen_to >= start - 200 and part > 0:
                 part = add(i, part)

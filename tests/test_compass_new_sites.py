@@ -183,3 +183,71 @@ def test_minutes_between_two_times_may_be_given_as_a_clock_writes_them(tmp_path,
     r = _go(eng, site, "how many minutes does train 506 take?", "/f")
     assert r.answer == "39", r.reason
     eng.close()
+
+
+LAND = """<h1>Games</h1><label>Land<select id=l><option>-<option>Sweden<option>Mexico<option>Norway<option>Peru</select></label>
+<label>Year<select id=y><option>2000<option>2010</select></label><p id=a></p><p id=b></p><script>
+const G={Sweden:[19,4],Mexico:[13,19],Norway:[30,6],Peru:[5,7]}, L={Sweden:{2000:79.6,2010:81.5},Mexico:{2000:73.1,2010:75.1}};
+const f=()=>{const g=G[l.value]; if(!g) return; a.textContent='Gold medals: '+g[0]; b.textContent='More silver medals: '+g[1]+((L[l.value]||{})[y.value]?' Life: '+L[l.value][y.value]:'')};l.onchange=f;y.onchange=f</script>"""
+
+
+def _pick(box, value, *keep):
+    return {"steps": [("choose", ("combobox", box), value)], "keep": list(keep)}
+
+
+def test_an_older_fact_makes_no_route_even_where_the_page_shows_the_same_number(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/games", ("Games", LAND))
+    eng, _ = _eng(tmp_path, [_pick("Land", "Sweden"), _pick("Land", "Mexico", "gold of Sweden = 19"), {"done": True, "worked": "6", "how": "difference", "of": ["19", "13"], "evidence": ""}])
+    r = _go(eng, site, "how many more gold medals has Sweden than Mexico?", "/games")
+    assert r.answer == "6" and not r.learned, r.reason
+    eng.close()
+
+
+def test_a_fact_goes_when_another_box_is_changed(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/games", ("Games", LAND))
+    end = {"done": True, "worked": "4.5", "how": "difference", "of": ["79.6", "75.1"], "evidence": ""}
+    eng, actor = _eng(tmp_path, [_pick("Land", "Sweden"), _pick("Year", "2010", "life in Sweden = 79.6"), _pick("Land", "Mexico"), end, {"impossible": "x"}])
+    r = _go(eng, site, "how much longer is life in Sweden than in Mexico in 2010?", "/games")
+    assert not r.ok and "- life in Sweden = " not in actor.seen[2], r.answer
+    eng.close()
+
+
+def test_a_button_that_is_a_bare_link_outdates_what_was_noted_and_a_jump_link_does_not(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/cart2", ("Cart", "<h1>Cart</h1><p id=t>Total: 5</p><p>Shipping: 3</p><a href='#' onclick=\"t.textContent='Total: 10'\">One more</a> <a href='#s'>Terms</a><p id=s>Nothing else</p>"))
+    for link, kept in (("One more", False), ("Terms", True)):
+        eng, actor = _eng(tmp_path / link, [{"steps": [("click", ("link", link), "")], "keep": ["total = 5"]}, {"done": True, "worked": "8", "how": "total", "of": ["5", "3"], "evidence": ""}, {"impossible": "x"}])
+        r = _go(eng, site, "what do total and shipping come to?", "/cart2")
+        assert r.ok == kept and ("- total = 5" in actor.seen[1]) == kept, r.answer
+        eng.close()
+
+
+def test_a_line_that_is_nowhere_proves_no_sum_of_other_facts(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/home", ("Home", "<h1>Home</h1><p>Beds: 3</p><p>Baths: 2</p><p>Floors: 7</p><button>More</button>"))
+    eng, _ = _eng(tmp_path, [{"steps": [("click", ("button", "More"), "")]}, {"done": True, "answer": "5", "evidence": "Floors: 5", "keep": ["beds = 3", "baths = 2"]}, {"impossible": "x"}])
+    assert not _go(eng, site, "how many floors has it?", "/home").ok
+    eng.close()
+
+
+def test_plain_links_in_a_shadow_root_do_not_stop_the_reading(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/wall", ("Wall", "<h1>Wall</h1><p>Height: 9 m</p><div id=h></div><script>h.attachShadow({mode:'open'}).innerHTML='<a>Terms</a><li><a>Imprint</a></li><button>OK</button>'</script>"))
+    eng, _ = _eng(tmp_path, [{"done": True, "answer": "9 m", "evidence": "Height: 9 m"}])
+    r = _go(eng, site, "how high is the wall?", "/wall")
+    assert r.answer == "9 m", r.reason
+    eng.close()
+
+
+def test_a_section_after_a_long_paragraph_and_hidden_words_is_read_from_its_heading(tmp_path, site, monkeypatch):  # noqa: F811
+    head = "\n".join(f"Line {i} of the match report" for i in range(5000 // 29))
+    for cut in (4000, 4900):
+        text = head[:cut] + "x" * 3000 + "\nResults\nChampion: Anna\n" + "\n".join(f"Row {i} of the table" for i in range(900))
+        assert "Champion: Anna" in excerpt(text, [], 5000, reading=("Results", 1))
+    pad = "".join(f"<p>Line {i} of the match report</p>" for i in range(1000))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/years", ("Years", f"<nav style='display:none'>Results</nav><a href='#y18'>2018</a>{pad}<h2 id=y18>Results</h2><p>Winner: Anna</p>{pad}<h2 id=y19>Results</h2><p>Winner: Bea</p>{pad}"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "2018"), "")]}, {"done": True, "answer": "Anna", "evidence": "Winner: Anna"}])
+    r = _go(eng, site, "who won in 2018?", "/years")
+    assert r.answer == "Anna" and "Winner: Anna" in actor.seen[1] and "Winner: Bea" not in actor.seen[1], r.reason
+    eng.close()
+
+
+def test_every_comma_goes_from_a_number_however_it_is_grouped():
+    assert without("14,00,000", ["1,000"]) == "1400000" and without("1,234,567.50", ["1,000"]) == "1234567.50" and without("3,5", ["1,000"]) == "3,5"
