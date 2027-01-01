@@ -241,15 +241,32 @@ def test_an_answer_under_its_own_column_or_none_that_is_named_is_taken(tmp_path,
     eng.close()
 
 
-def test_a_page_that_crashes_gives_no_answer_and_no_error(tmp_path, site, monkeypatch):
+@pytest.mark.parametrize("times, answer", [(1, "1372"), (2, None)])
+def test_a_page_that_crashes_is_opened_once_more(tmp_path, site, monkeypatch, times, answer):
     from compass.actions import Tab
-    eng, _ = _eng(tmp_path, [_cell("1372")])
+    eng, _ = _eng(tmp_path, [_cell("1372")] * 2)
+    left = [1] * times
+
+    def crash(*_a, **_k):
+        if left:
+            left.pop()
+            raise RuntimeError("Page.evaluate: Target crashed ")
+        return ""
+    monkeypatch.setattr(Tab, "other_column", crash)
+    r = _go(eng, site, "what was the Str. of Rome?", "/results")
+    assert r.answer == answer and (r.ok or r.status == "unsure" and "crashed" in r.reason)
+    eng.close()
+
+
+def test_a_page_that_crashes_after_something_was_sent_is_not(tmp_path, site, monkeypatch):
+    from compass.actions import Tab
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/send", ("Send", """<h1>Send</h1><button onclick="fetch('/settings',{method:'POST'}).then(()=>{document.getElementById('o').textContent='Done: 7'})">Go</button><p id=o></p>"""))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("button", "Go"), "")]}, {"done": True, "answer": "7", "evidence": "Done: 7"}])
 
     def crash(*_a, **_k):
         raise RuntimeError("Page.evaluate: Target crashed ")
     monkeypatch.setattr(Tab, "other_column", crash)
-    r = _go(eng, site, "what was the Str. of Rome?", "/results")
-    assert r.status == "unsure" and "crashed" in r.reason and r.answer is None
+    assert _go(eng, site, "press Go and give the number", "/send").status == "unsure" and len(site.writes) == 1 and actor.calls == 2
     eng.close()
 
 

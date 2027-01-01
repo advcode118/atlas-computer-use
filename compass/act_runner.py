@@ -452,6 +452,7 @@ def _is_secret(target: dict | None) -> bool:
     return bool(target) and (target.get("type") == "password" or bool(_ONE_TIME.search(str(target.get("name") or ""))))
 
 
+_CRASHED = re.compile(r"\b(?:Target|Page) crashed\b")
 _PRIVATE = re.compile(r"pass|pwd|secret|token|pin|card|e-?mail|phone|(?<![a-z])(?:key|api)(?![a-z])", re.I)  # a value of such a name is not kept as a plain word
 
 
@@ -1083,6 +1084,14 @@ class ActionRunner:
             if gone := ended():
                 return gone
             out = self._cold(tab, task, url, trace, meter, deadline, like=like)
+            if out.get("crashed") and not (tab.sent or trace.sent or tab.committed):  # nothing was sent: once more from the start
+                with contextlib.suppress(Exception):
+                    tab.close()
+                    tab = self._open(web, url)
+                    if login is not None:
+                        tab.account = login.account or login.name
+                    trace.failure, trace.failed_at = "", None
+                    out = self._cold(tab, task, url, trace, meter, deadline, like=like)
             if out["ok"]:
                 t_learn = time.monotonic()
                 learned = learn and self._learn(task, url, site, key, out)
@@ -2430,10 +2439,10 @@ class ActionRunner:
         except (BudgetExceeded, AuthenticationError):
             raise
         except Exception as exc:  # noqa: BLE001
-            if "Target crashed" not in str(exc) and tab.is_alive():
+            if not _CRASHED.search(str(exc)) and tab.is_alive():
                 raise
             trace.failure = "session_lost"  # a page too heavy for the browser: no answer, but no error of the caller's either
-            return {"ok": False, "why": "the page crashed in the browser"}
+            return {"ok": False, "why": "the page crashed in the browser", "crashed": True}
 
     def _drive(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
                values: dict | None = None, hint: str = "", read_first: bool = False, like: dict | None = None) -> dict[str, Any]:
@@ -2504,6 +2513,8 @@ class ActionRunner:
             except Exception as exc:  # noqa: BLE001
                 if spec_cand is not None:
                     self._spec_waste += 1
+                if _CRASHED.search(str(exc)):
+                    raise
                 if not tab.is_alive():
                     trace.failure = "session_lost"
                 else:
