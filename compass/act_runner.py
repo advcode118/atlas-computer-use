@@ -2892,7 +2892,7 @@ class ActionRunner:
         row = tab.by_columns(str(data.get("answer") or ""), str(data.get("evidence") or "")) if not table else []
         note, t0 = self._from_note, time.monotonic()
         shown = "\n\n".join([
-            f"TASK: {task}", done, *([_render_peeked(tab.peeked, tab.words, "")] if tab.peeked else []), render_observation(tab.observe()),
+            f"TASK: {task}", f"TODAY: {as_said(fields.today())}", done, *([_render_peeked(tab.peeked, tab.words, "")] if tab.peeked else []), render_observation(tab.observe()),
             f"CLAIMED ANSWER: {said}\nREAD FROM: {data.get('evidence') or ''}" + ("\n(noted on " + ", ".join(note["urls"]) + ")" if note and note.get("urls") else "")
             + (f"\nTHAT ROW BY ITS COLUMNS: {_columns(row)}" if row else "")])
 

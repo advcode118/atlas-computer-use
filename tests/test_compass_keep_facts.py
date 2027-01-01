@@ -285,7 +285,7 @@ def test_a_second_look_at_an_open_models_answer(tmp_path, site):
     eng, actor = _eng(tmp_path, [_cell("Nadal"), _cell("1372")])
     actor.faults = ("Nadal won; the task asks for the strength.",)
     r = _go(eng, site, "what was the strength of Rome?", "/results")
-    assert r.answer == "1372" and "a second look at your answer says: Nadal won" in actor.seen[1] and actor.checked == 2 and "CLAIMED ANSWER: 1372" in actor.claim
+    assert r.answer == "1372" and "a second look at your answer says: Nadal won" in actor.seen[1] and actor.checked == 2 and "CLAIMED ANSWER: 1372" in actor.claim and "TODAY: " in actor.claim
     assert _go(eng, site, "what was the strength of Rome?", "/results").model_calls == 0 and actor.checked == 2  # a saved route is not asked about
     eng.close()
 
