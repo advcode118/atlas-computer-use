@@ -195,7 +195,7 @@ READ_SCHEMA = _obj(result={"anyOf": [{"type": "null"}, _obj(answer=_TEXT, eviden
 CHECK_SYSTEM = """Another model was given a browser task and has claimed an answer. Check that answer against what is shown: the TASK, what was DONE and NOTED, and the PAGE TEXT it was read from.
 Go through what the task asks, part by part: the right thing (the winner, not the runner-up), the right row, column, date, unit and period, and for a count, rank, highest or lowest, every item in turn.
 What an earlier page showed is not shown to you: take what was done there as done, unless this page speaks against it. Different wording, formatting or units that say the same are no fault.
-"(further down)" and "(more text below)" in PAGE TEXT are gaps. When a highest, lowest, rank or count is claimed and the list has a gap, that is a fault: say that the list has to be sorted, filtered or read whole with `pick`.
+"(further down)" and "(more text below)" in PAGE TEXT are gaps. When a highest, lowest, rank or count is claimed and the list that shows it stands in PAGE TEXT with a gap, that is a fault: say that the list has to be sorted, filtered or read whole with `pick`. A list that stood on an earlier page is no fault: it was read there.
 `check`: that going-through, short. `fault`: what is wrong, in one sentence, or "" when nothing shown speaks against the answer."""
 CHECK_SCHEMA = _obj(check=_TEXT, fault=_TEXT)
 CHECK_CHARS = 30_000  # of the page's text: a list that the other model saw with gaps is whole here
@@ -2491,7 +2491,7 @@ class ActionRunner:
         remarks: list[tuple[str, str]] = []  # what an open model said at each turn, and of which page: shown to itself, never to whoever checks or reads
 
         def so_far(done: list[str] | None = None, but: str = "", mine: str = "") -> str:
-            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + ("" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") for k in tab.noted if k["url"] != but))
+            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + ("" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else "") for k in tab.noted if k["url"] != but or k.get("old")))
             told = [x for at, x in remarks if at != mine][-6:] if mine else []  # of the page it has before it, the page itself speaks
             return "DONE SO FAR:\n" + "\n".join((history if done is None else done)[-12:]) + (
                 "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-20:]) if noted else "") + (
@@ -3136,7 +3136,10 @@ class ActionRunner:
                                 break
                             row = self._do(tab, verb, el, idx, value, trace, el2=el2)
                 if verb not in ("wait", "scroll", "hover") and row.get("url_after") == row.get("url_before"):  # it may say something else now; "?city=Oslo" after "?city=Rome" is another page
-                    tab.noted = [k for k in tab.noted if k["url"] != row.get("url_before")]
+                    put = [str(r.get("value") or "") for r in recorded if r is not row and r.get("ok") and r.get("verb") in ("fill", "choose")]
+                    for k in tab.noted:  # "life in Sweden" stays true once Mexico is chosen; "tax" may be another one now
+                        k["old"] = k.get("old") or k["url"] == row.get("url_before") and any(len(v) > 2 and whole_at(v, k["name"]) >= 0 for v in put)
+                    tab.noted = [k for k in tab.noted if k["old"] or k["url"] != row.get("url_before")]
                 history.append(f"- {_describe(row)} -> " + ("ok" if row.get("ok") else f"FAILED: {row.get('error', '')}")
                                + (f"; now at {row['url_after']}" if row.get("url_after") and row.get("url_after") != row.get("url_before") else ""))
                 if row.get("approval"):
@@ -3419,6 +3422,7 @@ class ActionRunner:
                 continue
             its = self._on_page(got, text) if got else []
             left += [] if its else [said]
+            tab.noted = [k for k in tab.noted if not (k.get("old") and k["url"] == url and _low(k["name"]) == _low(name))] if its else tab.noted  # what it is now
             for fact, line in its:
                 if not any((_low(k["name"]), _low(k["answer"]), k["url"]) == (_low(name), _low(fact), url) for k in tab.noted):
                     tab.noted.append({"name": name, "answer": fact, "line": line, "url": url, "said": got})

@@ -76,3 +76,32 @@ def test_a_scroll_reads_on_in_a_long_plain_text(tmp_path, site, monkeypatch):  #
     r = _go(eng, site, "give the goals of the winner", "/plain")
     assert r.answer == "2" and "Line 250 " in actor.seen[1] and "England" not in actor.seen[1] and "England" in actor.seen[2], r.reason
     eng.close()
+
+
+def test_a_fact_of_the_same_page_before_its_box_was_changed(tmp_path, site, monkeypatch):  # noqa: F811
+    """Two countries in turn in one box, and the address stays as it is."""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/life", ("Life", "<h1>Life</h1><label>Land<input oninput=\"o.textContent=({Sweden:'77.6',Mexico:'69.0'})[this.value]||'-'\"></label><p id=o>-</p>"))
+    box = lambda v: ("fill", ("textbox", "Land"), v)  # noqa: E731
+    eng, actor = _eng(tmp_path, [{"steps": [box("Sweden")]}, {"steps": [box("Mexico")], "keep": ["life in Sweden = 77.6"]},
+                                 {"done": True, "worked": "8.6", "how": "difference", "of": ["77.6", "69.0"], "evidence": "69.0", "keep": ["life in Mexico = 69.0"]}])
+    r = _go(eng, site, "how much longer do people live in Sweden than in Mexico?", "/life")
+    assert r.answer == "8.6" and not r.learned and "life in Sweden = 77.6 (before that page was changed)" in actor.seen[2] and actor.checked, r.reason
+    eng.close()
+
+
+def test_what_a_page_said_before_it_was_changed_is_no_answer(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/basket", ("Basket", "<h1>Basket</h1><p id=o>Total $5</p><button onclick=\"o.textContent='Total $10'\">One more</button>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("button", "One more"), "")], "keep": ["total = $5"]},
+                                 {"done": True, "answer": "$5", "evidence": "Total $5", "keep": ["total = $10"]}, {"done": True, "answer": "$10", "evidence": "Total $10"}])
+    r = _go(eng, site, "add one more and give the total", "/basket")
+    assert r.answer == "$10" and "total = $5" not in actor.seen[2], r.reason
+    eng.close()
+
+
+def test_boxes_in_a_closed_panel_are_not_listed(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/filters", ("Filters", "<h1>Reports</h1><details><summary>Filters</summary><label style='position:relative'><input type=checkbox style='opacity:0;width:44px;height:44px' "
+                                                          "onchange=\"o.textContent='3 reports'\">Standards</label></details><p id=o>90 reports</p>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("button", "Filters"), "")]}, {"steps": [("check", ("checkbox", "Standards"), "")]}, {"done": True, "answer": "3", "evidence": "3 reports"}])
+    r = _go(eng, site, "how many standards are there?", "/filters")
+    assert r.answer == "3" and "checkbox" not in actor.seen[0] and "checkbox" in actor.seen[1], r.reason
+    eng.close()

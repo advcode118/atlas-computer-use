@@ -83,7 +83,7 @@ const fixedAt = e => { if (!e || e === document.documentElement) return null; if
 const beside = r => r.left >= innerWidth || r.right <= 0 || r.top >= innerHeight || r.bottom <= 0;
 const parked = (e, r) => { if (!beside(r)) return false; const f = fixedAt(e); if (!f) return false; const b = f === e ? r : f.getBoundingClientRect(); return b.width > 0 && b.height > 0 && beside(b); };
 const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1)) return false;  // 1x1: a hidden "skip to" link
-  if (parked(e, r)) return false;
+  if (parked(e, r) || (e.checkVisibility && !e.checkVisibility())) return false;  // what a closed <details> holds still has a size
   const s = getComputedStyle(e); if (s.visibility === 'hidden' || s.display === 'none') return false;
   // custom-styled boxes hide the real input with opacity 0 and draw a picture instead; it still takes clicks
   return Number(s.opacity) !== 0 || (e.tagName === 'INPUT' && ['checkbox', 'radio'].includes((e.type || '').toLowerCase())); };
