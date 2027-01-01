@@ -590,6 +590,7 @@ SPEC_JS = "(i) => {" + _PRELUDE + r"""
 
 # What a table or a list of facts calls a value: "Rarity" in <dt>Rarity</dt><dd>Exotic</dd>, or in a row of two cells.
 _LABEL = r"""
+  const byId = (tr, x) => !!(tr && x && x.id && tr.contains(x));  // a row found by an id of its own: however many rows there are
   const word = t => low(t).replace(/\s*:$/, '');
   const pairOf = e => { for (let k = 0; e && e !== document.body && k < 5; k++, e = e.parentElement) {
       if (e.tagName === 'DD') { const d = e.previousElementSibling; return d && d.tagName === 'DT' ? [d, e] : null; }
@@ -672,7 +673,7 @@ ANSWER_EL_JS = "([answer, asked]) => {" + _PRELUDE + _LABEL + r"""
   if (says_.length <= 40 && /\p{L}{2}/u.test(says_)) { out.label = says_; out.whole = low(pair[1].innerText) === want; if (block) out.block = true; }
   if (attr === 'text' && !out.label) { const lead = leadOf(el); if (lead && wanted(lead)) out.lead = lead; else if (inText(el) === 1) out.alone = true;
     const tr = el.closest && el.closest('tr'); const sec = tr && tr.parentElement;
-    if (sec && /^(TBODY|TABLE)$/i.test(sec.tagName)) {
+    if (sec && !byId(tr, root && e) && /^(TBODY|TABLE)$/i.test(sec.tagName)) {
       const trs = [...sec.children].filter(x => x.tagName === 'TR' && x.getClientRects().length);
       if (trs.length >= 2) out.rows = trs.length; } }
   const over = headOf(el); if (over && over.length <= 60) out.col = over;  // also where the heading beside the table is its label
@@ -740,7 +741,7 @@ READ_EL_JS = "(spec) => {" + _PRELUDE + _LABEL + r""" const attr = spec.attr || 
     if (spec.col && headOf(e) !== low(spec.col)) return null;  // another column stands here now
     if (spec.says && !stillSays(e, spec.says)) return null;  // only asked by ``in_its_row``
     if (spec.rows) { const tr = e.closest && e.closest('tr'); const sec = tr && tr.parentElement;
-      if (!sec || [...sec.children].filter(x => x.tagName === 'TR' && shown(x)).length !== spec.rows) return null; }
+      if (!byId(tr, spec.sel && spec.sel.startsWith('#') && get(spec.sel.split(' > ')[0])) && (!sec || [...sec.children].filter(x => x.tagName === 'TR' && shown(x)).length !== spec.rows)) return null; }
     const v = norm(attr === 'title' ? e.getAttribute('title') : attr === 'value' ? e.value : e.innerText);
     return attr === 'text' ? whole(v, e) : v || null; };
   let a = text(get(spec.sel)), b = null;
