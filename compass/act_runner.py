@@ -1096,17 +1096,6 @@ class ActionRunner:
             if gone := ended():
                 return gone
             out = self._cold(tab, task, url, trace, meter, deadline, like=like)
-            if out.get("crashed") and not trace.steps:  # nothing was done yet: once more from the start
-                fresh = None
-                with contextlib.suppress(Exception):
-                    fresh = self._open(web, url)
-                if fresh is not None:
-                    tab.close()
-                    tab = fresh
-                    if login is not None:
-                        tab.account = login.account or login.name
-                    trace.failure, trace.failed_at = "", None
-                    out = self._cold(tab, task, url, trace, meter, deadline, like=like)
             if out["ok"]:
                 t_learn = time.monotonic()
                 learned = learn and self._learn(task, url, site, key, out)
@@ -2457,7 +2446,7 @@ class ActionRunner:
             if not _CRASHED.search(str(exc)) and tab.is_alive():
                 raise
             trace.failure = "session_lost"  # a page too heavy for the browser: no answer, but no error of the caller's either
-            return {"ok": False, "why": "the page crashed in the browser", "crashed": True}
+            return {"ok": False, "why": "the page crashed in the browser"}
         finally:
             tab.noted = []  # the next task in this tab starts with none
 
@@ -2899,7 +2888,10 @@ class ActionRunner:
         def ask(_n: int) -> str:
             reply = self.eng._call_llm(meter, system=CHECK_SYSTEM, max_out=3000, effort="low", tag="act_check", deadline=deadline, most_s=CHECK_S,
                                        json_schema=CHECK_SCHEMA, schema_name="check", messages=[{"role": "user", "content": shown}])
-            return squash(str((reply.get("json") or {}).get("fault") or ""))[:400]
+            fault = (reply.get("json") or {}).get("fault")
+            if not isinstance(fault, str):
+                raise ValueError("no whole reply")  # cut off: nothing was checked
+            return squash(fault)[:400]
         faults: list[str] = []
         with ThreadPoolExecutor(looks) as pool:
             asked = [pool.submit(contextvars.copy_context().run, ask, n) for n in range(looks)]
@@ -3507,7 +3499,9 @@ class ActionRunner:
                     cells = {_low(v) for r in rows for v in r if v}
                     used = [k for k in tab.noted if _low(k["answer"]) in cells]
                     elsewhere = [k for k in used if not any(whole_at(k["answer"], x) >= 0 for x in live_text.split("\n"))]
-                    self._from_note = {"url": (elsewhere or used or [{"url": live_url}])[0]["url"], "urls": list(dict.fromkeys(k["url"] for k in elsewhere or used))}
+                    self._from_note = {"url": (elsewhere or used or [{"url": live_url}])[0]["url"], "urls": list(dict.fromkeys(k["url"] for k in elsewhere or used)),
+                                       "facts": [(k["url"], k["line"]) for k in elsewhere] + [
+                                           (live_url, next((x for x in live_text.split("\n") if whole_at(v, x) >= 0), "")) for r in rows for v in r if v and _low(v) not in {_low(k["answer"]) for k in elsewhere}]}
                     data["table"]["rows"], why, from_peek = rows, "", False
             if (how := data["table"].get("how")) and not why:
                 try:
@@ -3628,7 +3622,8 @@ class ActionRunner:
         elif table and self._from_note:
             tab.table, answer = (None, squash(str(data["answer"]))) if table.get("work") else (several.as_data(table), several.in_words(table))
             known = {"noted": True, "beside": {}, "answer_el": None}
-            evidence = " | ".join(dict.fromkeys(k["line"] for k in tab.noted if any(_low(k["answer"]) == _low(v) for r in table["rows"] for v in r))) or evidence
+            data["_peek_sources"] = self._from_note.get("facts")  # each fact with the page it stood on
+            evidence = " | ".join(dict.fromkeys(line for _, line in data["_peek_sources"] or [] if line)) or evidence
         elif table:
             rows = table["rows"]
             lines, _, from_peek, peek_sources = self._match_table_rows(tab, table, str(data.get("evidence") or ""), text, url)

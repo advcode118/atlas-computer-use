@@ -62,6 +62,7 @@ def test_noted_facts_are_shown_again_and_make_no_route(tmp_path, site):
     eng, actor = _eng(tmp_path, _both("Marie", "Irene", {"done": True, "table": {"names": ["name", "born"], "rows": [["Marie", "1867"], ["Irene", "1897"]]}}))
     r = _go(eng, site, "list the birth years of Marie and Irene")
     assert r.answer == "Marie, 1867\nIrene, 1897" and not r.learned, r.metadata
+    assert [(e.url.rsplit("/", 1)[1], "1867" in e.snippet, "1897" in e.snippet) for e in r.evidence] == [("marie", True, False), ("irene", False, True)]
     assert "- birth year of Marie = 1867" in actor.seen[-1] and "1.60 m" not in actor.seen[-1].split("NOTED ON THE WAY")[1]  # that is on no page
     eng.close()
 
@@ -252,20 +253,17 @@ def test_an_answer_under_its_own_column_or_none_that_is_named_is_taken(tmp_path,
     eng.close()
 
 
-@pytest.mark.parametrize("times, answer", [(1, "1372"), (2, None)])
-def test_a_page_that_crashes_before_anything_was_done_is_opened_once_more(tmp_path, site, monkeypatch, times, answer):
+def test_a_page_that_crashes_is_not_opened_again(tmp_path, site, monkeypatch):
     from compass.actions import Tab
-    eng, _ = _eng(tmp_path, [_cell("1372")] * 2)
-    left, real = [1] * times, Tab.by_columns
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/addlink", ("Cart", "<h1>Cart</h1><p id=o>Adding</p><script>fetch('/settings',{method:'POST'}).then(()=>document.getElementById('o').textContent='Added')</script>"))
+    eng, actor = _eng(tmp_path, [{"done": True, "answer": "Added", "evidence": "Added"}] * 2)
 
-    def crash(*a, **k):
-        if left:
-            left.pop()
-            raise RuntimeError("Page.evaluate: Target crashed ")
-        return real(*a, **k)
-    monkeypatch.setattr(Tab, "by_columns", crash)
-    r = _go(eng, site, "what was the Str. of Rome?", "/results")
-    assert r.answer == answer and (r.ok or r.status == "unsure" and "crashed" in r.reason)
+    def crash(self, *_a, **_k):
+        self.wait_until(lambda _u, t: "Added" in t, 5.0)
+        raise RuntimeError("Page.evaluate: Target crashed ")
+    monkeypatch.setattr(Tab, "observe", crash)
+    r = _go(eng, site, "open the cart link and say what it shows", "/addlink")
+    assert r.status == "unsure" and "crashed" in r.reason and len(site.writes) == 1 and not actor.calls
     eng.close()
 
 
@@ -386,19 +384,10 @@ def test_facts_keep_the_address_they_were_noted_at(tmp_path, site):
     eng.close()
 
 
-def test_a_missing_key_is_said_after_a_crash_too(tmp_path, site, monkeypatch):
-    from compass.actions import Tab
-    from compass.spend import AuthenticationError
-    eng, actor = _eng(tmp_path, [])
-    real, seen = Tab.observe, []
-
-    def crash(self, *a, **k):
-        seen.append(1)
-        if len(seen) == 1:
-            raise RuntimeError("Page.evaluate: Target crashed ")
-        return real(self, *a, **k)
-    monkeypatch.setattr(Tab, "observe", crash)
-    monkeypatch.setattr(Notes, "__call__", lambda *_a, **_k: (_ for _ in ()).throw(AuthenticationError("no key")))
-    r = _go(eng, site, "when was Marie born?")
-    assert r.status == "error" and "no key" in r.reason, r
+def test_a_cut_off_second_look_checked_nothing(tmp_path, site, monkeypatch):
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/sums", ("Sums", "<h1>Sums</h1><p>Revenue: 40</p><p>Expenses: 65</p>"))
+    end = {"done": True, "worked": "25", "how": "difference", "of": ["40", "65"], "evidence": "Revenue: 40\nExpenses: 65"}
+    eng, actor = _eng(tmp_path, [end, end, {"impossible": "x"}])
+    actor.faults = (None,) * 9
+    assert not _go(eng, site, "what is revenue minus expenses, with its sign?", "/sums").ok and actor.checked
     eng.close()
