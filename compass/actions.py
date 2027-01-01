@@ -1803,20 +1803,29 @@ _PLAIN_PAGE_JS = r"""(() => {
 
 # For "may another tool start the task again?": a page's own counters, and addresses that look something up. Not "find", "suggest", "graphql" or
 # "admin-ajax", which serve for other things too. Names of buttons are no help: "Get tickets", "In den Warenkorb".
-_COUNTS = re.compile(r"/cdn-cgi/|(?<![a-z])(?:g/collect|beacon|telemetry|analytics|track(?:ing)?|metrics|rum|pixel|page-?views?|web-?vitals|csp-?report|(?:cookie-?)?consent\w*)(?:[/.]|$)", re.I)
-_COUNTS_FOR_OTHERS = re.compile(r"(?:^|\.)(?:nr-data\.net|newrelic\.com|sentry\.io|google-analytics\.com|analytics\.google\.com|googletagmanager\.com|clarity\.ms|hotjar\.(?:com|io)|cookielaw\.org|onetrust\.com|datadoghq\.(?:com|eu)|browser-intake-[\w-]+\.com)$", re.I)
-_LOOKS_UP = re.compile(r"(?i:(?<![a-z])m?search|(?<![a-z])(?:quer(?:y|ies)|filters?|refine|facets?|autocomplete|typeahead|look-?up|load-?more|paginat\w*)(?![a-z]))|(?<=[a-z])Search(?![a-z])")
+_COUNTS = re.compile(r"/cdn-cgi/|(?<![a-z])(?:g/collect|beacon|telemetry|analytics|track(?:ing)?|metrics|rum|pixel|page-?views?|web-?vitals|csp-?report|cookie-?consent)(?:\.\w+)?/?$", re.I)
+_COUNTS_FOR_OTHERS = re.compile(r"(?:^|\.)(?:nr-data\.net|newrelic\.com|sentry\.io|google-analytics\.com|analytics\.google\.com|googletagmanager\.com|clarity\.ms|hotjar\.(?:com|io)|cookielaw\.org|datadoghq\.(?:com|eu)|browser-intake-[\w-]+\.com)$", re.I)
+_LOOKS_UP = re.compile(r"/(?:_?m|do|get|ajax|site|advanced)?[-_]?(?:search(?:[-_]?(?:results?|refiners?|facets?|filters?|hits|ajax|api))?|facets?|autocomplete|typeahead|load-?more)(?:\.\w+)?/?$", re.I)
 _TOLD_TO = re.compile(r"(?<![a-z])(?:action|operation(?:name)?|op|cmd|command|method|do|task|event)[\"']?\s*(?:=|:)\s*[\"']?[\w-]*(?:add|create|insert|update|save|set|put|post|send|submit|delete|remove|cart|basket|order|book|reserv|vote|rate|like|subscri|sign|regist|pay|buy)", re.I)
+_MAY_DO = re.compile(r"__EVENT|\?/|form-data|(?:add|create|insert|update|save|submit|delete|remove|cart|basket|place.?order|reserv|vote|(?<![a-z])rate|subscri|regist|pay|buy|book|hold|mail|phone|message|comment)[\w$.\[\]-]*[\"']?\s*[=:]", re.I)
 
 
 def no_deed(request: Any) -> bool:
     """Is what a page sends here certainly only a question or a count, so that the same may be sent again? In doubt it is not."""
     parts = urlsplit(request.url)
-    if request.resource_type != "document" and (_COUNTS_FOR_OTHERS.search(parts.hostname or "") or _ADVERTS.search(parts.hostname or "") or (
-            _STATISTICS if _other_site(request) else _COUNTS).search(parts.path)) and not _ACTS.search(parts.path):
+    other, aside = _other_site(request), request.resource_type != "document"
+    if aside and other and _STATISTICS.search(parts.path):
+        return True  # was never counted as sent
+    if request.method.upper() != "POST" or _ACTS.search(parts.path):
+        return False
+    host = parts.hostname or ""
+    if aside and (_ADVERTS.search(host) or _COUNTS_FOR_OTHERS.search(host) and not re.search(r"/embed/|survey|feedback", parts.path, re.I) if other
+                  else _COUNTS.search(parts.path)):
         return True
-    return (request.method.upper() == "POST" and bool(_LOOKS_UP.search(parts.path)) and not _ACTS.search(parts.path) and not _also_acts(request)
-            and not _TOLD_TO.search(f"{parts.query}\n{request.post_data or ''}"))
+    head, said = getattr(request, "headers", {}), request.post_data
+    if not _LOOKS_UP.search(parts.path) or "next-action" in head or "multipart" in head.get("content-type", "") or said is None and head.get("content-type"):
+        return False  # the last: a body that cannot be read
+    return not _also_acts(request) and not _TOLD_TO.search(f"{parts.query}\n{said or ''}") and not _MAY_DO.search(f"?{parts.query}\n{said or ''}")
 
 
 class Tab:
@@ -1841,6 +1850,7 @@ class Tab:
             web._stops = self.stops  # before the page opens: it may send something by itself
         self.session = BrowserSession(web, url, settle=False, snapshot=False, init_script=_PLAIN_PAGE_JS)
         self.sent: list[str] = []
+        self._asked: dict[Any, str] = {}
         self.did: list[str] = []  # what may have done something: no other tool starts the task again after that
         self.said_numbers: list[str] = []  # those of the saved task that are no value of it
         self.only_asks = False
@@ -1931,6 +1941,7 @@ class Tab:
                 if request.method.upper() in ("GET", "HEAD", "OPTIONS") or request.resource_type not in ("document", "xhr", "fetch") or no_deed(request):
                     return
                 self.did.append(f"{request.method} {request.url[:200]}")
+                self._asked[request] = self.did[-1]
             except Exception:  # noqa: BLE001 - in doubt it did something
                 self.did.append("?")
 
@@ -1952,7 +1963,13 @@ class Tab:
         def download(dl):
             self._capture_download(dl)
 
+        def failed(request):  # it never left: a dead tracker, or the guard let it not
+            if request in self._asked and (request in self.web.__dict__.get("unsent", ()) or re.search("NAME_NOT_RESOLVED|CONNECTION_REFUSED|ADDRESS_UNREACHABLE|BLOCKED_BY", str(request.failure or ""))):
+                with contextlib.suppress(ValueError):
+                    self.did.remove(self._asked.pop(request))
+
         page.on("request", asked)
+        page.on("requestfailed", failed)
         page.on("response", answered)
         page.on("dialog", dialog)
         page.on("download", download)
