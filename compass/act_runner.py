@@ -192,8 +192,10 @@ READ_SCHEMA = _obj(result={"anyOf": [{"type": "null"}, _obj(answer=_TEXT, eviden
 CHECK_SYSTEM = """Another model was given a browser task and has claimed an answer. Check that answer against what is shown: the TASK, what was DONE and NOTED, and the PAGE TEXT it was read from.
 Go through what the task asks, part by part: the right thing (the winner, not the runner-up), the right row, column, date, unit and period, and for a count, rank, highest or lowest, every item in turn.
 What an earlier page showed is not shown to you: take what was done there as done, unless this page speaks against it. Different wording, formatting or units that say the same are no fault.
+"(further down)" and "(more text below)" in PAGE TEXT are gaps. When a highest, lowest, rank or count is claimed and the list has a gap, that is a fault: say that the list has to be sorted, filtered or read whole with `pick`.
 `check`: that going-through, short. `fault`: what is wrong, in one sentence, or "" when nothing shown speaks against the answer."""
 CHECK_SCHEMA = _obj(check=_TEXT, fault=_TEXT)
+CHECK_CHARS = 30_000  # of the page's text: a list that the other model saw with gaps is whole here
 CHECK_S = 12.0  # half of them take less than 2 s, 9 of 10 less than 7 s
 MOST_DOUBTS = 3  # answers of one run that a second look found wrong
 TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
@@ -2883,11 +2885,12 @@ class ActionRunner:
         table = data.get("table") or {}
         if table.get("list") or table.get("pick") or deadline - time.monotonic() < CHECK_S + 8:  # a list read by code, over pages that are gone
             return "there is no time to check it." if self._must_check else ""
-        said = f"{data['answer']}, the {table['how']} of {' and '.join(table['rows'][0])}" if table.get("work") else several.in_words(table) if table else str(data.get("answer") or "") or str(data.get("evidence") or "")
+        said = f"{data['answer']}\nWORKED OUT AS: the {table['how']} of {' and '.join(table['rows'][0])}" if table.get("work") else several.in_words(table) if table else str(data.get("answer") or "") or str(data.get("evidence") or "")
         row = tab.by_columns(str(data.get("answer") or ""), str(data.get("evidence") or "")) if not table else []
         note, t0 = self._from_note, time.monotonic()
         shown = "\n\n".join([
-            f"TASK: {task}", f"TODAY: {as_said(fields.today())}", done, *([_render_peeked(tab.peeked, tab.words, "")] if tab.peeked else []), render_observation(tab.observe()),
+            f"TASK: {task}", f"TODAY: {as_said(fields.today())}", done, *([_render_peeked(tab.peeked, tab.words, "")] if tab.peeked else []),
+            render_observation({**tab.observe(), "text": tab.state()[1]}, max_text=CHECK_CHARS, max_total=2 * CHECK_CHARS),
             f"CLAIMED ANSWER: {said}\nREAD FROM: {data.get('evidence') or ''}" + ("\n(noted on " + ", ".join(note["urls"]) + ")" if note and note.get("urls") else "")
             + (f"\nTHAT ROW BY ITS COLUMNS: {_columns(row)}" if row else "")])
 

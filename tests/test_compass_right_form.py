@@ -53,3 +53,12 @@ def test_pages_that_differ_in_the_query_keep_their_notes_and_the_remarks_are_sho
     r = _go(eng, site, "how many minutes longer is the daylight in Oslo than in Rome?", "/light?c=Oslo")
     assert r.answer == "162" and "- daylight in Oslo = 16:49" in actor.seen[1] and "- Oslo has 16:49, now Rome" in actor.seen[1] and "REMARKS" not in actor.claim, r.reason
     eng.close()
+
+
+def test_the_second_look_sees_a_long_list_without_gaps(tmp_path, site, monkeypatch):  # noqa: F811
+    rows = "".join(f"<tr><td>Bread number {i}<td>{900 if i == 300 else i % 90}</tr>" for i in range(500))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/bread", ("Bread", f"<h1>Bread</h1><table><tr><th>Food<th>Weight</tr>{rows}</table>"))
+    eng, actor = _eng(tmp_path, [{"done": True, "answer": "89", "evidence": "Bread number 89 89"}])
+    _go(eng, site, "what is the highest weight?", "/bread")
+    assert "Bread number 300" not in actor.seen[0].replace("\t", " ") and "Bread number 300 900" in actor.claim.replace("\t", " ") and "further down)" not in actor.claim
+    eng.close()
