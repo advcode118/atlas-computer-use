@@ -41,6 +41,13 @@ def test_in_doubt_it_is_a_deed(url, body):
     assert not no_deed(sent(url, body))
 
 
+def test_a_results_page_that_posts_to_itself_may_be_a_shop():
+    request = sent("/search-results", "add-to-cart=12")
+    assert no_deed(request)
+    request.frame.url = SITE + "/search-results?q=lamp"
+    assert not no_deed(request)
+
+
 SEND = "fetch('%s',{method:'POST',body:'x'}).then(()=>o.textContent='Done')"
 CLICK, WAIT, OVER = (lambda role, name: {"steps": [("click", (role, name), "")]}), (lambda s: {"steps": [("wait", None, s)]}), {"impossible": "it is not shown"}
 

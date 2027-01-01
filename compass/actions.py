@@ -1816,6 +1816,8 @@ def no_deed(request: Any) -> bool:
     parts = urlsplit(request.url)
     if parts.path.startswith("/cdn-cgi/") or _other_site(request) and (_COUNTS_FOR_OTHERS.search(parts.hostname or "") or _ADVERTS.search(parts.hostname or "")):
         return True
+    if urlsplit(request.frame.url).path == parts.path:  # a page that posts to itself: what its own buttons do comes there too
+        return False
     return bool(_LOOKS_UP.search(parts.path)) and not _ACTS.search(parts.path) and not _also_acts(request)
 
 
