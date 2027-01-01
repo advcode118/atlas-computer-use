@@ -352,6 +352,92 @@ def best_by_place(skill: dict, again: bool = False) -> bool:
                 and not re.search(r"sort|order|rank|low|high|cheap|price|asc\b|desc\b", json.dumps(ways + [skill["start_url"]]), re.I))
 
 
+def _norm_page(url: str) -> str:
+    p = urlsplit(url or "")
+    return "/" + p.path.strip("/") + ("?" + p.query if p.query else "")
+
+
+def _page_skel(url: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    p = urlsplit(url or "")
+    segs = tuple(re.sub(r"\d+", "#", _GAP.sub("{*}", s)) for s in p.path.split("/") if s)
+    return segs, tuple(sorted({k for k, _ in parse_qsl(p.query, keep_blank_values=True)}))
+
+
+def _same_dir(u1: str, u2: str) -> bool:
+    (s1, q1), (s2, q2) = _page_skel(u1), _page_skel(u2)
+    return q1 == q2 and len(s1) == len(s2) >= 2 and (s1[:-1] == s2[:-1] or len(s1) >= 3 and s1[0] == s2[0] and s1[-1] == s2[-1])
+
+
+def compared_pages(skill: dict) -> bool:
+    """Did the run note a fact with ``keep`` that the saved answer ignores, or inspect another page of the same kind as an
+    answer page that was not part of the answer and not needed to reach it (skipped by a backtrack, a direct jump between
+    same-kind pages, or a fresh search)? Such a route chose a winner once and would replay the wrong one when values change."""
+    ans = skill.get("answer") or {}
+    if ans.get("kind") == "several" and not ans.get("cells") and not ans.get("list"):
+        return False  # replay always hands off to the model to read
+    steps = skill.get("steps") or []
+    cur = _norm_page(str(skill.get("start_url") or ""))
+    visits: list[tuple[str, int]] = [(cur, -1)]
+    keep_pages: list[str] = []
+
+    def moved(to: str, i: int) -> None:  # by step ``i``. A form that writes each box into its address is still the same page
+        nonlocal cur
+        if to == cur:
+            return
+        if i >= 0 and steps[i].get("verb") in ("fill", "choose", "check", "uncheck") and to.split("?")[0] == cur.split("?")[0]:
+            visits.pop()
+        cur = to
+        visits.append((cur, i))
+    for i, st in enumerate(steps):
+        if st.get("before"):
+            moved(_norm_page(str(st["before"])), i - 1)
+        if st.get("verb") == "keep":
+            keep_pages.append(cur)
+        elif aft := (st.get("after") or {}).get("url"):
+            moved(_norm_page(str(aft)), i)
+    used_keeps: set[int] = set()
+    used_pages: set[str] = set()
+    if ans.get("kind") == "several" and ans.get("cells"):
+        reads_final = False
+        for row in ans["cells"]:
+            for cell in row:
+                if isinstance(cell, dict) and isinstance(cell.get("kept"), int):
+                    used_keeps.add(cell["kept"])
+                    if 0 <= cell["kept"] < len(keep_pages):
+                        used_pages.add(keep_pages[cell["kept"]])
+                elif isinstance(cell, dict) and "fact" in cell:
+                    reads_final = True
+        if reads_final or not used_pages:
+            used_pages.add(visits[-1][0])
+    else:
+        used_pages.add(visits[-1][0])
+    if len(used_keeps) < len(keep_pages):
+        return True
+    urls = [u for u, _ in visits]
+    skels = [_page_skel(u) for u in urls]
+    last_used = max(i for i, u in enumerate(urls) if u in used_pages)
+    for j, (q, enter_i) in enumerate(visits):
+        if q in used_pages:
+            continue
+        q_skel = skels[j]
+        for a in used_pages:
+            same_skel = q_skel == _page_skel(a)
+            if not (same_skel or _same_dir(q, a)):
+                continue
+            if j > last_used:
+                return True
+            before_u, after_u = set(urls[:j]), set(urls[j + 1 : last_used + 1])
+            before_s, after_s = set(skels[:j]) - {q_skel}, set(skels[j + 1 : last_used + 1]) - {q_skel}
+            if (before_u & after_u) or (before_s & after_s):
+                return True
+            nxt_u, exit_i = visits[j + 1]
+            if _page_skel(nxt_u) == q_skel or 0 <= exit_i < len(steps) and steps[exit_i].get("verb") == "goto" and _same_dir(q, nxt_u):
+                return True
+            if same_skel and any(s.get("verb") == "fill" for s in steps[enter_i + 1 : exit_i + 1]):
+                return True
+    return False
+
+
 def called_like(name: str, box: str) -> bool:
     """Does a box go by the name a value was given: "children" and "Number of children", "price" and "Car price ($)"?"""
     a, b = (re.findall(r"[a-z]{3,}", re.sub(r"([a-z])([A-Z])", r"\1 \2", str(x)).lower()) for x in (name, box))
@@ -1900,7 +1986,7 @@ class ActionRunner:
             return tab, False, "answer_missing", None, "", skill
         typed = on_start(tab) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         cands = [c for c in [skill, *(a for a in alts if len(a["steps"]) == len(skill["steps"]) and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"])))]
-                 if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c))]
+                 if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c)) and not compared_pages(c)]
         end = time.monotonic() + (0 if by_model or not cands else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
         tab.other_row = False
@@ -3990,6 +4076,8 @@ class ActionRunner:
         if moves(task) and any(A_DATE.search(x := _GAP.sub(" ", str(said or ""))) or re.fullmatch(r"\d{1,2}", x.strip()) for s in steps for said in (
                 s.get("value"), (s.get("target") or {}).get("name"), s.get("leads"))):
             return False  # "next Friday" was typed as a date that is another one next week
+        if compared_pages(skill):
+            return False  # another page of the same kind was inspected, or a kept fact ignored: another one may win next time
         # A value that steers no step ("the second book") cannot be another one on a replay. It stays in the saved task as a
         # plain word, so the route serves every task that has the same word there. Never for anything like a password.
         idle = {n: v for n, v in params.items() if n not in acting_params(skill) and n not in (base_values or {})}

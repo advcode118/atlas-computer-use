@@ -68,10 +68,12 @@ def test_noted_facts_are_shown_again_and_make_no_route(tmp_path, site):
 
 
 def test_an_answer_that_needs_no_note_is_a_route(tmp_path, site):
-    eng, _ = _eng(tmp_path, _both("Marie", "Irene", {"done": True, "answer": "1897", "evidence": "Born: 1897"}))
-    for calls in (6, 0):
-        r = _go(eng, site, "open Marie, then Irene, and give the birth year of Irene")
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Irene"), "")], "keep": ["heading = All people"], "params": {"person": "Irene"}},
+                                 {"done": True, "answer": "1897", "evidence": "Born: 1897"}])
+    for calls in (3, 0):
+        r = _go(eng, site, "open Irene and give the birth year of Irene")
         assert (r.answer, r.model_calls) == ("1897", calls), r.metadata
+    assert "- heading = All people" in actor.seen[-1]
     eng.close()
 
 
