@@ -16,6 +16,7 @@ import re
 import threading
 import time
 import unicodedata
+from collections import Counter
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
@@ -100,6 +101,8 @@ from compass.actions import (
     place_under,
     read_card,
     read_answer,
+    read_on,
+    TEXT_CHARS,
     in_section,
     named_over,
     said_in_heads,
@@ -197,6 +200,7 @@ What an earlier page showed is not shown to you: take what was done there as don
 CHECK_SCHEMA = _obj(check=_TEXT, fault=_TEXT)
 CHECK_CHARS = 30_000  # of the page's text: a list that the other model saw with gaps is whole here
 CHECK_S = 12.0  # half of them take less than 2 s, 9 of 10 less than 7 s
+MOST_REFUSALS = 4  # of one and the same answer, for the same reason
 MOST_DOUBTS = 3  # answers of one run that a second look found wrong
 TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
 TABLE_S = 45.0  # one that writes out a list takes longer
@@ -437,6 +441,27 @@ def _as_said(answer: str, evidence: str) -> str:
     parts = [re.escape(x) for x in re.split(r"[\s,;:|()\u2013\u2014-]+", answer) if x]
     m = re.search(r"(?<!\w)" + r"[\s,;:|()\u2013\u2014-]+".join(parts) + r"(?!\w)", evidence, re.I) if len(parts) > 1 else None
     return m.group(0) if m else ""
+
+
+# What a task may want left out of the page's words, each by an example of it, and where it stands.
+_LEFT_OUT = {**{f"1{c}000": rf"(?<=\d){c}(?=\d{{3}}(?!\d))" for c in ",'\u2019\u00a0\u202f"}, ", ": ",(?= )", **{f" {w}": rf" {w}(?= )" for w in ("at", "on", "of", "the")}}
+
+
+def _plainer(answer: str, evidence: str) -> tuple[str, list[str]]:
+    """The place in the line that the answer is, and what was left out of it: "4288.67" of "\u00a34,288.67" (the comma), "15 April 2021 13:15" of
+    "15 April 2021 at 13:15" (the "at"). The task may ask for that form. Nothing else may differ."""
+    gap = "(?:" + "|".join(x for k, x in _LEFT_OUT.items() if k[0] == "1") + ")?"
+    words = [gap.join(n[1]) + re.escape(n[2]) if (n := re.fullmatch(r"(\d{4,})((?:\.\d+)?)", w)) else re.escape(w) for w in answer.split()]
+    m = re.search(r"(?<![\w.,])" + ",?(?: (?:at|on|of|the))? ".join(words) + r"(?!\w|[.,]\d)", evidence, re.I) if words else None
+    left = [k for k, x in _LEFT_OUT.items() if re.search(x, m[0], re.I)] if m else []
+    return (m[0], left) if m and _low(without(m[0], left)) == _low(answer) else ("", [])
+
+
+def without(answer: str, left_out: list[str] | None) -> str:
+    """The page's words in the form that the task had them in: see ``_plainer``."""
+    for k in left_out or []:
+        answer = re.sub(_LEFT_OUT.get(k) or r"(?!)", "", str(answer), flags=re.I)
+    return answer
 
 
 def _over_lines(answer: str, evidence: str, text: str) -> bool:
@@ -1013,7 +1038,7 @@ class ActionRunner:
                     trace.outcome = "done"
                     ev = [PageEvidence(url=self._url(tab), title="", status=200, opened_with="replay", snippet=line[:240],
                                        captured_at=time.time())]
-                    return result("verified", f"action_{how}_replay", answer=answer, trace=trace, evidence=ev, reused=True,
+                    return result("verified", f"action_{how}_replay", answer=without(answer, (skill.get("answer") or {}).get("left_out")), trace=trace, evidence=ev, reused=True,
                                   skill_id=skill["skill_id"])
                 away = tab.refused() if tab is not None and why not in ("approval", "frozen") else ""
                 if away:  # nothing is wrong with the route: the site is not there, or not for this browser
@@ -1066,7 +1091,7 @@ class ActionRunner:
                         if learn:
                             trace.record_phase("learn", time.monotonic() - t_learn)
                         trace.outcome = "done"
-                        return result("verified", "action_repair", answer=out["answer"], trace=trace,
+                        return result("verified", "action_repair", answer=without(out["answer"], out.get("left_out")), trace=trace,
                                       evidence=self._ev(out), reused=True, learned=learned, skill_id=skill["skill_id"])
                     return self._after_failure(out, trace, tab, task, url, fallback, fallback_runner, meter, deadline,
                                                notes, result, learn)
@@ -1104,7 +1129,7 @@ class ActionRunner:
                 if learn:
                     trace.record_phase("learn", time.monotonic() - t_learn)
                 trace.outcome = "done"
-                return result("verified", "action_like" if like else "action_cold", answer=out["answer"], trace=trace, evidence=self._ev(out),
+                return result("verified", "action_like" if like else "action_cold", answer=without(out["answer"], out.get("left_out")), trace=trace, evidence=self._ev(out),
                               reused=bool(like), learned=learned)
             return self._after_failure(out, trace, tab, task, url, fallback, fallback_runner, meter, deadline, notes,
                                        result, learn)
@@ -2461,6 +2486,8 @@ class ActionRunner:
         tab.peeked, tab.noted = [], []
         recorded: list[dict] = []
         history: list[str] = []
+        unnoted: list[str] = []  # of the last turn
+        refused: Counter = Counter()  # how often each answer was given and could not be proven
         remarks: list[tuple[str, str]] = []  # what an open model said at each turn, and of which page: shown to itself, never to whoever checks or reads
 
         def so_far(done: list[str] | None = None, but: str = "", mine: str = "") -> str:
@@ -2468,7 +2495,8 @@ class ActionRunner:
             told = [x for at, x in remarks if at != mine][-6:] if mine else []  # of the page it has before it, the page itself speaks
             return "DONE SO FAR:\n" + "\n".join((history if done is None else done)[-12:]) + (
                 "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-20:]) if noted else "") + (
-                "\n\nYOUR REMARKS SO FAR (no proof, but what they say is done need not be done again):\n" + "\n".join(f"- {x}" for x in told) if told else "")
+                "\n\nYOUR REMARKS SO FAR (no proof, but what they say is done need not be done again):\n" + "\n".join(f"- {x}" for x in told) if told else "") + (
+                "\n\nNOT NOTED, for the page did not show it so (one value alone, exactly as PAGE TEXT writes it):\n" + "\n".join(f"- {squash(str(x))[:120]}" for x in unnoted) if mine and unnoted else "")
 
         if read_first:  # every saved step was done, only the result is in doubt: that takes a look at the text, no more
             got = self._look(tab, task, hint, trace, meter, deadline)
@@ -2585,7 +2613,7 @@ class ActionRunner:
             obs_text = str(obs.get("text") or "")
             obs_complete = int(obs.get("full") or 0) <= len(obs_text)
             face = _mask(obs_text if obs_complete else tab.state()[1])
-            look = hash((obs.get("url"), tuple(obs.get("screen") or []), _mask(obs.get("text")) if trace.turns and trace.turns[-1].get("waited") else obs.get("text")))
+            look = hash((obs.get("url"), read_on(obs_text, TEXT_CHARS, obs.get("reading") or ("", 0)), tuple(obs.get("screen") or []), _mask(obs.get("text")) if trace.turns and trace.turns[-1].get("waited") else obs.get("text")))
             entered = any(r["verb"] in ("fill", "choose", "check", "uncheck", "upload", "keep", "peek") for r in recorded[before:])
             idle = 0 if entered or look not in seen else idle + 1
             seen.add(look)
@@ -2667,8 +2695,7 @@ class ActionRunner:
                        **({"vision_crop": vision_meta} if vision_meta else {}))
             if data.get("steps") and all(s.get("verb") == "wait" for s in data["steps"]):
                 trace.turns[-1]["waited"] = True
-            if notes := data.pop("keep", None):
-                self._note(tab, notes)
+            unnoted = self._note(tab, notes) if (notes := data.pop("keep", None)) else []
             if is_nebius(self.eng.model) and (said := squash(str(data.get("note") or ""))[:160]) and said not in [x for _, x in remarks]:
                 remarks.append((obs_url, said))
             if data.get("impossible") and turn == 0 and not prefix and is_nebius(self.eng.model):  # open models give up at the first look
@@ -2689,6 +2716,10 @@ class ActionRunner:
                     self._said_twice.add(_low(data["answer"]))
                 if not data.get("table") and len(tab.noted) > 1 and re.search(r"\d", data["answer"]):
                     why += "; a difference or total that no line shows goes in `worked`, with `of` the noted values themselves"
+                refused[claim := (_low(data["answer"]), why)] += 1
+                if refused[claim] >= MOST_REFUSALS:  # it has nothing else to say
+                    trace.failure = "stuck"
+                    break
                 feedback = f"NOT DONE YET: {why}. Look at PAGE TEXT again; only claim done with a line copied from it."
                 continue
             gap = "{answer}" in str(data.get("expect") or "")
@@ -3104,9 +3135,8 @@ class ActionRunner:
                                 batch_ok = False
                                 break
                             row = self._do(tab, verb, el, idx, value, trace, el2=el2)
-                if verb not in ("wait", "scroll", "hover") and _page_of(row.get("url_after")) == _page_of(row.get("url_before")) and not (
-                        verb == "goto" and row.get("url_after") != row.get("url_before")):  # it may say something else now; "?city=Oslo" after "?city=Rome" is another page
-                    tab.noted = [k for k in tab.noted if _page_of(k["url"]) != _page_of(row.get("url_before"))]
+                if verb not in ("wait", "scroll", "hover") and row.get("url_after") == row.get("url_before"):  # it may say something else now; "?city=Oslo" after "?city=Rome" is another page
+                    tab.noted = [k for k in tab.noted if k["url"] != row.get("url_before")]
                 history.append(f"- {_describe(row)} -> " + ("ok" if row.get("ok") else f"FAILED: {row.get('error', '')}")
                                + (f"; now at {row['url_after']}" if row.get("url_after") and row.get("url_after") != row.get("url_before") else ""))
                 if row.get("approval"):
@@ -3377,17 +3407,22 @@ class ActionRunner:
         trace.add(verb="keep", value=value[:200], ok=not why, check=why or "passed", ms=0, url=row["url_after"])
         return row
 
-    def _note(self, tab: Tab, notes: list[str]) -> None:
-        """Facts an open model noted beside its steps, each from the page as it is now. They help this run only: an answer that needs them is never a route."""
-        url = self._url(tab)
+    def _note(self, tab: Tab, notes: list[str]) -> list[str]:
+        """Facts an open model noted beside its steps, each from the page as it is now. They help this run only: an answer that needs them is never a route.
+        Returns those that were not taken."""
+        url, left = self._url(tab), []
         for said in notes[:6]:
             name, _, got = (x.strip() for x in squash(str(said)).partition("=" if "=" in str(said) else ":"))
             text = tab.state()[1]
             if any(c in _words(self._task) and whole_at(c, text) < 0 for c in _words(name) if re.fullmatch(r"[^\W\d_]+\d\w*", c)):
-                continue  # "length of B177 = 30" noted where no B177 stands: it is a fact of something else
-            for fact, line in self._on_page(got, text) if got else []:
+                left.append(said)  # "length of B177 = 30" noted where no B177 stands: it is a fact of something else
+                continue
+            its = self._on_page(got, text) if got else []
+            left += [] if its else [said]
+            for fact, line in its:
                 if not any((_low(k["name"]), _low(k["answer"]), k["url"]) == (_low(name), _low(fact), url) for k in tab.noted):
                     tab.noted.append({"name": name, "answer": fact, "line": line, "url": url, "said": got})
+        return left
 
     @staticmethod
     def _on_page(got: str, text: str) -> list[tuple[str, str]]:
@@ -3558,6 +3593,8 @@ class ActionRunner:
                     return False, "those two are noted in different units"
                 if any(_page_of(k["url"]) != _page_of(live_url) for k in its):  # it may stand here too, as something else: no route takes it from here
                     self._from_note = self._from_note or {"url": live_url}
+                if insist and not data["answer"] and (out := choose.comes_to(how, data["table"]["rows"][0])):  # all there but the sum itself
+                    data["answer"], self._must_check = out, True
                 try:
                     data["table"]["work"] = choose.worked(how, data["table"]["rows"][0], data["answer"])
                 except ValueError as exc:
@@ -3617,6 +3654,9 @@ class ActionRunner:
                                "was done (instructions or examples prove nothing); quote the whole line that shows the result")
         if answer and _low(answer) not in _low(evidence) and (said := _as_said(answer, evidence)):
             answer = data["answer"] = said
+        elif answer and _low(answer) not in _low(evidence) and (plain := _plainer(answer, evidence))[1]:
+            answer, data["left_out"] = plain
+            data["answer"] = answer
         if answer and not (_low(answer) in _low(evidence) or (not from_peek and len(answer.split()) > 6)):
             return False, "the answer is not in the evidence line; for facts from several lines give `table`, for a difference or total `worked`"
         holding = [x for x in lines if _low(evidence) in _low(x)]
@@ -3710,7 +3750,7 @@ class ActionRunner:
         peek_sources = data.get("_peek_sources") or []
         final_url = data.get("_peek_url") or (self._from_note or {}).get("url") or (peek_sources[0][0] if len({u for u, _ in peek_sources}) == 1 else url)
         known = {**(known or where(answer)), **({"noted": True} if self._sent_back or self._from_note else {})}
-        return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **known,
+        return {"ok": True, "answer": answer or evidence, "evidence": evidence, "params": params, **known, "left_out": data.get("left_out"),
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": final_url,
                 **({"peek_evidence": peek_sources} if peek_sources else {}),
                 "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent), "heads": tab.heads(), "head": tab.head(), "sections": tab.sections()}
@@ -3954,6 +3994,8 @@ class ActionRunner:
             if title and "title" not in params:
                 return self._learn(task, url, site, key, {**out, "params": {**(out.get("params") or {}), "title": title}},
                                    base_values=base_values, replaces=replaces)
+        if out.get("left_out"):
+            answer_spec["left_out"] = out["left_out"]
         for st in steps if not answer_spec.get("card") else ():
             st.pop("entered", None)  # "Leeds" in the offers under a box is no result yet
         moved = _path_key(out.get("final_url") or "").partition("?")[0] != _path_key(url).partition("?")[0]
@@ -4525,7 +4567,7 @@ class LiveActionSession:
                 "url": out.get("final_url") or self.runner._url(self.tab),
                 "downloads": new_downloads,
             })
-            return result("verified", "action_session", answer=out["answer"], trace=trace,
+            return result("verified", "action_session", answer=without(out["answer"], out.get("left_out")), trace=trace,
                           evidence=self.runner._ev(out), learned=learned)
 
         if out.get("approval"):

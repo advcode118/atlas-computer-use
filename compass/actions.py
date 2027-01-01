@@ -52,6 +52,7 @@ ALL_VERBS = (*ACT_VERBS, "hover", "scroll", "back", "switch_tab", "close_tab", "
 MAX_ELEMENTS = 160
 TEXT_CHARS = 5000
 MORE_CHARS = 2500  # of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
+READ_ON_CHARS = 5000  # what each further scroll shows of a page, or of a file, that is longer than that
 MAX_OBSERVATION_CHARS = 24_000  # hard prompt-size ceiling: prevents 300k-token blowups on pathological pages
 DOWNLOAD_S = 30.0  # how long a step waits for a file that has begun to arrive
 FILE_LINE = "File | "  # before each line of a downloaded file in the page's text
@@ -1835,6 +1836,7 @@ class Tab:
             self._download_dir.mkdir(parents=True, exist_ok=True)
         self.nav_log: list[str] = [url] if url else []
         self._typed = ""  # what was filled in last
+        self._read_to: tuple[str, int] = ("", 0)  # how far down the text the scrolls of this page went: see ``read_on``
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
         self.begins: list[str] | None = None  # [] while an agent drives: an option that only begins with the words will do
         self.codes: dict[str, str] = {}  # field of an address -> what the list calls the option chosen for it: "VA" for "Virginia"
@@ -2197,6 +2199,7 @@ class Tab:
                 {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines")}
                 for d in self.downloads[-5:]
             ]
+        obs["reading"] = self._read_to
         pages = self._pages(tab)
         if len(pages) > 1:
             obs["tabs"] = [{"i": n, "url": p.url[:120], "current": p == tab} for n, p in enumerate(pages)]
@@ -2598,6 +2601,14 @@ class Tab:
         s = self.session
         if verb == "press":
             value = _key(value)  # before anything asks what the key does
+        if verb == "scroll" and not sel:
+            to = "" if _low(value) in ("", "down", "up") else squash(value)
+            was, n = self._read_to
+            self._read_to = (to, (n if was == to else 0) + (-1 if _low(value) == "up" else 1))
+            if self._read_to[1] < 0:
+                self._read_to = ("", 0)
+        elif verb not in ("wait", "hover"):
+            self._read_to = ("", 0)
         self._ask(verb, sel, value, cleared)
         if not self._waits:
             self._since = time.monotonic()
@@ -2744,8 +2755,8 @@ class Tab:
                     h = (tab.viewport_size or {}).get("height") or 900
                     tab.mouse.move(640, min(400, h // 2))
                     tab.mouse.wheel(0, -0.8 * h if _low(value) == "up" else 0.8 * h)
-                else:  # scroll to the text
-                    tab.get_by_text(str(value)).first.scroll_into_view_if_needed(timeout=4000)
+                elif (at := tab.get_by_text(str(value)).first).count() or not any(_low(value) in _low(d.get("text")) for d in self.downloads):  # to the text
+                    at.scroll_into_view_if_needed(timeout=4000)
             elif verb == "back":
                 tab.go_back(wait_until="domcontentloaded", timeout=15000)
             elif verb in ("switch_tab", "close_tab"):
@@ -3388,13 +3399,31 @@ class Tab:
 _TELLS = re.compile(r"\b(?:error|warning|invalid|not available)\b|[$\u00a3\u20ac] ?\d", re.I)  # a long line that has to be seen all the same
 
 
-def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None, more: int = MORE_CHARS) -> str:
+def read_on(text: str, most: int, reading: tuple[str, int]) -> int:
+    """Where a reader stands in a long text who scrolled ``reading``: ("", 2) twice down, or ("quarter-finals", 2) to the second place
+    that says so. 0: still at the top. A page drawn as one block of plain text, or a file, has nothing on the screen to go by."""
+    to, n = reading
+    if n < 1 or len(text) <= most:
+        return 0
+    if not to:
+        return min(most + (n - 1) * READ_ON_CHARS, max(most, len(text) - READ_ON_CHARS))
+    low, at = text.lower(), -1
+    for _ in range(n):
+        if (nxt := low.find(to.lower(), at + 1)) < 0:
+            break
+        at = nxt
+    return at if at >= most else 0
+
+
+def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None, more: int = MORE_CHARS, reading: tuple[str, int] = ("", 0)) -> str:
     """The first ``most`` characters, then from further down the whole lines that speak of the task (the rarer the word,
     the sooner) with the lines around them, and what a scroll brought on the screen. On some pages thousands of
     characters of menu come first."""
     if len(text) <= most:
         return text
     lines = text[most:].split("\n")[1:]
+    if len(lines) < 2:  # all in one line
+        lines = re.findall(r".{1,400}(?:\s|$)", text[most:])
     low = [_low(x) for x in lines]
     keep: dict[int, str] = {}
 
@@ -3419,7 +3448,14 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
     room = more
     seen = [_low(x) for x in screen or [] if len(x) >= 8]
     at = [i for x in seen for i in [n for n, y in enumerate(low) if x in y] if sum(x in y for y in low) == 1] if seen else []
-    if at:  # from the first to the last line known to be on the screen
+    start = read_on(text, most, reading)
+    if start:
+        part, seen_to = READ_ON_CHARS, most
+        for i, x in enumerate(lines):
+            if seen_to >= start - 200 and part > 0:
+                part = add(i, part)
+            seen_to += len(x) + 1
+    elif at:  # from the first to the last line known to be on the screen
         part = more // 2
         for i in range(min(at), max(at) + 1):
             if part <= 0:
@@ -3499,7 +3535,7 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
             )
         )
     text = obs.get("text") or ""
-    text_body = excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or [], more) + (
+    text_body = excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or [], more, obs.get("reading") or ("", 0)) + (
         "\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else "")
     head_len = sum(len(x) + 1 for x in head) + 40
     min_text_room = min(len(text_body), max(1000, max_total // 2))

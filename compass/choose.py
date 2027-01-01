@@ -176,6 +176,17 @@ def _sum(how: str, texts: list[str]) -> tuple[float, str, int, str]:
     return round(sum(nums) if how == "total" else nums[0] - nums[1], places), unit, places, mark
 
 
+def comes_to(how: str, texts: list[str]) -> str:
+    """The difference or total itself, of plain numbers, as the page writes numbers. "" when its unit is a choice (minutes or hours), or it is below 0."""
+    try:
+        out, unit, places, mark = _sum(how, texts)
+    except ValueError:
+        return ""
+    if not re.fullmatch(rf"[{_MONEY}]?#", unit) or out < 0 or len(texts) < 2 or how == "difference" and len(texts) != 2:
+        return ""
+    return unit.replace("#", f"{out:.{places}f}".replace(".", mark))
+
+
 def worked(how: str, texts: list[str], answer: str) -> dict[str, Any]:
     """Does ``answer`` come out of ``texts``? Returns what a repeat needs to work it out again. Raises ValueError, in words, if not."""
     if len(texts) < 2 or how != "total" and len(texts) != 2 or not all(texts):

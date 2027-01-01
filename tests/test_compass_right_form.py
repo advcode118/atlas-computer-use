@@ -97,7 +97,7 @@ def test_a_note_about_a_code_the_page_does_not_show_is_not_taken(tmp_path, site,
     eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Site R063"), "")], "keep": ["max length of B177 = 30"]},
                                  {"done": True, "worked": "10", "how": "difference", "of": ["30", "20"], "evidence": "", "keep": ["max length of R063 = 20"]}, {"impossible": "x"}])
     r = _go(eng, site, "by how much do the maximum lengths of B177 and R063 differ?", "/hill")
-    assert not r.ok and "B177 = 30" not in actor.seen[1], r.answer
+    assert not r.ok and "B177 = 30" not in actor.seen[1].split("NOT NOTED")[0], r.answer
     eng.close()
 
 
