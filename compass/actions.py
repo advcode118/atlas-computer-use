@@ -131,7 +131,7 @@ const listedIn = root => { const found = new Set(root.querySelectorAll(INTERACTI
   if (plain.length > 6000) return [...found];
   const extra = new Set();
   for (const e of plain) { if (found.has(e) || !(handled(e) || (hand(e) && !(e.parentElement && hand(e.parentElement))))) continue;
-    if (e.closest(INTERACTIVE) || e.closest('label') || e.querySelector(INTERACTIVE)) continue;
+    if (e.closest(INTERACTIVE) || e.closest('label') || [...e.querySelectorAll(INTERACTIVE)].some(vis)) continue;  // a closed list holds its options, hidden
     if (norm(e.innerText) || e.getAttribute('aria-label') || e.getAttribute('title') || (root !== document && norm(slotText(e)))) extra.add(e); }
   for (const e of [...extra]) if ([...extra].some(x => x !== e && e.contains(x))) extra.delete(e);  // the inner one is the button
   return extra.size ? [...root.querySelectorAll('*')].filter(e => found.has(e) || extra.has(e)) : [...found]; };
@@ -2291,9 +2291,8 @@ class Tab:
         return bool(got.get("ok")) and self._number(got["sel"], idx)
 
     def _number(self, sel: str, idx: Any) -> bool:
-        self.on(lambda tab: self._in(tab, sel).evaluate(
-            "([s, i]) => {" + DEEP_JS + "allDeep(document, s)[0].setAttribute('data-compass-i', i); }", [sel, str(idx)]))
-        return True
+        return bool(self.on(lambda tab: self._in(tab, sel).evaluate(  # the page may have drawn it again since it was found
+            "([s, i]) => {" + DEEP_JS + "const e = allDeep(document, s)[0]; if (e) e.setAttribute('data-compass-i', i); return !!e; }", [sel, str(idx)])))
 
     def count(self, sel: str) -> int:
         return self.on(lambda tab: self._in(tab, sel).locator(sel).count())
