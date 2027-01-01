@@ -1,0 +1,101 @@
+"""Right answers of open models that were refused for their form, and runs that went to and fro between two pages."""
+import pytest
+
+from benchmarks.actions_v1 import fixture
+from compass.act_runner import ActionRunner
+from tests.test_compass_keep_facts import _both, _eng, _go, site  # noqa: F401
+
+NUTS = "<h1>Nuts</h1><table><tr><th>Food<th>Fat<th>Energy<th>Selenium</tr><tr><td>Brazil nuts<td>67.8 g<td>702 kcal<td>225</tr><tr><td>Walnuts<td>65 g<td>690 kcal<td>5</tr></table>"
+ROW = {"done": True, "answer": "Brazil nuts, 702 kcal", "evidence": "Brazil nuts 67.8 g 702 kcal 225"}
+
+
+@pytest.mark.parametrize("faults, ok", [((), True), (("another food has more",) * 4, False)])
+def test_several_facts_of_one_line_are_taken_after_a_second_look(tmp_path, site, monkeypatch, faults, ok):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/nuts", ("Nuts", NUTS))
+    eng, actor = _eng(tmp_path, [ROW] * 4)
+    actor.faults = faults
+    r = _go(eng, site, "which nut has the most selenium, and how much energy has it?", "/nuts")
+    assert (r.ok, r.answer) == ((True, ROW["answer"]) if ok else (False, None)) and (actor.checked == 1 if ok else "doubted" in r.reason), r.reason
+    eng.close()
+
+
+def test_a_fact_that_is_on_no_page_is_not_taken(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/nuts", ("Nuts", NUTS))
+    eng, actor = _eng(tmp_path, [{**ROW, "answer": "Brazil nuts, 720 kcal"}] * 2 + [{"impossible": "x"}])
+    assert not _go(eng, site, "which nut has the most selenium, and how much energy has it?", "/nuts").ok and not actor.checked
+    eng.close()
+
+
+def _years(answer, more=()):
+    return _both("Marie", "Irene", {"done": True, "answer": answer, "evidence": "Born: 1897", "keep": ["birth year of Irene = 1897", *more]})
+
+
+@pytest.mark.parametrize("answer, ok", [("30", True), ("31", False)])
+def test_a_difference_of_two_noted_facts_needs_no_other_form(tmp_path, site, answer, ok):  # noqa: F811
+    eng, actor = _eng(tmp_path, [*_years(answer), {"impossible": "x"}])
+    r = _go(eng, site, "how many years was Irene born after Marie?")
+    assert r.ok == ok and not r.learned and bool(actor.checked) == ok and (not ok or r.answer == "30" and "the difference of 1897 and 1867" in actor.claim), r.reason
+    eng.close()
+
+
+def test_a_number_that_two_sums_give_is_not_guessed_at(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/a", ("A", "<h1>A</h1><p>Low: 10</p><p>High: 20</p><p>Top: 30</p><a href=/b>Next</a>"))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/b", ("B", "<h1>B</h1><p>Nothing here</p>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Next"), "")], "keep": ["low = 10", "high = 20", "top = 30"]},
+                                 {"done": True, "answer": "10", "evidence": "Nothing here"}, {"impossible": "x"}])
+    assert not _go(eng, site, "how far apart are they?", "/a").ok and not actor.checked
+    eng.close()
+
+
+def test_pages_that_differ_in_the_query_keep_their_notes_and_the_remarks_are_shown(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/light", ("Light", "<h1 id=c></h1><p id=d></p><script>const o=location.search.includes('Oslo');c.textContent=o?'Oslo':'Rome';d.textContent='Daylight: '+(o?'16:49':'14:07')</script>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("goto", None, f"{site.url}/light?c=Rome")], "keep": ["daylight in Oslo = 16:49"], "note": "Oslo has 16:49, now Rome"},
+                                 {"done": True, "worked": "162", "how": "difference", "of": ["16:49", "14:07"], "evidence": "", "note": "done"}])
+    r = _go(eng, site, "how many minutes longer is the daylight in Oslo than in Rome?", "/light?c=Oslo")
+    assert r.answer == "162" and "- daylight in Oslo = 16:49" in actor.seen[1] and "- Oslo has 16:49, now Rome" in actor.seen[1] and "REMARKS" not in actor.seen[0] and "REMARKS" not in actor.claim, r.reason
+    eng.close()
+
+
+def test_the_second_look_sees_a_long_list_without_gaps(tmp_path, site, monkeypatch):  # noqa: F811
+    rows = "".join(f"<tr><td>Bread number {i}<td>{900 if i == 300 else i % 90}</tr>" for i in range(500))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/bread", ("Bread", f"<h1>Bread</h1><table><tr><th>Food<th>Weight</tr>{rows}</table>"))
+    eng, actor = _eng(tmp_path, [{"done": True, "answer": "89", "evidence": "Bread number 89 89"}])
+    _go(eng, site, "what is the highest weight?", "/bread")
+    assert "Bread number 300" not in actor.seen[0].replace("\t", " ") and "Bread number 300 900" in actor.claim.replace("\t", " ") and "further down)" not in actor.claim
+    eng.close()
+
+
+@pytest.mark.parametrize("said, text, facts", [
+    ("50 ft", "Max Vehicle Length (ft.): 50", ["50"]), ("50 ft", "Site 50", []), ("50 ft", "Length (ft): 1,500", []), ("50 ft", "shift 50", []),
+    ("Stage 7: Turra - Vella, 28 km, ends Vella", "Stage 7\nTurra - Vella\n28 km", ["Stage 7", "Turra - Vella", "28 km"]),
+    ("Stage 7: Turra - Vella, 28 km", "Stage 7\n" + "x\n" * 40 + "28 km", []), ("Solow, 1924", "Solow", [])])
+def test_what_of_a_note_stands_on_the_page(said, text, facts):
+    assert [f for f, _ in ActionRunner._on_page(said, text)] == facts
+
+
+def test_a_remark_about_the_page_in_front_is_not_shown_back(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/long", ("Long", "<h1>Long</h1><button onclick=\"o.textContent='Done: 7'\">Go</button><p id=o></p>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("button", "Go"), "")], "note": "the panel is closed"}, {"done": True, "answer": "7", "evidence": "Done: 7"}])
+    assert _go(eng, site, "press Go and give the number", "/long").answer == "7" and "the panel is closed" not in actor.seen[1]
+    eng.close()
+
+
+def test_lengths_noted_with_their_unit_make_a_sum(tmp_path, site, monkeypatch):  # noqa: F811
+    for n, v in (("a", 50), ("b", 35)):
+        monkeypatch.setitem(fixture.EXTRA_PAGES, f"/{n}", (n, f"<h1>Site {n}</h1><p>Max length (ft): {v}</p><a href=/b>Next</a>"))
+    eng, _ = _eng(tmp_path, [{"steps": [("click", ("link", "Next"), "")], "keep": ["length of a = 50 ft"]},
+                             {"done": True, "worked": "15", "how": "difference", "of": ["50 ft", "35"], "evidence": "", "keep": ["length of b = 35 ft"]}])
+    r = _go(eng, site, "how many feet longer is a than b?", "/a")
+    assert r.answer == "15", r.reason
+    eng.close()
+
+
+def test_a_note_about_a_code_the_page_does_not_show_is_not_taken(tmp_path, site, monkeypatch):  # noqa: F811
+    """Seen live: "length of B177 = 30" noted on the page of another campground, and the difference was wrong and sure."""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/hill", ("Hill", "<h1>Hill camp</h1><p>Most sites take 30 feet</p><a href=/r>Site R063</a>"))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/r", ("R063", "<h1>Site R063</h1><p>Max length: 20</p>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Site R063"), "")], "keep": ["max length of B177 = 30"]},
+                                 {"done": True, "worked": "10", "how": "difference", "of": ["30", "20"], "evidence": "", "keep": ["max length of R063 = 20"]}, {"impossible": "x"}])
+    r = _go(eng, site, "by how much do the maximum lengths of B177 and R063 differ?", "/hill")
+    assert not r.ok and "B177 = 30" not in actor.seen[1], r.answer
+    eng.close()
