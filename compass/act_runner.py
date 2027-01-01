@@ -377,16 +377,22 @@ def compared_pages(skill: dict) -> bool:
     cur = _norm_page(str(skill.get("start_url") or ""))
     visits: list[tuple[str, int]] = [(cur, -1)]
     keep_pages: list[str] = []
+
+    def moved(to: str, i: int) -> None:  # by step ``i``. A form that writes each box into its address is still the same page
+        nonlocal cur
+        if to == cur:
+            return
+        if i >= 0 and steps[i].get("verb") in ("fill", "choose", "check", "uncheck") and to.split("?")[0] == cur.split("?")[0]:
+            visits.pop()
+        cur = to
+        visits.append((cur, i))
     for i, st in enumerate(steps):
-        if st.get("before") and (nb := _norm_page(str(st["before"]))) != cur:
-            cur = nb
-            visits.append((cur, i - 1))
+        if st.get("before"):
+            moved(_norm_page(str(st["before"])), i - 1)
         if st.get("verb") == "keep":
             keep_pages.append(cur)
-            continue
-        if (aft := (st.get("after") or {}).get("url")) and (na := _norm_page(str(aft))) != cur:
-            cur = na
-            visits.append((cur, i))
+        elif aft := (st.get("after") or {}).get("url"):
+            moved(_norm_page(str(aft)), i)
     used_keeps: set[int] = set()
     used_pages: set[str] = set()
     if ans.get("kind") == "several" and ans.get("cells"):
