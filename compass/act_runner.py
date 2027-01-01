@@ -28,7 +28,6 @@ from compass.calendars import with_days
 from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, kind_of, makes, moves, other_make, times_in
 from compass import fields
 from compass.actions import (
-    ACT_VERBS,
     as_typed,
     on_start,
     AMOUNT,
@@ -867,6 +866,7 @@ class ActionRunner:
         self._task = ""
         self._said_twice: set[str] = set()  # answers that were called into question once
         self._from_note: dict[str, Any] | None = None  # a fact of an earlier page that the answer takes
+        self._must_check = False  # the answer counts only with a second look at it
         self._sent_back = False  # to the page where the answer was noted
         self._given: dict[str, str] = {}  # those the caller named
         self._named: dict[str, str] = {}  # the task's values, as named so far
@@ -1096,10 +1096,13 @@ class ActionRunner:
             if gone := ended():
                 return gone
             out = self._cold(tab, task, url, trace, meter, deadline, like=like)
-            if out.get("crashed") and not any(s.get("verb") in ACT_VERBS for s in trace.steps):  # nothing was done yet: once more from the start
+            if out.get("crashed") and not trace.steps:  # nothing was done yet: once more from the start
+                fresh = None
                 with contextlib.suppress(Exception):
+                    fresh = self._open(web, url)
+                if fresh is not None:
                     tab.close()
-                    tab = self._open(web, url)
+                    tab = fresh
                     if login is not None:
                         tab.account = login.account or login.name
                     trace.failure, trace.failed_at = "", None
@@ -2884,13 +2887,13 @@ class ActionRunner:
         wrong answers and doubts 1 right one of 100. "" when nothing is, or when there is no time or no reply."""
         table = data.get("table") or {}
         if table.get("list") or table.get("pick") or deadline - time.monotonic() < CHECK_S + 8:  # a list read by code, over pages that are gone
-            return ""
+            return "there is no time to check it." if self._must_check else ""
         said = f"{data['answer']}, the {table['how']} of {' and '.join(table['rows'][0])}" if table.get("work") else several.in_words(table) if table else str(data.get("answer") or "") or str(data.get("evidence") or "")
         row = tab.by_columns(str(data.get("answer") or ""), str(data.get("evidence") or "")) if not table else []
         note, t0 = self._from_note, time.monotonic()
         shown = "\n\n".join([
             f"TASK: {task}", done, *([_render_peeked(tab.peeked, tab.words, "")] if tab.peeked else []), render_observation(tab.observe()),
-            f"CLAIMED ANSWER: {said}\nREAD FROM: {data.get('evidence') or ''}" + (f"\n(noted on {note['url']})" if note else "")
+            f"CLAIMED ANSWER: {said}\nREAD FROM: {data.get('evidence') or ''}" + ("\n(noted on " + ", ".join(note["urls"]) + ")" if note and note.get("urls") else "")
             + (f"\nTHAT ROW BY ITS COLUMNS: {_columns(row)}" if row else "")])
 
         def ask(_n: int) -> str:
@@ -2909,7 +2912,7 @@ class ActionRunner:
                 trace.turn(check=True, error=str(exc)[:200])
         trace.record_phase("check", time.monotonic() - t0)
         trace.turn(check=True, s=round(time.monotonic() - t0, 2), doubted=any(faults))
-        return next(filter(None, faults), "")
+        return next(filter(None, faults), "it could not be checked." if self._must_check and not faults else "")
 
     def _look(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float) -> dict[str, Any] | None:
         """``_look_once``, and once more if it was not sure and the page has changed since (it was still at work)."""
@@ -3487,7 +3490,7 @@ class ActionRunner:
     def _proven(self, tab: Tab, data: dict, *, allow_peek: bool = True, insist: bool = False) -> tuple[bool, str]:
         """``insist``: an open model's answer that gets a second look: what it was told about once, and says again, counts."""
         tab.catch_up()
-        self._from_note = None
+        self._from_note, self._must_check = None, False
         if data.get("table"):
             live_url, live_text = tab.state()
             all_texts = [live_text, *(p["text"] for p in tab.peeked)] if allow_peek else [live_text]
@@ -3498,10 +3501,14 @@ class ActionRunner:
             lines, why, from_peek, sources = self._match_table_rows(
                 tab, data["table"], str(data.get("evidence") or ""), live_text, live_url, allow_peek=allow_peek
             )
-            if why and tab.noted:  # it may take the facts noted on earlier pages
+            if why and tab.noted and not any(data["table"].get(x) for x in ("pick", "more", "list")):  # it may take the facts noted on earlier pages
                 rows = [[self._noted_value(tab, v) for v in r] for r in data["table"]["rows"]]
                 if not several.lines_of({**data["table"], "rows": rows}, "", live_text, whole_at, {**self._elsewhere_said(tab), **{_low(k["answer"]): k["line"] for k in tab.noted}, "": self._task})[1]:
-                    data["table"]["rows"], self._from_note, why, from_peek = rows, tab.noted[-1], "", False
+                    cells = {_low(v) for r in rows for v in r if v}
+                    used = [k for k in tab.noted if _low(k["answer"]) in cells]
+                    elsewhere = [k for k in used if not any(whole_at(k["answer"], x) >= 0 for x in live_text.split("\n"))]
+                    self._from_note = {"url": (elsewhere or used or [{"url": live_url}])[0]["url"], "urls": list(dict.fromkeys(k["url"] for k in elsewhere or used))}
+                    data["table"]["rows"], why, from_peek = rows, "", False
             if (how := data["table"].get("how")) and not why:
                 try:
                     data["table"]["work"] = choose.worked(how, data["table"]["rows"][0], data["answer"])
@@ -3512,9 +3519,12 @@ class ActionRunner:
                     if told not in self._said_twice:
                         self._said_twice.add(told)
                         return False, str(exc)
+                    try:
+                        data["table"]["work"] = choose.worked(how, row[::-1], data["answer"])
+                    except ValueError:
+                        return False, str(exc)
                     row.reverse()  # told once, it says the same: how far apart they are. That is no route: the next two may stand the other way round
-                    self._from_note = self._from_note or {"url": live_url}
-                    data["table"]["work"] = choose.worked(how, row, data["answer"])
+                    self._from_note, self._must_check = self._from_note or {"url": live_url}, True
                     data["evidence"] = ""
             if not why and not from_peek and not self._from_note:
                 why = self._to_the_end(tab, data["table"], lines)

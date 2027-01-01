@@ -335,3 +335,70 @@ def test_a_change_that_shows_in_the_address_ends_a_note_too(tmp_path, site, monk
     eng, _ = _eng(tmp_path, [{"steps": [("click", ("button", "Express"), ""), ("click", ("link", "On"), "")], "keep": ["cost = $4.00"]}, old, old, {"impossible": "x"}])
     assert not _go(eng, site, "select Express, go on, and give the shipping cost", "/ship").ok
     eng.close()
+
+
+@pytest.mark.parametrize("model", [OPEN, "gpt-6.2-sol"])
+def test_nothing_is_sent_twice_by_a_double_click_either(tmp_path, site, monkeypatch, model):
+    from compass.actions import Tab
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/twice", ("Twice", """<h1>Mug</h1><button ondblclick="fetch('/settings',{method:'POST'});document.getElementById('o').textContent='Added'">Mug</button><p id=o></p>"""))
+    eng, _ = _eng(tmp_path, [{"steps": [("double_click", ("button", "Mug"), "")]}] * 2, model)
+    real, seen = Tab.observe, []
+
+    def crash(self, *a, **k):
+        seen.append(1)
+        if len(seen) > 1:
+            raise RuntimeError("Page.evaluate: Target crashed ")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Tab, "observe", crash)
+    assert _go(eng, site, "double-click Mug and give the word it shows", "/twice").status == "unsure" and len(site.writes) < 2
+    eng.close()
+
+
+def test_noted_rows_are_not_chosen_from(tmp_path, site):
+    end = {"done": True, "table": {"names": ["name", "born"], "rows": [["Marie", "1867"], ["Irene", "1897"]], "pick": [{"by": "", "how": "count", "value": ""}]}}
+    eng, _ = _eng(tmp_path, [*_both("Marie", "Irene", end), *[{"impossible": "x"}] * 2])
+    assert not _go(eng, site, "how many of Marie and Irene have a birth year?").ok
+    eng.close()
+
+
+def test_a_wrong_difference_given_twice_is_refused_twice(tmp_path, site, monkeypatch):
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/sums", ("Sums", "<h1>Sums</h1><p>Revenue: 40</p><p>Expenses: 65</p>"))
+    end = {"done": True, "how": "difference", "of": ["40", "65"], "evidence": "Revenue: 40\nExpenses: 65"}
+    eng, _ = _eng(tmp_path, [{**end, "worked": "26"}, {**end, "worked": "26"}, {"impossible": "x"}])
+    assert not _go(eng, site, "how far apart are revenue and expenses?", "/sums").ok
+    eng.close()
+
+
+def test_the_other_way_round_needs_the_second_look(tmp_path, site, monkeypatch):
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/sums", ("Sums", "<h1>Sums</h1><p>Revenue: 40</p><p>Expenses: 65</p>"))
+    end = {"done": True, "worked": "25", "how": "difference", "of": ["40", "65"], "evidence": "Revenue: 40\nExpenses: 65"}
+    eng, _ = _eng(tmp_path, [end, end, {"impossible": "x"}])
+    monkeypatch.setattr("compass.act_runner.CHECK_S", 999.0)
+    assert not _go(eng, site, "what is revenue minus expenses, with its sign?", "/sums").ok
+    eng.close()
+
+
+def test_facts_keep_the_address_they_were_noted_at(tmp_path, site):
+    turns = _both("Marie", "Irene", {"steps": [("click", ("link", "All people"), "")], "keep": ["prize of Irene = Chemistry 1935"]})
+    eng, actor = _eng(tmp_path, [*turns, {"done": True, "table": {"names": ["born", "prize"], "rows": [["1867", "Physics 1903"]]}}])
+    r = _go(eng, site, "give the birth year and prize of Marie, then look at Irene")
+    assert r.answer == "born: 1867\nprize: Physics 1903" and r.evidence[0].url.endswith("/w/marie") and "/w/marie)" in actor.claim and "/w/irene)" not in actor.claim, r.metadata
+    eng.close()
+
+
+def test_a_missing_key_is_said_after_a_crash_too(tmp_path, site, monkeypatch):
+    from compass.actions import Tab
+    from compass.spend import AuthenticationError
+    eng, actor = _eng(tmp_path, [])
+    real, seen = Tab.observe, []
+
+    def crash(self, *a, **k):
+        seen.append(1)
+        if len(seen) == 1:
+            raise RuntimeError("Page.evaluate: Target crashed ")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Tab, "observe", crash)
+    monkeypatch.setattr(Notes, "__call__", lambda *_a, **_k: (_ for _ in ()).throw(AuthenticationError("no key")))
+    r = _go(eng, site, "when was Marie born?")
+    assert r.status == "error" and "no key" in r.reason, r
+    eng.close()
