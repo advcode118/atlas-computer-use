@@ -53,6 +53,14 @@ MAX_ELEMENTS = 160
 TEXT_CHARS = 5000
 MORE_CHARS = 2500  # of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
 READ_ON_CHARS = 5000  # what each further scroll shows of a page, or of a file, that is longer than that
+# Where a link leads within its own page: the first words there, and the how-manieth place that says them.
+SECTION_JS = r"""e => { const a = e.closest('a[href*="#"]'), d = e.ownerDocument; if (!a) return null; const u = new URL(a.href, d.baseURI), l = d.location;
+  if (u.hash.length < 2 || u.origin + u.pathname + u.search !== l.origin + l.pathname + l.search) return null;
+  const id = decodeURIComponent(u.hash.slice(1)), t = d.getElementById(id) || d.getElementsByName(id)[0]; if (!t) return null;
+  const w = d.createTreeWalker(d.body, NodeFilter.SHOW_TEXT); w.currentNode = t; let n, s = '';
+  while (!s && (n = w.nextNode())) if (n.parentElement && n.parentElement.getClientRects().length) s = n.data.split('\n').map(x => x.trim()).find(x => x.length > 3) || '';
+  if (!s) return null; s = s.slice(0, 80); const r = d.createRange(); r.setStart(d.body, 0); r.setEndBefore(t);
+  return [s, r.toString().toLowerCase().split(s.toLowerCase()).length]; }"""
 MAX_OBSERVATION_CHARS = 24_000  # hard prompt-size ceiling: prevents 300k-token blowups on pathological pages
 DOWNLOAD_S = 30.0  # how long a step waits for a file that has begun to arrive
 FILE_LINE = "File | "  # before each line of a downloaded file in the page's text
@@ -1839,7 +1847,7 @@ class Tab:
             self._download_dir.mkdir(parents=True, exist_ok=True)
         self.nav_log: list[str] = [url] if url else []
         self._typed = ""  # what was filled in last
-        self._read_to: tuple[str, int] = ("", 0)  # how far down the text the scrolls of this page went: see ``read_on``
+        self._read_to: tuple = ("", 0)  # how far down the text the scrolls of this page went: see ``read_on``
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
         self.begins: list[str] | None = None  # [] while an agent drives: an option that only begins with the words will do
         self.codes: dict[str, str] = {}  # field of an address -> what the list calls the option chosen for it: "VA" for "Virginia"
@@ -2606,12 +2614,16 @@ class Tab:
             value = _key(value)  # before anything asks what the key does
         if verb == "scroll" and not sel:
             to = "" if _low(value) in ("", "down", "up") else squash(value)
-            was, n = self._read_to
-            self._read_to = (to, (n if was == to else 0) + (-1 if _low(value) == "up" else 1))
-            if self._read_to[1] < 0:
-                self._read_to = ("", 0)
+            (was, n), on, by = self._read_to[:2], sum(self._read_to[2:]), -1 if _low(value) == "up" else 1
+            if was and not to:  # on from the section it went to
+                self._read_to = (was, n, on + by)
+            else:
+                self._read_to = (to, max(0, (n if was == to else 0) + by))
         elif verb not in ("wait", "hover"):
             self._read_to = ("", 0)
+            if verb == "click" and sel and not self.brisk:  # a link to a section of the same page: it is read from there
+                with contextlib.suppress(Exception):
+                    self._read_to = tuple(self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, SECTION_JS)) or ("", 0))
         self._ask(verb, sel, value, cleared)
         if not self._waits:
             self._since = time.monotonic()
@@ -3402,10 +3414,10 @@ class Tab:
 _TELLS = re.compile(r"\b(?:error|warning|invalid|not available)\b|[$\u00a3\u20ac] ?\d", re.I)  # a long line that has to be seen all the same
 
 
-def read_on(text: str, most: int, reading: tuple[str, int]) -> int:
-    """Where a reader stands in a long text who scrolled ``reading``: ("", 2) twice down, or ("quarter-finals", 2) to the second place
-    that says so. 0: still at the top. A page drawn as one block of plain text, or a file, has nothing on the screen to go by."""
-    to, n = reading
+def read_on(text: str, most: int, reading: tuple) -> int:
+    """Where a reader stands in a long text who scrolled ``reading``: ("", 2) twice down, ("quarter-finals", 2) to the second place
+    that says so, or ("quarter-finals", 2, 1) once down from there. 0: still at the top. A page drawn as one block of plain text, or a file, has nothing on the screen to go by."""
+    (to, n), on = reading[:2], sum(reading[2:])
     if n < 1 or len(text) <= most:
         return 0
     if not to:
@@ -3415,10 +3427,12 @@ def read_on(text: str, most: int, reading: tuple[str, int]) -> int:
         if (nxt := low.find(to.lower(), at + 1)) < 0:
             break
         at = nxt
-    return at if at >= most else 0
+    if at < most:  # it stands in what is shown anyway
+        at, on = most, on - 1
+    return 0 if on < 0 and at == most else max(0, min(at + on * READ_ON_CHARS, max(at, len(text) - READ_ON_CHARS)))
 
 
-def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None, more: int = MORE_CHARS, reading: tuple[str, int] = ("", 0)) -> str:
+def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = None, more: int = MORE_CHARS, reading: tuple = ("", 0)) -> str:
     """The first ``most`` characters, then from further down the whole lines that speak of the task (the rarer the word,
     the sooner) with the lines around them, and what a scroll brought on the screen. On some pages thousands of
     characters of menu come first."""

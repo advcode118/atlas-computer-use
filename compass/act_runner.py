@@ -2525,6 +2525,9 @@ class ActionRunner:
         noop_streak = 0
         pending_spec: tuple[str, tuple, Future] | None = None
         doubts = turn = 0
+        last_items: tuple[Any, ...] | None = None  # the steps of the turn before, and how often they were done running
+        same = 0
+        urged = False  # told to try something before giving up
 
         def doubted(claim: dict[str, Any]) -> str:
             nonlocal doubts
@@ -2700,7 +2703,8 @@ class ActionRunner:
             unnoted = self._note(tab, notes) if (notes := data.pop("keep", None)) else []
             if is_nebius(self.eng.model) and (said := squash(str(data.get("note") or ""))[:160]) and said not in [x for _, x in remarks]:
                 remarks.append((obs_url, said))
-            if data.get("impossible") and turn == 0 and not prefix and is_nebius(self.eng.model):  # open models give up at the first look
+            if data.get("impossible") and not (recorded or prefix or urged) and is_nebius(self.eng.model):  # open models give up before they tried
+                urged = True
                 feedback = f"NOT SO FAST: nothing was tried yet ({str(data['impossible'])[:120]}). Use the page's filters, search box, menus or another page of this site first."
                 continue
             if data.get("impossible"):
@@ -2870,6 +2874,12 @@ class ActionRunner:
                 else:
                     last_noop_sig = None
                     noop_streak = 0
+                same = same + 1 if sig_items == last_items else 1
+                last_items = sig_items
+                if same > 1 and not feedback and is_nebius(self.eng.model):
+                    feedback = (f"THE SAME AGAIN: you have now done these steps {same} times running, and each time the page reacted. Unless you are paging on or "
+                                "counting up, another time will not help: what it opened or changed stands on the page now. Use that (a thing that only PAGE TEXT "
+                                "names is clicked with `el` -1 and its words as `value`), or go another way.")
             if gap:  # the answer is not known yet; what stands in `answer` is only an example of its form
                 comes = lambda _u, t: bool(expected_line(data["expect"], str(data.get("answer") or ""), before_text, t))  # noqa: E731, B023
                 if batch_ok:

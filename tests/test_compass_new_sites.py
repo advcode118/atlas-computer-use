@@ -135,3 +135,31 @@ def test_entries_of_a_menu_without_addresses_are_listed(tmp_path, site, monkeypa
     r = _go(eng, site, "press Kazakhstan and say what was chosen", "/menu")
     assert r.answer == "Kazakhstan" and 'link "Lithuania"' in actor.seen[0] and 'link "Two"' not in actor.seen[0], r.reason
     eng.close()
+
+
+def test_a_link_within_a_long_page_is_read_from_where_it_leads(tmp_path, site, monkeypatch):  # noqa: F811
+    lines = [f"Line {i} of the match report" for i in range(1400)]
+    text = "\n".join(["Quarterfinals (see below)", *lines[:700], "<a name=qf></a>", "Quarterfinals", *lines[700:900], "Argentina 2 England 1", *lines[900:]])
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/plain", ("Report", f"<a href='#qf'>Jump</a><pre>{text}</pre>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Jump"), "")]}, {"steps": [("scroll", None, "down")]}, {"steps": [("scroll", None, "up")]},
+                                 {"steps": [("scroll", None, "down")]}, {"done": True, "answer": "2", "evidence": "Argentina 2 England 1"}])
+    r = _go(eng, site, "give the goals of the winner", "/plain")
+    at = ["Line 705 " in x for x in actor.seen], ["Argentina 2" in x for x in actor.seen]
+    assert r.answer == "2" and at == ([False, True, False, True, False], [False, False, True, False, True]), (r.reason, at)
+    eng.close()
+
+
+def test_giving_up_before_anything_was_tried_is_sent_back_once(tmp_path, site):  # noqa: F811
+    eng, actor = _eng(tmp_path, [{"done": True, "answer": "1999", "evidence": ""}, {"impossible": "not shown"}, {"impossible": "not shown"}])
+    r = _go(eng, site, "when was Marie born?")
+    assert not r.ok and "NOT SO FAST" in actor.seen[2] and len(actor.seen) == 3, r.reason
+    eng.close()
+
+
+def test_the_same_step_again_and_again_is_pointed_out(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/t", ("T", "<h1>T</h1><button onclick=\"m.hidden=!m.hidden;o.textContent+=' word'\">Country</button><p id=m hidden>Kazakhstan: 52</p><p id=o></p>"))
+    press = {"steps": [("click", ("button", "Country"), "")]}
+    eng, actor = _eng(tmp_path, [press, press, press, {"done": True, "answer": "52", "evidence": "Kazakhstan: 52"}])
+    r = _go(eng, site, "what is the number of Kazakhstan?", "/t")
+    assert r.answer == "52" and ["THE SAME AGAIN" in x for x in actor.seen] == [False, False, True, True], r.reason
+    eng.close()
