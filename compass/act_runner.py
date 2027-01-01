@@ -2459,11 +2459,13 @@ class ActionRunner:
         tab.peeked, tab.noted = [], []
         recorded: list[dict] = []
         history: list[str] = []
+        remarks: list[str] = []  # what an open model said at each turn: shown to itself, never to whoever checks or reads
 
-        def so_far(done: list[str] | None = None, but: str = "") -> str:
+        def so_far(done: list[str] | None = None, but: str = "", mine: bool = False) -> str:
             noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + ("" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") for k in tab.noted if k["url"] != but))
             return "DONE SO FAR:\n" + "\n".join((history if done is None else done)[-12:]) + (
-                "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-20:]) if noted else "")
+                "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-20:]) if noted else "") + (
+                "\n\nYOUR REMARKS SO FAR (no proof, but what they say is done need not be done again):\n" + "\n".join(f"- {x}" for x in remarks[-6:]) if mine and remarks else "")
 
         if read_first:  # every saved step was done, only the result is in doubt: that takes a look at the text, no more
             got = self._look(tab, task, hint, trace, meter, deadline)
@@ -2594,7 +2596,7 @@ class ActionRunner:
             if hint:
                 msg.append(hint)
             if history:
-                msg.append(so_far())
+                msg.append(so_far(mine=True))
             if plan:
                 asked = list(itertools.takewhile(lambda x: x[1] == "?", plan))  # noqa: B023
                 msg.append("NOW: a saved route for a task like this did here: " + "; ".join(_describe(s) for s, _ in asked) + ". If that is what is needed next, do the first of these and, at once, those after it that need "
@@ -2664,6 +2666,8 @@ class ActionRunner:
                 trace.turns[-1]["waited"] = True
             if notes := data.pop("keep", None):
                 self._note(tab, notes)
+            if is_nebius(self.eng.model) and (said := squash(str(data.get("note") or ""))[:160]) and said not in remarks:
+                remarks.append(said)
             if data.get("impossible") and turn == 0 and not prefix and is_nebius(self.eng.model):  # open models give up at the first look
                 feedback = f"NOT SO FAST: nothing was tried yet ({str(data['impossible'])[:120]}). Use the page's filters, search box, menus or another page of this site first."
                 continue
@@ -2672,6 +2676,8 @@ class ActionRunner:
                 return {"ok": False, "why": f"impossible: {data['impossible']}"[:300]}
             if data.get("done") and not data.get("steps"):
                 ok, why = self._proven(tab, data, insist=is_nebius(self.eng.model))
+                if not ok and is_nebius(self.eng.model) and (put := self._put_right(tab, data)):
+                    data, ok, self._must_check = put, True, True
                 if ok and (feedback := doubted(data)):
                     continue
                 if ok:
@@ -2739,7 +2745,7 @@ class ActionRunner:
                     f"START: {url}",
                     *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else []),
                     *([hint] if hint else []),
-                    so_far(pred_hist),
+                    so_far(pred_hist, mine=True),
                     *([_render_peeked(tab.peeked, tab.words, str(snap.get("text") or ""))] if tab.peeked else []),
                     render_observation(snap),
                 ]
@@ -3094,7 +3100,8 @@ class ActionRunner:
                                 batch_ok = False
                                 break
                             row = self._do(tab, verb, el, idx, value, trace, el2=el2)
-                if verb not in ("wait", "scroll", "hover") and _page_of(row.get("url_after")) == _page_of(row.get("url_before")):  # it may say something else now
+                if verb not in ("wait", "scroll", "hover") and _page_of(row.get("url_after")) == _page_of(row.get("url_before")) and not (
+                        verb == "goto" and row.get("url_after") != row.get("url_before")):  # it may say something else now; "?city=Oslo" after "?city=Rome" is another page
                     tab.noted = [k for k in tab.noted if _page_of(k["url"]) != _page_of(row.get("url_before"))]
                 history.append(f"- {_describe(row)} -> " + ("ok" if row.get("ok") else f"FAILED: {row.get('error', '')}")
                                + (f"; now at {row['url_after']}" if row.get("url_after") and row.get("url_after") != row.get("url_before") else ""))
@@ -3374,6 +3381,27 @@ class ActionRunner:
             lines, why = several.lines_of({"rows": [[got]]}, "", tab.state()[1], whole_at) if got else ([], "empty")
             if not why and not any((_low(k["name"]), _low(k["answer"]), k["url"]) == (_low(name), _low(got), url) for k in tab.noted):
                 tab.noted.append({"name": name, "answer": got, "line": lines[0][0], "url": url})
+
+    def _put_right(self, tab: Tab, data: dict) -> dict[str, Any] | None:
+        """A right answer in the wrong form: several facts in one line ("Brazil nuts, 702 kcal"), or a number that is the difference or
+        total of two noted facts and no others. In the form asked for it is proven like any, and has to pass the second look."""
+        answer = squash(str(data.get("answer") or ""))
+        if data.get("table") or not answer:
+            return None
+        parts = [x for x in re.split(r"\s*[,;]\s+|\s+and\s+", answer) if x]
+        ways = [{"names": [f"value {i + 1}" if i else "value" for i in range(len(parts))], "rows": [parts]}] if 1 < len(parts) <= 6 else []
+        if re.fullmatch(r"[\d.,]+(?: \w+)?", answer):
+            facts, sums = list(dict.fromkeys(k["answer"] for k in tab.noted if re.search(r"\d", k["answer"]))), {}
+            for how, two in itertools.product(("difference", "total"), itertools.permutations(facts, 2)):
+                with contextlib.suppress(ValueError):
+                    choose.worked(how, list(two), answer)
+                    sums.setdefault((how, frozenset(two)), {"names": ["value 1", "value 2"], "rows": [list(two)], "how": how})
+            ways += list(sums.values()) if len(sums) == 1 else []
+        for table in ways:
+            put = {**data, "table": table}
+            if self._proven(tab, put, insist=True)[0]:
+                return put
+        return None
 
     @staticmethod
     def _noted_value(tab: Tab, v: str) -> str:

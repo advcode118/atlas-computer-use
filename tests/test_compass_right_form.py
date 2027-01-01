@@ -1,0 +1,55 @@
+"""Right answers of open models that were refused for their form, and runs that went to and fro between two pages."""
+import pytest
+
+from benchmarks.actions_v1 import fixture
+from tests.test_compass_keep_facts import _both, _eng, _go, site  # noqa: F401
+
+NUTS = "<h1>Nuts</h1><table><tr><th>Food<th>Fat<th>Energy<th>Selenium</tr><tr><td>Brazil nuts<td>67.8 g<td>702 kcal<td>225</tr><tr><td>Walnuts<td>65 g<td>690 kcal<td>5</tr></table>"
+ROW = {"done": True, "answer": "Brazil nuts, 702 kcal", "evidence": "Brazil nuts 67.8 g 702 kcal 225"}
+
+
+@pytest.mark.parametrize("faults, ok", [((), True), (("another food has more",) * 4, False)])
+def test_several_facts_of_one_line_are_taken_after_a_second_look(tmp_path, site, monkeypatch, faults, ok):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/nuts", ("Nuts", NUTS))
+    eng, actor = _eng(tmp_path, [ROW] * 4)
+    actor.faults = faults
+    r = _go(eng, site, "which nut has the most selenium, and how much energy has it?", "/nuts")
+    assert (r.ok, r.answer) == ((True, ROW["answer"]) if ok else (False, None)) and (actor.checked == 1 if ok else "doubted" in r.reason), r.reason
+    eng.close()
+
+
+def test_a_fact_that_is_on_no_page_is_not_taken(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/nuts", ("Nuts", NUTS))
+    eng, actor = _eng(tmp_path, [{**ROW, "answer": "Brazil nuts, 720 kcal"}] * 2 + [{"impossible": "x"}])
+    assert not _go(eng, site, "which nut has the most selenium, and how much energy has it?", "/nuts").ok and not actor.checked
+    eng.close()
+
+
+def _years(answer, more=()):
+    return _both("Marie", "Irene", {"done": True, "answer": answer, "evidence": "Born: 1897", "keep": ["birth year of Irene = 1897", *more]})
+
+
+@pytest.mark.parametrize("answer, ok", [("30", True), ("31", False)])
+def test_a_difference_of_two_noted_facts_needs_no_other_form(tmp_path, site, answer, ok):  # noqa: F811
+    eng, actor = _eng(tmp_path, [*_years(answer), {"impossible": "x"}])
+    r = _go(eng, site, "how many years was Irene born after Marie?")
+    assert r.ok == ok and not r.learned and bool(actor.checked) == ok and (not ok or r.answer == "30" and "the difference of 1897 and 1867" in actor.claim), r.reason
+    eng.close()
+
+
+def test_a_number_that_two_sums_give_is_not_guessed_at(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/a", ("A", "<h1>A</h1><p>Low: 10</p><p>High: 20</p><p>Top: 30</p><a href=/b>Next</a>"))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/b", ("B", "<h1>B</h1><p>Nothing here</p>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Next"), "")], "keep": ["low = 10", "high = 20", "top = 30"]},
+                                 {"done": True, "answer": "10", "evidence": "Nothing here"}, {"impossible": "x"}])
+    assert not _go(eng, site, "how far apart are they?", "/a").ok and not actor.checked
+    eng.close()
+
+
+def test_pages_that_differ_in_the_query_keep_their_notes_and_the_remarks_are_shown(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/light", ("Light", "<h1 id=c></h1><p id=d></p><script>const o=location.search.includes('Oslo');c.textContent=o?'Oslo':'Rome';d.textContent='Daylight: '+(o?'16:49':'14:07')</script>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("goto", None, f"{site.url}/light?c=Rome")], "keep": ["daylight in Oslo = 16:49"], "note": "Oslo has 16:49, now Rome"},
+                                 {"done": True, "worked": "162", "how": "difference", "of": ["16:49", "14:07"], "evidence": "", "note": "done"}])
+    r = _go(eng, site, "how many minutes longer is the daylight in Oslo than in Rome?", "/light?c=Oslo")
+    assert r.answer == "162" and "- daylight in Oslo = 16:49" in actor.seen[1] and "- Oslo has 16:49, now Rome" in actor.seen[1] and "REMARKS" not in actor.claim, r.reason
+    eng.close()
