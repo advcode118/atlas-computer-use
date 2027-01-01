@@ -94,6 +94,9 @@ const reactClick = e => { for (const k of Object.keys(e)) if (k.startsWith('__re
 const jqClick = e => { try { const q = window.jQuery; const v = q && q._data && q._data(e, 'events'); return !!(v && v.click && v.click.some(h => !h.selector)); }
   catch (err) { return false; } };
 const handled = e => !!(e.onclick || (e._vei && e._vei.onClick) || reactClick(e) || jqClick(e)) && (e.innerText || '').length <= 300;
+// An entry of a menu whose links have no address (Angular keeps the handler to itself, and the style shows no hand). Old anchors have a name or an id.
+const entry = e => e.tagName === 'A' && !e.name && !e.id && e.parentElement.tagName === 'LI' && norm(e.textContent).length <= 60 &&
+  e.parentElement.parentElement.querySelectorAll(':scope > li > a:not([href]):not([name]):not([id])').length > 2;
 // A consent wall often stands in a shadow root, where a plain search of the page does not look. Only what is on top counts.
 const walls = () => { const out = new Set(); for (const y of [innerHeight / 2, innerHeight - 40]) {
     const t = document.elementFromPoint(innerWidth / 2, y); if (t && t.shadowRoot) out.add(t.shadowRoot); } return [...out]; };
@@ -131,7 +134,7 @@ const listedIn = root => { const found = new Set(root.querySelectorAll(INTERACTI
   const plain = root.querySelectorAll('a:not([href]),div,span,li,td,p,b,strong,em,h1,h2,h3,h4,h5,figure,section,article');
   if (plain.length > 6000) return [...found];
   const extra = new Set();
-  for (const e of plain) { if (found.has(e) || !(handled(e) || (hand(e) && !(e.parentElement && hand(e.parentElement))))) continue;
+  for (const e of plain) { if (found.has(e) || !(handled(e) || entry(e) || (hand(e) && !(e.parentElement && hand(e.parentElement))))) continue;
     if (e.closest(INTERACTIVE) || e.closest('label') || [...e.querySelectorAll(INTERACTIVE)].some(vis)) continue;  // a closed list holds its options, hidden
     if (norm(e.innerText) || e.getAttribute('aria-label') || e.getAttribute('title') || (root !== document && norm(slotText(e)))) extra.add(e); }
   for (const e of [...extra]) if ([...extra].some(x => x !== e && e.contains(x))) extra.delete(e);  // the inner one is the button

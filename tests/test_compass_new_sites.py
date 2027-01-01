@@ -125,3 +125,13 @@ def test_a_fact_noted_at_the_same_path_with_another_query_is_given_there(tmp_pat
     r = _go(eng, site, "since when is the older of A and B there?", "/c?a")
     assert r.answer == "2012-12" and "`goto` " in actor.seen[2] and "/c?a" in actor.seen[2], r.reason
     eng.close()
+
+
+def test_entries_of_a_menu_without_addresses_are_listed(tmp_path, site, monkeypatch):  # noqa: F811
+    entries = lambda names, more="": "".join(f"<li><a class=x {more}>{n}</a></li>" for n in names)  # noqa: E731
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/menu", ("Menu", f"<h1>Menu</h1><ul id=m>{entries(['Italy', 'Kazakhstan', 'Lithuania'])}</ul><ul>{entries(['One', 'Two', 'Three'], 'name=n')}</ul><p id=o></p>"
+                                                               "<script>m.addEventListener('click',e=>{o.textContent='Chosen: '+e.target.textContent})</script>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Kazakhstan"), "")]}, {"done": True, "answer": "Kazakhstan", "evidence": "Chosen: Kazakhstan"}])
+    r = _go(eng, site, "press Kazakhstan and say what was chosen", "/menu")
+    assert r.answer == "Kazakhstan" and 'link "Lithuania"' in actor.seen[0] and 'link "Two"' not in actor.seen[0], r.reason
+    eng.close()
