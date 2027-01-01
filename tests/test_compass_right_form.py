@@ -2,6 +2,7 @@
 import pytest
 
 from benchmarks.actions_v1 import fixture
+from compass.act_runner import ActionRunner
 from tests.test_compass_keep_facts import _both, _eng, _go, site  # noqa: F401
 
 NUTS = "<h1>Nuts</h1><table><tr><th>Food<th>Fat<th>Energy<th>Selenium</tr><tr><td>Brazil nuts<td>67.8 g<td>702 kcal<td>225</tr><tr><td>Walnuts<td>65 g<td>690 kcal<td>5</tr></table>"
@@ -51,7 +52,7 @@ def test_pages_that_differ_in_the_query_keep_their_notes_and_the_remarks_are_sho
     eng, actor = _eng(tmp_path, [{"steps": [("goto", None, f"{site.url}/light?c=Rome")], "keep": ["daylight in Oslo = 16:49"], "note": "Oslo has 16:49, now Rome"},
                                  {"done": True, "worked": "162", "how": "difference", "of": ["16:49", "14:07"], "evidence": "", "note": "done"}])
     r = _go(eng, site, "how many minutes longer is the daylight in Oslo than in Rome?", "/light?c=Oslo")
-    assert r.answer == "162" and "- daylight in Oslo = 16:49" in actor.seen[1] and "- Oslo has 16:49, now Rome" in actor.seen[1] and "REMARKS" not in actor.claim, r.reason
+    assert r.answer == "162" and "- daylight in Oslo = 16:49" in actor.seen[1] and "- Oslo has 16:49, now Rome" in actor.seen[1] and "REMARKS" not in actor.seen[0] and "REMARKS" not in actor.claim, r.reason
     eng.close()
 
 
@@ -61,4 +62,29 @@ def test_the_second_look_sees_a_long_list_without_gaps(tmp_path, site, monkeypat
     eng, actor = _eng(tmp_path, [{"done": True, "answer": "89", "evidence": "Bread number 89 89"}])
     _go(eng, site, "what is the highest weight?", "/bread")
     assert "Bread number 300" not in actor.seen[0].replace("\t", " ") and "Bread number 300 900" in actor.claim.replace("\t", " ") and "further down)" not in actor.claim
+    eng.close()
+
+
+@pytest.mark.parametrize("said, text, facts", [
+    ("50 ft", "Max Vehicle Length (ft.): 50", ["50"]), ("50 ft", "Site 50", []), ("50 ft", "Length (ft): 1,500", []), ("50 ft", "shift 50", []),
+    ("Stage 7: Turra - Vella, 28 km, ends Vella", "Stage 7\nTurra - Vella\n28 km", ["Stage 7", "Turra - Vella", "28 km"]),
+    ("Stage 7: Turra - Vella, 28 km", "Stage 7\n" + "x\n" * 40 + "28 km", []), ("Solow, 1924", "Solow", [])])
+def test_what_of_a_note_stands_on_the_page(said, text, facts):
+    assert [f for f, _ in ActionRunner._on_page(said, text)] == facts
+
+
+def test_a_remark_about_the_page_in_front_is_not_shown_back(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/long", ("Long", "<h1>Long</h1><button onclick=\"o.textContent='Done: 7'\">Go</button><p id=o></p>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("button", "Go"), "")], "note": "the panel is closed"}, {"done": True, "answer": "7", "evidence": "Done: 7"}])
+    assert _go(eng, site, "press Go and give the number", "/long").answer == "7" and "the panel is closed" not in actor.seen[1]
+    eng.close()
+
+
+def test_lengths_noted_with_their_unit_make_a_sum(tmp_path, site, monkeypatch):  # noqa: F811
+    for n, v in (("a", 50), ("b", 35)):
+        monkeypatch.setitem(fixture.EXTRA_PAGES, f"/{n}", (n, f"<h1>Site {n}</h1><p>Max length (ft): {v}</p><a href=/b>Next</a>"))
+    eng, _ = _eng(tmp_path, [{"steps": [("click", ("link", "Next"), "")], "keep": ["length of a = 50 ft"]},
+                             {"done": True, "worked": "15", "how": "difference", "of": ["50 ft", "35"], "evidence": "", "keep": ["length of b = 35 ft"]}])
+    r = _go(eng, site, "how many feet longer is a than b?", "/a")
+    assert r.answer == "15", r.reason
     eng.close()
