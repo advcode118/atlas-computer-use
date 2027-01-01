@@ -179,12 +179,15 @@ def _sum(how: str, texts: list[str]) -> tuple[float, str, int, str]:
     return round(sum(nums) if how == "total" else nums[0] - nums[1], places), unit, places, mark
 
 
-def comes_to(how: str, texts: list[str]) -> str:
-    """The difference or total itself, of plain numbers, as the page writes numbers. "" when its unit is a choice (minutes or hours), or it is below 0."""
+def comes_to(how: str, texts: list[str], task: str = "") -> str:
+    """The difference or total itself, of plain numbers, as the page writes numbers. "" when its unit is a choice (minutes or hours), or it is below 0.
+    Times that can only be hours and minutes ("7:59a", "1 h 5 min") come to minutes when that is all the task asks for."""
     try:
         out, unit, places, mark = _sum(how, texts)
     except ValueError:
         return ""
+    if re.search(r"\bmin(?:ute)?s?\b", task, re.I) and not re.search(r"\bh(?:ou)?rs?\b|\bsec(?:ond)?s?\b", task, re.I) and all(_NOON.fullmatch(t.strip()) or _HOURS.fullmatch(t.strip()) for t in texts):
+        unit = "#"
     if not re.fullmatch(rf"[{_MONEY}]?#", unit) or out < 0 or len(texts) < 2 or how == "difference" and len(texts) != 2:
         return ""
     return unit.replace("#", f"{out:.{places}f}".replace(".", mark))

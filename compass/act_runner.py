@@ -3520,16 +3520,13 @@ class ActionRunner:
         if not row.get("ok") or row["verb"] in ("wait", "scroll", "hover", "peek") or spot(row.get("url_after")) != here:
             return
         before = [r for r in recorded if r is not row and r.get("ok")]
-        boxes: dict[Any, list[str]] = {}
-        for r in before:
-            if r.get("verb") in ("fill", "choose"):
-                boxes.setdefault(own(r), []).append(str(r.get("value") or ""))
-        typed, its = row["verb"] in ("fill", "choose"), boxes.get(own(row), [])
-        if (row.get("url_after") != row.get("url_before") or typed and its and _low(its[-1]) == _low(row.get("value"))) and (
+        fills = [(i, own(r), str(r.get("value") or "")) for i, r in enumerate(before) if r.get("verb") in ("fill", "choose")]
+        typed, its = row["verb"] in ("fill", "choose"), [v for _, o, v in fills if o == own(row)]
+        if (row.get("url_after") != row.get("url_before") and urlsplit(row.get("url_after") or "").fragment or typed and its and _low(its[-1]) == _low(row.get("value"))) and (
                 same_text(str(row.get("_text_after") or "")) == row.get("_from")):  # a link to a section, or what the box held already
             return
-        again = row["verb"] not in ("check", "uncheck") and any((r.get("verb"), own(r)) == (row["verb"], own(row)) for r in before)  # "Go", as for the value before
-        put = its if typed else [v for vs in boxes.values() for v in vs[:-1]] if again else []
+        pressed = [i for i, r in enumerate(before) if (r.get("verb"), own(r)) == (row["verb"], own(row)) and row["verb"] not in ("check", "uncheck")]
+        put = its if typed else [v for i, o, v in fills if any(i < p < j for p in pressed for j, o2, _ in fills if o2 == o)]  # "Go", pressed for that value too
         tab.noted = [k for k in tab.noted if spot(k["url"]) != here or any(len(v) > 2 and whole_at(v, k["name"]) >= 0 for v in put)]
         for k in tab.noted:
             k["old"] = k.get("old") or spot(k["url"]) == here
@@ -3578,8 +3575,8 @@ class ActionRunner:
             facts, sums = list(dict.fromkeys(k["answer"] for k in tab.noted if re.search(r"\d", k["answer"]))), {}
             lines = {k["answer"]: _low(k["line"]) for k in tab.noted}
             for how, two in itertools.product(("difference", "total"), itertools.permutations(facts, 2)):
-                if apart and re.search(r"\w", functools.reduce(lambda x, y: x.replace(y, " ", 1), sorted((lines[x] for x in two), key=len, reverse=True), _low(line))):
-                    continue  # more than those two lines was given, or something else
+                if apart and (any(whole_at(lines[x], _low(line)) < 0 for x in two) or re.search(r"\w", functools.reduce(lambda x, y: x.replace(y, " ", 1), sorted((lines[x] for x in two), key=len, reverse=True), _low(line)))):
+                    continue  # not just those two lines, each of them
                 with contextlib.suppress(ValueError):
                     choose.worked(how, list(two), answer)
                     sums.setdefault((how, frozenset(two)), {"names": ["value 1", "value 2"], "rows": [list(two)], "how": how})
@@ -3727,7 +3724,7 @@ class ActionRunner:
                     self._from_note = self._from_note or {"url": live_url}
                 if insist and re.fullmatch(r":[0-5]\d", data["answer"]):  # ":39" between two times
                     data["answer"] = data["answer"][1:]
-                if insist and not data["answer"] and (out := choose.comes_to(how, data["table"]["rows"][0])):  # all there but the sum itself
+                if insist and not data["answer"] and (out := choose.comes_to(how, data["table"]["rows"][0], self._task)):  # all there but the sum itself
                     data["answer"], self._must_check = out, True
                 try:
                     data["table"]["work"] = choose.worked(how, data["table"]["rows"][0], data["answer"])

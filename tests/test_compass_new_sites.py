@@ -39,6 +39,13 @@ def test_what_a_sum_comes_to(how, of, out):
     assert choose.comes_to(how, of) == out
 
 
+@pytest.mark.parametrize("task, of, out", [
+    ("trip duration in minutes", ["7:59a", "7:20a"], "39"), ("how many minutes longer", ["1 h 25 min", "50 min"], "35"), ("how long is the trip", ["7:59a", "7:20a"], ""),
+    ("the time in hours and minutes", ["9:59a", "7:20a"], ""), ("how many minutes longer is the song", ["3:59", "3:20"], ""), ("trip in minutes", ["12:10a", "11:50p"], "")])
+def test_times_come_to_minutes_only_where_the_task_says_so(task, of, out):
+    assert choose.comes_to("difference", of, task) == out
+
+
 def test_a_sum_that_was_left_empty_is_worked_out_and_looked_at(tmp_path, site, monkeypatch):  # noqa: F811
     monkeypatch.setitem(fixture.EXTRA_PAGES, "/f", ("F", "<h1>Families</h1><p>Cats: 70</p><p>Apes: 166</p>"))
     eng, actor = _eng(tmp_path, [{"done": True, "worked": "", "how": "total", "of": ["166", "70"], "evidence": ""}])
@@ -265,6 +272,33 @@ def test_a_line_that_is_nowhere_proves_no_sum_of_other_facts(tmp_path, site, mon
         eng, _ = _eng(tmp_path / str(i), [{"steps": [("click", ("button", "More"), "")]}, {"done": True, "answer": "5", "evidence": line, "keep": ["beds = 3", "baths = 2"]}, {"impossible": "x"}])
         assert not _go(eng, site, "how many floors has it?", "/home").ok
         eng.close()
+
+
+def test_one_line_proves_no_sum_of_two_facts(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/flat-a", ("A", "<h1>Flat A</h1><p>Beds: 3</p><p>Baths: 2</p><a href=/flat-b>Flat B</a>"))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/flat-b", ("B", "<h1>Flat B</h1><p>Beds: 4</p>"))
+    eng, _ = _eng(tmp_path, [{"steps": [("click", ("link", "Flat B"), "")], "keep": ["beds of A = 3", "baths of A = 2"]}, {"done": True, "answer": "5", "evidence": "Beds: 3"}, {"impossible": "x"}])
+    r = _go(eng, site, "how many beds has the flat with fewer beds?", "/flat-a")
+    assert not r.ok, r.answer
+    eng.close()
+
+
+def test_a_bare_link_whose_page_changes_late_outdates_what_was_noted(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/cart4", ("Cart", "<h1>Cart</h1><p id=t>Total: 5</p><p>Shipping: 3</p><a href='#' onclick=\"setTimeout(()=>t.textContent='Total: 10',3000)\">One more</a>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "One more"), "")], "keep": ["total = 5"]}, {"steps": [("wait", None, "3")]}, {"done": True, "worked": "8", "how": "total", "of": ["5", "3"], "evidence": ""}, {"impossible": "x"}])
+    r = _go(eng, site, "what do total and shipping come to after one more?", "/cart4")
+    assert not r.ok and "- total = 5" not in actor.seen[1], r.answer
+    eng.close()
+
+
+def test_a_switch_pressed_before_the_value_was_typed_keeps_nothing(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/shop2", ("Shop", """<h1>Prices</h1><label>Item<input id=i oninput=f()></label><button onclick="c=1-c;f()">Switch currency</button><p id=o></p>
+<script>let c=0;const P={Laptop:[900,800],Mouse:[20,18]},f=()=>{o.textContent=P[i.value]?'Price: '+P[i.value][c]:''}</script>"""))
+    switch, item = {"steps": [("click", ("button", "Switch currency"), "")]}, lambda x: {"steps": [("fill", ("textbox", "Item"), x)]}
+    eng, actor = _eng(tmp_path, [switch, item("Laptop"), {**item("Mouse"), "keep": ["price of Laptop = 800"]}, switch, {"done": True, "worked": "820", "how": "total", "of": ["800", "20"], "evidence": ""}, {"impossible": "x"}])
+    r = _go(eng, site, "what do Laptop and Mouse cost together?", "/shop2")
+    assert not r.ok and "- price of Laptop = " in actor.seen[3] and "- price of Laptop = " not in actor.seen[4], r.answer
+    eng.close()
 
 
 def test_plain_links_in_a_shadow_root_do_not_stop_the_reading(tmp_path, site, monkeypatch):  # noqa: F811
