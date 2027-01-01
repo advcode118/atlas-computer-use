@@ -2679,7 +2679,7 @@ class ActionRunner:
                 return {"ok": False, "why": f"impossible: {data['impossible']}"[:300]}
             if data.get("done") and not data.get("steps"):
                 ok, why = self._proven(tab, data, insist=is_nebius(self.eng.model))
-                if not ok and is_nebius(self.eng.model) and (put := self._put_right(tab, data)):
+                if not ok and is_nebius(self.eng.model) and (put := self._put_right(tab, data, why)):
                     data, ok, self._must_check = put, True, True
                 if ok and (feedback := doubted(data)):
                     continue
@@ -3391,30 +3391,25 @@ class ActionRunner:
 
     @staticmethod
     def _on_page(got: str, text: str) -> list[tuple[str, str]]:
-        """What of a note stands on the page, each with its line: all of it; the number of "50 ft" in a line "Length (ft): 50"; or those
-        parts of "Stage 7: Oslo - Hamar, 28 km" that stand close together."""
+        """What of a note stands on the page, with its line: all of it, or the number of "50 ft" in a line "Length (ft): 50"."""
         lines = [x for x in (squash(x) for x in text.split("\n")) if x]
         if whole := [x for x in lines if whole_at(got, x) >= 0]:
             return [(got, min(whole, key=len))]
-        if (unit := re.fullmatch(r"([-+]?\d[\d.,:'\u2019]*) ([^\W\d_]+)\.?", got)) and (
-                its := [x for x in lines if whole_at(unit[1], x) >= 0 and re.search(rf"(?<![^\W\d_]){re.escape(unit[2])}(?![^\W\d_])", x, re.I)]):
-            return [(unit[1], min(its, key=len))]
-        parts = [x for x in re.split(r"[,:;]\s+", got) if x]
-        for at in range(len(lines)) if len(parts) > 1 else []:
-            near = lines[at:at + several.APART + 1]
-            found = [(p, next((x for x in near if whole_at(p, x) >= 0), "")) for p in parts]
-            if whole_at(parts[0], lines[at]) >= 0 and sum(bool(x) for _, x in found) > 1:
-                return [(p, x) for p, x in found if x]
+        if unit := re.fullmatch(r"([-+]?\d[\d.,:'\u2019]*) ([^\W\d_]+)\.?", got):  # the unit stands right before the number, as in a heading
+            its = [x for x in lines if re.search(rf"(?<![^\W\d_]){re.escape(unit[2])}[\s.:)\]|]{{1,6}}{re.escape(unit[1])}(?![\d.,:]*\d)", x, re.I)]
+            return [(unit[1], min(its, key=len))] if its else []
         return []
 
-    def _put_right(self, tab: Tab, data: dict) -> dict[str, Any] | None:
+    def _put_right(self, tab: Tab, data: dict, why: str) -> dict[str, Any] | None:
         """A right answer in the wrong form: several facts in one line ("Brazil nuts, 702 kcal"), or a number that is the difference or
-        total of two noted facts and no others. In the form asked for it is proven like any, and has to pass the second look."""
+        total of two noted facts and no others. In the form asked for it is proven like any, has to pass the second look, and is never a route."""
         answer = squash(str(data.get("answer") or ""))
-        if data.get("table") or not answer:
+        if data.get("table") or not answer or not why.startswith(("the answer is not in the evidence line", "no evidence line given")):
             return None
+        line, noted = squash(str(data.get("evidence") or "")), {_low(k["answer"]) for k in tab.noted}
+        stands = lambda p: _low(p) in noted or whole_at(p, line) >= 0 and not cuts_a_word(p, line) and not re.search(rf"(?<![\d.,]){re.escape(p)}[.,]\d", line)  # noqa: E731
         parts = [x for x in re.split(r"\s*[,;]\s+|\s+and\s+", answer) if x]
-        ways = [{"names": [f"value {i + 1}" if i else "value" for i in range(len(parts))], "rows": [parts]}] if 1 < len(parts) <= 6 else []
+        ways = [{"names": [f"value {i + 1}" if i else "value" for i in range(len(parts))], "rows": [parts]}] if 1 < len(parts) <= 6 and all(map(stands, parts)) else []
         if re.fullmatch(r"[\d.,]+(?: \w+)?", answer):
             facts, sums = list(dict.fromkeys(k["answer"] for k in tab.noted if re.search(r"\d", k["answer"]))), {}
             for how, two in itertools.product(("difference", "total"), itertools.permutations(facts, 2)):
@@ -3425,6 +3420,7 @@ class ActionRunner:
         for table in ways:
             put = {**data, "table": table}
             if self._proven(tab, put, insist=True)[0]:
+                self._from_note = self._from_note or {"url": self._url(tab)}
                 return put
         return None
 
@@ -3557,6 +3553,11 @@ class ActionRunner:
                                        "facts": [*((k["url"], k["line"]) for k in used), *((live_url, x) for x in here)]}
                     data["table"]["rows"], why, from_peek = rows, "", False
             if (how := data["table"].get("how")) and not why:
+                its = [k for k in tab.noted if any(_low(k["answer"]) == _low(v) for v in data["table"]["rows"][0])]
+                if len({m[1].lower() for k in its if (m := re.fullmatch(r"[\d.,:'\u2019+-]+ ([^\W\d_]+)\.?", k["said"]))}) > 1:
+                    return False, "those two are noted in different units"
+                if any(_page_of(k["url"]) != _page_of(live_url) for k in its):  # it may stand here too, as something else: no route takes it from here
+                    self._from_note = self._from_note or {"url": live_url}
                 try:
                     data["table"]["work"] = choose.worked(how, data["table"]["rows"][0], data["answer"])
                 except ValueError as exc:
