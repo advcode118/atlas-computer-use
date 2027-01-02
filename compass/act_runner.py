@@ -70,6 +70,7 @@ from compass.actions import (
     pinned,
     value_in,
     Trace,
+    _A_DAY,
     _bounded,
     _decoded,
     _key,
@@ -2415,7 +2416,7 @@ class ActionRunner:
     def _read(tab: Tab, skill: dict, text: str, values: dict, by_position: bool, exact: bool,
               before: list[str] | None = None) -> tuple[str | None, str, str]:
         """The answer on the page now, the line it stands on and how it was found; nothing when there is any doubt."""
-        spec = {**(skill.get("answer") or {}), "said": {n.replace(",", "") for n in tab.said_numbers}, "timed": bool(_A_TIME.search(_GAP.sub(" ", skill.get("summary") or "")))}
+        spec = {**(skill.get("answer") or {}), "said": {n.replace(",", "") for n in tab.said_numbers}, "timed": bool(_A_TIME.search(_A_DAY.sub(" ", _GAP.sub(" ", skill.get("summary") or ""))))}
         if spec.get("unit"):  # "300 cubic units" is the whole line: the number is another one, what it counts is not
             got = ActionRunner._read(tab, {**skill, "answer": {k: v for k, v in spec.items() if k != "unit"}}, text, values, by_position, exact, before)
             return (got[0] + spec["unit"], *got[1:]) if got[0] and re.fullmatch(r"\d[\d.,]*", got[0]) else (None, "", "")

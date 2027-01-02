@@ -44,7 +44,7 @@ def _reference(path, q):
 
 
 @pytest.mark.parametrize("pages, task, steps, line, asked", [
-    (_entries, 'When was the entry titled "{title}" first published?', [("fill", "Find", "The Chinese Room Argument"), SEARCH, ("click", "The Chinese Room Argument", "")],
+    (_entries, 'When was the entry titled "{title}" first published? Give it like Mon Jan 1, 2001.', [("fill", "Find", "The Chinese Room Argument"), SEARCH, ("click", "The Chinese Room Argument", "")],
      ("Fri Mar 19, 2004", ENTRIES["The Chinese Room Argument"][1]), [("The Chinese Room Argument", "Fri Mar 19, 2004"), ("Sorites Paradox", "Fri Jan 17, 1997"), ("Two Histories", None)]),
     (_reference, "Which version added the function {title}?", [("fill", "Find", "trim_mean"), SEARCH, ("click", "trim_mean", "")],
      ("1.6.0", "Added in version: 1.6.0"), [("stats.trim_mean", "1.6.0"), ("stats.boschloo_exact", "1.7.0"), ("optimize.direct", None)]),  # its link leads to another one's page
