@@ -8,6 +8,7 @@ import pytest
 from benchmarks.actions_v1 import fixture
 from compass.actions import no_deed
 from compass.browser_use import FallbackOutcome
+from compass.spend import AuthenticationError, BudgetExceeded
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_several import shop  # noqa: F401
 
@@ -95,3 +96,123 @@ def test_an_order_whose_answer_may_not_be_shown_was_still_sent(tmp_path, shop, m
                 fallback_runner=lambda *a, **kw: pytest.fail("started again after an order"))
     eng.close()
     assert len(shop.writes) == 1 and "after sending data" in r.reason
+
+
+QUESTION = "On {}/bills how many days did the longest bill take?"
+
+
+def _sends_and_is_stuck(tmp_path, shop, monkeypatch, asks_for, task=QUESTION, **kw):  # noqa: F811
+    """A search that posts to an address nobody can judge, as on olimex.com, and then no answer."""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/bills", ("Bills", "<h1>Bills</h1><form action=/p method=post><input name=q aria-label=Words><button>Search</button></form>"))
+    handed, actor = [], Actor([CLICK("button", "Search"), OVER, OVER, OVER])
+    actor.asks_for, asked, play = asks_for, [], actor.__call__
+
+    def complete(**k):
+        if k.get("tag") == "act_deed":
+            asked.append(k["messages"][-1]["content"])
+            if isinstance(asks_for, Exception):
+                raise asks_for
+        return play(**k)
+
+    def hand_over(task, url, **k):
+        handed.append(task)
+        return FallbackOutcome(ok=True, answer="245", visited_urls=[], final_url=url, elapsed_s=0.1, model_calls=1, usd=0.0)
+
+    eng = _eng(tmp_path, complete)
+    r = eng.act(task.format(shop.url), f"{shop.url}/bills", fallback_runner=hand_over, commit_approved=True, **kw)
+    eng.close()
+    assert len(shop.writes) == 1
+    return r, handed, asked
+
+
+def test_a_task_that_only_asks_is_handed_over_whatever_was_sent(tmp_path, shop, monkeypatch):  # noqa: F811
+    r, handed, asked = _sends_and_is_stuck(tmp_path, shop, monkeypatch, "answer")
+    assert r.answer == "245" and len(handed) == len(asked) == 1
+    assert "nothing yet" not in asked[0] and "Bills" not in asked[0], "only the user's words are judged, never the page's"
+
+
+@pytest.mark.parametrize("asks_for", ["deed", "", None, "Answer", ["answer"], {"answer": 1}, ValueError("cut off")], ids=str)
+def test_in_doubt_the_task_asks_for_a_deed(tmp_path, shop, monkeypatch, asks_for):  # noqa: F811
+    r, handed, asked = _sends_and_is_stuck(tmp_path, shop, monkeypatch, asks_for)
+    assert not handed and len(asked) == 1 and r.answer is None and "after sending data" in r.reason
+
+
+@pytest.mark.parametrize("task", ["Buy the lamp on {}/bills and tell me the total", "Subscribe to the list on {}/bills. How many readers has it?"])
+def test_a_task_that_begins_with_a_deed_is_not_even_asked_about(tmp_path, shop, monkeypatch, task):  # noqa: F811
+    r, handed, asked = _sends_and_is_stuck(tmp_path, shop, monkeypatch, "answer", task)
+    assert not handed and not asked and "after sending data" in r.reason
+
+
+def test_nobody_is_asked_when_there_is_no_one_to_hand_over_to(tmp_path, shop, monkeypatch):  # noqa: F811
+    r, handed, asked = _sends_and_is_stuck(tmp_path, shop, monkeypatch, "answer", fallback=False)
+    assert not handed and not asked and r.answer is None
+
+
+def test_in_a_session_another_browser_does_not_know_what_was_done(tmp_path, shop, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/bills", ("Bills", "<h1>Bills</h1><form action=/p method=post><button>Search</button></form>"))
+    actor = Actor([CLICK("button", "Search"), OVER, OVER, OVER])
+    actor.asks_for = "answer"
+    eng = _eng(tmp_path, actor)
+    with eng.session(f"{shop.url}/bills", commit_approved=True) as live:
+        r = live.act("What is the total now?", fallback=True, fallback_runner=lambda *a, **kw: pytest.fail("another browser has another basket"))
+    eng.close()
+    assert len(shop.writes) == 1 and "after sending data" in r.reason
+
+
+def test_a_refused_key_still_says_that_something_was_sent(tmp_path, shop, monkeypatch):  # noqa: F811
+    class RefusedAfterSend(Actor):
+        def __call__(self, **kw):
+            if self.calls:
+                raise AuthenticationError("OpenAI HTTP 401: no such key")
+            return super().__call__(**kw)
+
+    monkeypatch.setitem(
+        fixture.EXTRA_PAGES,
+        "/kit",
+        ("Kit", "<h1>Kit</h1><button onclick=\"fetch('/order',{method:'POST'}).then(()=>o.textContent='Thanks')\">Add to basket</button><p id=o></p>"),
+    )
+    eng = _eng(tmp_path, RefusedAfterSend([CLICK("button", "Add to basket")]))
+    try:
+        r = eng.act(
+            f"On {shop.url}/kit what is the total?",
+            f"{shop.url}/kit",
+            commit_approved=True,
+            fallback=True,
+            fallback_runner=lambda *a, **kw: pytest.fail("must not hand over after auth error"),
+        )
+    finally:
+        eng.close()
+    assert len(shop.writes) == 1 and r.answer is None
+    assert r.status == "unsure", f"got status={r.status!r}, reason={r.reason!r}, meta={r.metadata!r}"
+    assert "after sending data" in (r.reason or ""), f"sent warning dropped: reason={r.reason!r}"
+    assert "no_fallback" in (r.metadata or {}), f"no_fallback metadata dropped: {r.metadata!r}"
+
+
+def test_no_money_for_the_question_still_says_that_something_was_sent(tmp_path, shop, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(
+        fixture.EXTRA_PAGES,
+        "/bills",
+        ("Bills", "<h1>Bills</h1><form action=/p method=post><button>Search</button></form>"),
+    )
+    actor = Actor([CLICK("button", "Search"), OVER, OVER, OVER])
+    play = actor.__call__
+
+    def complete(**kw):
+        if kw.get("tag") == "act_deed":
+            raise BudgetExceeded("budget exhausted on act_deed")
+        return play(**kw)
+
+    eng = _eng(tmp_path, complete)
+    try:
+        r = eng.act(
+            f"On {shop.url}/bills how many days did the longest bill take?",
+            f"{shop.url}/bills",
+            commit_approved=True,
+            fallback=True,
+            fallback_runner=lambda *a, **kw: FallbackOutcome(ok=True, answer="245", visited_urls=[], final_url="", elapsed_s=0.1, model_calls=1, usd=0.0),
+        )
+    finally:
+        eng.close()
+    assert len(shop.writes) == 1 and r.answer is None
+    assert r.status == "unsure", f"got status={r.status!r}, reason={r.reason!r}, meta={r.metadata!r}"
+    assert "after sending data" in (r.reason or ""), f"sent warning dropped: reason={r.reason!r}"

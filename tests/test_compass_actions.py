@@ -77,6 +77,8 @@ class Actor:
             read = read if {"answer", "table", "worked"} & set(read) else {}
             return {"json": {"result": {k: read.get(k, "") for k in ("answer", "table", "worked", "how", "of", "evidence") if k in read or k == "evidence"} if read else None},
                     "text": "", "usd": 0.0005, "attempts": 1}
+        if kw.get("tag") == "act_deed":  # in doubt the task asks for a deed
+            return {"json": {"asks_for": getattr(self, "asks_for", "deed")}, "text": "", "usd": 0.0001, "attempts": 1}
         self.calls += 1
         self.seen.append(msg)
         if kw.get("tag") == "act_route":
