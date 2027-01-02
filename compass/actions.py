@@ -239,38 +239,165 @@ const candsOf = e => { const out = []; const t = e.tagName.toLowerCase();
 const boxes = () => every('textarea,input').filter(e => norm(e.value) && e.getClientRects().length &&
   (e.tagName === 'TEXTAREA' || ['text', 'search', 'number', 'tel', 'email', 'url', ''].includes((e.getAttribute('type') || '').toLowerCase())))
   .slice(0, 40).map(e => [nameOf(e) || nearOf(e, '') || e.id || '', norm(e.value).slice(0, 2000), e.readOnly || e.disabled]);
+const _words = e => norm(e.textContent.length > 4000 ? '' : e.innerText || '');
+const _cellOf = e => { const c = e.closest('td,th,[role=cell],[role=gridcell]'), r = c && c.parentElement; if (!r) return null; const all = [...r.children], at = all.indexOf(c);
+  const top = (e.closest('table,[role=table],[role=grid]') || r.parentElement).querySelector('tr,[role=row]');
+  const head = top && top !== r && top.children.length === all.length && at ? _words(top.children[at]) : '';
+  return [at ? _words(all[0]) : '', head].map(x => x.slice(0, 60)).filter(Boolean).join(', '); };
+const _cardOf = (e, says) => { const body = document.body; let first = '', p = above(e);
+  for (let k = 0; p && p !== body && k < 7; k++, p = above(p)) { if (p.textContent.length > 1500) break;
+    const names = sel => [...p.querySelectorAll(sel)].filter(h => /\p{L}{2}/u.test(_words(h)) && low(_words(h)) !== says);
+    const before = xs => xs.filter(h => e.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_PRECEDING).pop();
+    const heads = names('h1,h2,h3,h4,h5,h6'), h = before(heads) || heads[0] || before(names('a[href]')); if (h) return _words(h).slice(0, 80);
+    first = first || (p.innerText || '').split('\n').map(norm).find(x => /\p{L}{2}/u.test(x) && low(x) !== says) || ''; }
+  return first.slice(0, 80); };
 // What only a picture, a symbol or a tooltip says ("4.6 out of 5 stars", "Not included", the date behind "3 weeks ago"), and
 // what it stands beside: the row and column of a table, else the heading of its card.
 const signs = () => { const out = [], seen = new Set(), body = document.body; if (!body) return out;
   const plainName = /^(?:image|img|icon|logo|photo|picture|thumbnail|avatar|banner|placeholder|decorative|item|product|poster|cover|arrow|chevron.*)$|\.(?:png|jpe?g|svg|webp|gif)$/i;
-  const words = e => norm(e.textContent.length > 4000 ? '' : e.innerText || '');
-  const cellOf = e => { const c = e.closest('td,th,[role=cell],[role=gridcell]'), r = c && c.parentElement; if (!r) return null; const all = [...r.children], at = all.indexOf(c);
-    const top = (e.closest('table,[role=table],[role=grid]') || r.parentElement).querySelector('tr,[role=row]');
-    const head = top && top !== r && top.children.length === all.length && at ? words(top.children[at]) : '';
-    return [at ? words(all[0]) : '', head].map(x => x.slice(0, 60)).filter(Boolean).join(', '); };
-  const cardOf = (e, says) => { let first = '', p = above(e);
-    for (let k = 0; p && p !== body && k < 7; k++, p = above(p)) { if (p.textContent.length > 1500) break;
-      const names = sel => [...p.querySelectorAll(sel)].filter(h => /\p{L}{2}/u.test(words(h)) && low(words(h)) !== says);
-      const before = xs => xs.filter(h => e.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_PRECEDING).pop();
-      const heads = names('h1,h2,h3,h4,h5,h6'), h = before(heads) || heads[0] || before(names('a[href]')); if (h) return words(h).slice(0, 80);
-      first = first || (p.innerText || '').split('\n').map(norm).find(x => /\p{L}{2}/u.test(x) && low(x) !== says) || ''; }
-    return first.slice(0, 80); };
   for (const e of every('[role=img],img[alt],svg,[title]:not(iframe),[aria-label]:not(iframe):not(a):not(button):not(input):not(select):not(textarea):not([role]),time[datetime]').slice(0, 1500)) {
     if (out.length >= 150) break;
     if (e.matches(INTERACTIVE) && !e.matches('img') || PLACED.has(e.shadowRoot)) continue;
-    const text = e.tagName === 'IMG' || e.tagName === 'svg' ? '' : words(e), time = e.tagName === 'TIME';
+    const text = e.tagName === 'IMG' || e.tagName === 'svg' ? '' : _words(e), time = e.tagName === 'TIME';
     if (/[\p{L}\p{N}]/u.test(text) && !(time || e.tagName === 'ABBR')) continue;  // it says something itself
     const own = e.tagName === 'svg' ? [...e.children].find(c => c.tagName === 'title') : null;
     const says = norm(e.getAttribute('aria-label') || (own && own.textContent) || e.getAttribute('title') || e.getAttribute('alt') || (time && e.getAttribute('datetime')) || '');
     if (!/[\p{L}\p{N}]/u.test(says) || says.length > 120 || plainName.test(says) || low(says) === low(text)) continue;
     if (time && (/\d{4}/.test(text) || !/\d{4}/.test(says))) continue;
     if (e.closest('a,button,[role=button],[role=link],[aria-hidden=true],nav') || !e.getClientRects().length || !shownNow(e)) continue;
-    let at = cellOf(e) || cardOf(e, low(says)); if (time) at = norm(at.replace(text, ''));
-    if (!at) { const h = every('h1'); at = h.length === 1 ? words(h[0]).slice(0, 80) : ''; }
+    let at = _cellOf(e) || _cardOf(e, low(says)); if (time) at = norm(at.replace(text, ''));
+    if (!at) { const h = every('h1'); at = h.length === 1 ? _words(h[0]).slice(0, 80) : ''; }
     if (!at) continue;
     const line = low(at + '|' + says);
     if (seen.has(line) || low(at).includes(low(says)) || LOWTEXT(says)) continue;
     seen.add(line); out.push([at, says]); }
+  return out; };
+// Notes shown only when hovering over an element: CSS :hover rules that reveal a hidden non-interactive note, and
+// aria-describedby pointing to a hidden role=tooltip. Closed menus, modals, hidden errors and page traps stay unread.
+const hoverNotes = () => { const out = [], body = document.body; if (!body) return out;
+  const CHROME = 'nav,[role=navigation],[role=menu],[role=menubar]';
+  const NO_TIP = '[role=menu],[role=menubar],[role=listbox],[role=dialog],[role=alertdialog],[role=tabpanel],[role=tree],[role=alert],dialog,form,nav,template,script,style,noscript';
+  const ACT = 'a,button,input,select,textarea,form,[role=button],[role=link],[role=menuitem],[role=option],[role=tab],[role=checkbox],[role=radio],[onclick],[role=menu],[role=listbox]';
+  const NO_TRIG = new Set(['HTML', 'BODY', 'MAIN', 'HEADER', 'FOOTER', 'NAV', 'FORM', 'TABLE', 'TBODY', 'THEAD', 'TFOOT', 'UL', 'OL', 'DIALOG', 'SECTION', 'ARTICLE']);
+  const BLOCK = new Set(['BR', 'DIV', 'P', 'LI', 'TR', 'DT', 'DD', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'BLOCKQUOTE']);
+  const splitTop = (s, ch) => { const res = []; let d = 0, q = '', a = 0;
+    for (let i = 0; i < s.length; i++) { const c = s[i];
+      if (q) { if (c === '\\') i++; else if (c === q) q = ''; continue; }
+      if (c === '"' || c === "'") { q = c; continue; }
+      if (c === '(' || c === '[') d++; else if (c === ')' || c === ']') d = Math.max(0, d - 1);
+      else if (!d && c === ch) { res.push(s.slice(a, i)); a = i + 1; } }
+    res.push(s.slice(a)); return res; };
+  const parseHover = raw => { const s = raw.trim(); if (!s.includes(':hover') || /::|:(?:before|after)\b/i.test(s)) return null;
+    let d = 0, q = '', at = -1;
+    for (let i = 0; i < s.length; i++) { const c = s[i];
+      if (q) { if (c === '\\') i++; else if (c === q) q = ''; continue; }
+      if (c === '"' || c === "'") { q = c; continue; }
+      if (c === '(' || c === '[') d++; else if (c === ')' || c === ']') d = Math.max(0, d - 1);
+      else if (!d && s.startsWith(':hover', i) && !/[a-z0-9_-]/i.test(s[i + 6] || '')) { if (at >= 0) return null; at = i; i += 5; } }
+    if (at < 0) return null;
+    const plain = s.slice(0, at) + s.slice(at + 6); let j = at; d = 0; q = '';
+    for (; j < plain.length; j++) { const c = plain[j];
+      if (q) { if (c === '\\') j++; else if (c === q) q = ''; continue; }
+      if (c === '"' || c === "'") { q = c; continue; }
+      if (c === '(' || c === '[') d++; else if (c === ')' || c === ']') d = Math.max(0, d - 1);
+      else if (!d && (c === ' ' || c === '\t' || c === '\n' || c === '>' || c === '+' || c === '~')) break; }
+    const trigSel = plain.slice(0, j).trim(), rest = plain.slice(j).trim(); if (!trigSel || !rest) return null;
+    const comb = ['>', '+', '~'].includes(rest[0]) ? rest[0] : ' ', tail = comb === ' ' ? rest : rest.slice(1).trim();
+    return tail ? { trigSel, comb, fullSel: plain } : null; };
+  if (!window.__compassHoverCache) try { Object.defineProperty(window, '__compassHoverCache', { value: new WeakMap() }); } catch (_) {}
+  const cache = window.__compassHoverCache;
+  const sheetRules = ss => { let rules; try { rules = ss.cssRules; } catch (_) { return []; }
+    const len = rules ? rules.length : 0, tlen = ss.ownerNode && ss.ownerNode.tagName === 'STYLE' ? (ss.ownerNode.textContent || '').length : -1;
+    const hit = cache && cache.get(ss); if (hit && hit.len === len && hit.tlen === tlen) return hit.items;
+    const items = [];
+    const walk = (list, media, sup) => { for (const r of list || []) {
+      if (r.type === 1) { const sel = r.selectorText; if (!sel || !sel.includes(':hover')) continue;
+        const st = r.style, vis_ = st.visibility === 'visible', disp = !!(st.display && st.display !== 'none'), op = !!(st.opacity && parseFloat(st.opacity) > 0);
+        if (!vis_ && !disp && !op) continue;
+        const flags = { vis: vis_, disp, op, visImp: st.getPropertyPriority('visibility') === 'important', dispImp: st.getPropertyPriority('display') === 'important',
+          opImp: st.getPropertyPriority('opacity') === 'important', box: !!(st.width || st.height || st.maxHeight || st.left || st.top || st.right || st.bottom || st.transform), media, sup };
+        for (const p of splitTop(sel, ',')) { const h = parseHover(p); if (h) items.push(Object.assign(h, flags)); }
+      } else if (r.cssRules) walk(r.cssRules, r.type === 4 && r.conditionText ? [...media, r.conditionText] : media, r.type === 12 && r.conditionText ? [...sup, r.conditionText] : sup); } };
+    walk(rules, [], []);
+    if (cache) cache.set(ss, { len, tlen, items });
+    return items; };
+  const findTrig = (tip, item) => { try {
+    if (item.comb === ' ' || item.comb === '>') { for (let p = tip.parentElement; p && p !== body; p = p.parentElement) if (p.matches(item.trigSel)) return p; return null; }
+    for (let b = tip; b && b !== body; b = b.parentElement) {
+      if (item.comb === '+') { const s = b.previousElementSibling; if (s && s.matches(item.trigSel)) return s; }
+      else for (let s = b.previousElementSibling; s; s = s.previousElementSibling) if (s.matches(item.trigSel)) return s; }
+  } catch (_) {} return null; };
+  const ancShown = tip => { for (let p = tip.parentElement; p && p !== document.documentElement; p = p.parentElement || hostOf(p)) {
+    const cs = getComputedStyle(p); if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse' || parseFloat(cs.opacity) === 0) return false; } return true; };
+  const goodTrig = trig => { if (!trig || trig === body || NO_TRIG.has(trig.tagName) || !vis(trig)) return false;
+    if (trig.closest(CHROME) || trig.closest('[aria-hidden=true]')) return false;
+    const r = trig.getBoundingClientRect(); if (r.width > 800 || r.height > 150 || r.width * r.height > 80000) return false;
+    if (!/^H[1-6]$/.test(trig.tagName) && trig.querySelector('h1,h2,h3,table,form,nav,article,section,main')) return false;
+    return norm(trig.innerText || '').length <= 120; };
+  const goodTip = tip => !tip.closest(CHROME) && !tip.matches(NO_TIP) && !tip.matches(ACT) && !tip.querySelector(ACT);
+  const tipLines = root => { const lines = []; let cur = '';
+    const flush = () => { const s = norm(cur); if (s) lines.push(s); cur = ''; };
+    const walk = n => { if (n.nodeType === 3) { cur += n.data; return; } if (n.nodeType !== 1) return; const t = n.tagName;
+      if (t === 'BR' || t === 'HR') { flush(); return; } if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(t)) return;
+      if (n !== root) { if (n.hidden || n.getAttribute('aria-hidden') === 'true') return; const cs = getComputedStyle(n);
+        if (cs.display === 'none' || n.style.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return; }
+      const blk = n !== root && BLOCK.has(t); if (blk) flush(); for (const c of n.childNodes) walk(c); if (blk) flush(); };
+    walk(root); flush(); return lines; };
+  const ownerOf = (trig, tip, says) => { const own = norm(trig.innerText || '') || norm(trig.getAttribute('aria-label') || '') ||
+      norm(([...trig.querySelectorAll('img[alt]:not([alt=""])')].find(i => !tip.contains(i)) || {}).alt || '');
+    let base = _cellOf(trig);
+    if (!base) { let link = '', first = '', p = above(trig);
+      for (let k = 0; p && p !== body && k < 7; k++, p = above(p)) { if (p.textContent.length > 1500) break;
+        const names = sel => [...p.querySelectorAll(sel)].filter(h => !tip.contains(h) && !h.closest(CHROME) && /\p{L}{2}/u.test(_words(h)) && low(_words(h)) !== low(says));
+        const before = xs => xs.filter(h => trig.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_PRECEDING).pop();
+        const heads = names('h1,h2,h3,h4,h5,h6'), h = before(heads) || heads[0]; if (h) { base = _words(h).slice(0, 80); break; }
+        if (!link) { const a = before(names('a[href]')); if (a) link = _words(a).slice(0, 80); }
+        first = first || (p.innerText || '').split('\n').map(norm).find(x => /\p{L}{2}/u.test(x) && low(x) !== low(says)) || ''; }
+      if (!base) { const hs = every('h1,h2,h3,h4,h5,h6').filter(h => vis(h) && !tip.contains(h) && !h.closest(CHROME));
+        const pre = hs.filter(h => trig.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_PRECEDING).pop();
+        const h1 = every('h1').filter(vis), h2 = every('h2').filter(vis);
+        const h = pre || (h1.length === 1 && h1[0]) || (h2.length === 1 && h2[0]);
+        base = (h ? _words(h).slice(0, 80) : '') || link || first.slice(0, 80); } }
+    if (own && /[\p{L}\p{N}]/u.test(own) && own.length <= 80 && !(base && low(base).includes(low(own))))
+      return base && low(own) !== low(base) ? (base + ', ' + own).slice(0, 100) : own;
+    return base || own; };
+  const seen = new Set(), seenTips = new Set();
+  const emit = (trig, tip) => { if (out.length >= 40 || seenTips.has(tip) || !goodTrig(trig) || !goodTip(tip) || !ancShown(tip)) return;
+    const cs = getComputedStyle(tip); if (parseFloat(cs.fontSize) < 4 || cs.clip === 'rect(0px, 0px, 0px, 0px)' || cs.clipPath === 'inset(50%)') return;
+    const lines = tipLines(tip); if (!lines.length || lines.length > 8) return;
+    const joined = lines.join(' '); if (joined.length > 400 || !/[\p{L}\p{N}]/u.test(joined)) return;
+    const at = ownerOf(trig, tip, joined); if (!at) return;
+    seenTips.add(tip);
+    for (const ln of lines) { if (out.length >= 40) break; if (!/[\p{L}\p{N}]/u.test(ln) || low(ln) === low(at) || LOWTEXT(ln)) continue;
+      const k = low(at + '|' + ln); if (seen.has(k)) continue; seen.add(k); out.push([at, ln]); } };
+  const byTip = new Map();
+  const scanRoot = root => { const sheets = [...(root.styleSheets || []), ...(root.adoptedStyleSheets || [])];
+    for (const ss of sheets) for (const it of sheetRules(ss)) {
+      if (it.media.some(m => !matchMedia(m).matches) || it.sup.some(c => !CSS.supports(c))) continue;
+      let els; try { els = [...root.querySelectorAll(it.fullSel)].slice(0, 150); } catch (_) { continue; }
+      for (const tip of els) { const trig = findTrig(tip, it); if (!trig) continue;
+        let m = byTip.get(tip); if (!m) { m = new Map(); byTip.set(tip, m); }
+        const cur = m.get(trig) || { vis: false, disp: false, op: false, visImp: false, dispImp: false, opImp: false, box: false };
+        cur.vis ||= it.vis; cur.disp ||= it.disp; cur.op ||= it.op; cur.visImp ||= it.visImp; cur.dispImp ||= it.dispImp; cur.opImp ||= it.opImp; cur.box ||= it.box;
+        m.set(trig, cur); } } };
+  scanRoot(document); for (const r of roots()) scanRoot(r);
+  for (const [tip, byTrig] of byTip) { const cs = getComputedStyle(tip);
+    const hDisp = cs.display === 'none', hVis = cs.visibility === 'hidden' || cs.visibility === 'collapse', hOp = parseFloat(cs.opacity) === 0;
+    if (!hDisp && !hVis) continue;
+    for (const [trig, info] of byTrig) {
+      if (hDisp && (!info.disp || tip.style.display === 'none' && !info.dispImp)) continue;
+      if (hVis && (!info.vis || tip.style.visibility === 'hidden' && !info.visImp)) continue;
+      if (hOp && (!info.op || tip.style.opacity !== '' && parseFloat(tip.style.opacity) === 0 && !info.opImp)) continue;
+      if (!hDisp && !info.box) { const tr = tip.getBoundingClientRect(); if (!tip.getClientRects().length || tr.width < 1 || tr.height < 1 || tr.left < -1000 || tr.top < -1000) continue; }
+      emit(trig, tip); if (seenTips.has(tip)) break; } }
+  for (const trig of every('[aria-describedby]').slice(0, 500)) {
+    if (out.length >= 40) break; if (!vis(trig)) continue;
+    const rn = trig.getRootNode();
+    for (const id of (trig.getAttribute('aria-describedby') || '').trim().split(/\s+/)) {
+      const tip = id && rn.getElementById ? rn.getElementById(id) : null;
+      if (!tip || tip.getAttribute('role') !== 'tooltip') continue;
+      const cs = getComputedStyle(tip); if (cs.display !== 'none' && cs.visibility !== 'hidden' && cs.visibility !== 'collapse') continue;
+      emit(trig, tip); } }
   return out; };
 const shownNow = e => { const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.opacity !== '0'; };
 const LOWTEXT = says => lineCount().has(low(says));  // a line of the page says it already
@@ -523,7 +650,7 @@ OBSERVE_JS = "([start, words, mark = true]) => {" + _PRELUDE + r"""
   if (text.length > %d && scrollY > 0) { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const r = document.createRange(); let n;
     while ((n = w.nextNode()) && screen.length < 200) { const t = norm(n.data); if (t.length < 4) continue; r.selectNodeContents(n);
       const b = r.getBoundingClientRect(); if (b.height && b.bottom > 0 && b.top < innerHeight) screen.push(t); } }
-  return { url: location.href, title: document.title, els, text: text.slice(0, %d), chrome_text: chrome_text.slice(0, %d), full: text.length, boxes: boxes(), signs: signs(), screen, alerts, visuals, viewport };
+  return { url: location.href, title: document.title, els, text: text.slice(0, %d), chrome_text: chrome_text.slice(0, %d), full: text.length, boxes: boxes(), signs: signs(), notes: hoverNotes(), screen, alerts, visuals, viewport };
 }""" % (MAX_ELEMENTS, TEXT_CHARS, PAGE_CHARS, PAGE_CHARS)
 
 # The lines in the blocks around an element: one of them may be the thing the task names. An element that is the only one
@@ -595,7 +722,7 @@ MEND_JS = """() => { const own = k => /\\[native code\\]/.test(Function.prototyp
     if (!f.isConnected) document.documentElement.appendChild(f);
     window[k] = f.contentWindow[k]; mended = true; }
   f.remove(); return mended; }"""
-STATE_JS = "() => {" + _PRELUDE + " return [location.href, pageText(), boxes(), signs()]; }"
+STATE_JS = "() => {" + _PRELUDE + " return [location.href, pageText(), boxes(), signs(), hoverNotes()]; }"
 
 # The element as it is now (an earlier step in the same batch may have renamed it: "Cart, empty" -> "Cart, 1 item").
 SPEC_JS = "(i) => {" + _PRELUDE + r"""
@@ -1699,6 +1826,11 @@ def _sign_lines(signs: list) -> list[str]:
     return [f"Picture {json.dumps(squash(at), ensure_ascii=False)}: {squash(says)}" for at, says in signs]
 
 
+def _note_lines(notes: list) -> list[str]:
+    """What hover notes say, as lines of the page: ``Hover note "Blue Kettle": Weight: 1.2 kg``."""
+    return [f"Hover note {json.dumps(squash(at), ensure_ascii=False)}: {squash(says)}" for at, says in notes]
+
+
 _FRAME_ANCHOR_JS = r"""fe => {
   if (!document.body || !document.body.contains(fe)) return null;
   const seen = n => { const p = n.parentElement; return /\S/.test(n.data) && p && !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(p.tagName) && p.getClientRects().length > 0; };
@@ -2235,7 +2367,7 @@ class Tab:
         """Collect an observation on ``tab``. With ``mark=False``, performs a pure read-only snapshot without touching
         ``data-compass-i`` / ``data-compass-v`` DOM attributes, ``self._idx_frame``, or ``self._visual_leases``."""
         obs = tab.evaluate(OBSERVE_JS, [0, self.words, mark])
-        held, signs = obs.pop("boxes", []), obs.pop("signs", [])
+        held, signs, notes = obs.pop("boxes", []), obs.pop("signs", []), obs.pop("notes", [])
         if mark:
             self._idx_frame = {}
         nxt = (obs["els"][-1]["i"] + 1) if obs.get("els") else 0
@@ -2259,13 +2391,16 @@ class Tab:
                 framed.append((f, sub["text"][:TEXT_CHARS]))
             held += sub.get("boxes") or []
             signs += sub.get("signs") or []
+            notes += sub.get("notes") or []
         if framed:
             obs["text"], on_screen = _with_frames(obs.get("text") or "", framed)
             for ftext in on_screen:
                 obs.setdefault("screen", []).extend([ln for ln in _lines(ftext) if len(ln) >= 4][:40])
         says = _sign_lines(signs)  # those about the task come first, like the boxes: a long page is cut at the end
         about = [x for x in says if any(w.startswith(t) or t.startswith(w) for w in self.words for t in re.findall(r"[^\W_]{4,}", _low(x)))][:12]
-        obs["text"] = "\n".join([*self._box_lines(held), *about, obs.get("text") or "", *[x for x in says if x not in about][:60]])
+        hover = _note_lines(notes)
+        about_hover = [x for x in hover if any(w.startswith(t) or t.startswith(w) for w in self.words for t in re.findall(r"[^\W_]{4,}", _low(x)))][:12]
+        obs["text"] = "\n".join([*self._box_lines(held), *about, *about_hover, obs.get("text") or "", *[x for x in says if x not in about][:60], *[x for x in hover if x not in about_hover][:40]])
         obs["words"] = self.words
         if self.dialogs:
             obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
@@ -2335,18 +2470,19 @@ class Tab:
 
     def state(self) -> tuple[str, str]:
         def work(tab):
-            url, text, held, signs = tab.evaluate(STATE_JS)
+            url, text, held, signs, notes = tab.evaluate(STATE_JS)
             framed: list[tuple[Any, str]] = []
             for f in self._frames(tab):
                 try:
-                    _, more, sub, says = f.evaluate(STATE_JS)
+                    _, more, sub, says, fnotes = f.evaluate(STATE_JS)
                 except Exception:  # noqa: BLE001
                     continue
                 if more and more.strip():
                     framed.append((f, more))
                 held += sub
                 signs += says
-            parts = self._box_lines(held) + [_with_frames(text, framed)[0]] + _sign_lines(signs)
+                notes += fnotes
+            parts = self._box_lines(held) + [_with_frames(text, framed)[0]] + _sign_lines(signs) + _note_lines(notes)
             parts += [f"Dialog: {m}" for m in self.dialogs]
             own, older = self._just_fetched(tab)
             return url, "\n".join(x for x in [*own, *parts, *older] if x)
@@ -4658,6 +4794,8 @@ def said_in_heads(spec: dict[str, Any], heads: list, kind: str, values: dict[str
 def inline_fact(spec: dict[str, Any], task: str, params: dict[str, str]) -> list[str] | None:
     """The label right before a number in a longer line, and its unit, when the task asks for just that ("Calories:586cal
     (29%)Carbohydrates:9g"). The facts around it differ from page to page."""
+    if str(spec.get("pre") or "").startswith(("Hover note ", "Picture ")):
+        return None
     label = re.search(_FACT_START + r"([^\W\d_]+(?: [^\W\d_]+){0,2}):\s*$", spec.get("pre") or "")
     number = re.fullmatch(r"\d[\d.,]*\s*([^\W\d_]{0,6}|%)", spec.get("answer") or "")
     return [label.group(1), number.group(1)] if label and number and names_it(label.group(1), task, params) else None

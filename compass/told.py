@@ -201,7 +201,7 @@ def view(
         text = "\n".join(
             ln for ln in raw_text.split("\n")
             if (low_ln := _low(ln)) not in in_chrome
-            or ln.startswith(("Box ", "Picture ", "Dialog: "))
+            or ln.startswith(("Box ", "Picture ", "Hover note ", "Dialog: "))
             or ":" in ln
             or bool(_NEAR_INFO.search(ln))
             or bool(_KEEP_CHROME_LINE.search(ln))

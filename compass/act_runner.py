@@ -151,7 +151,7 @@ ACT_SYSTEM = """You operate a web browser to complete the user's task on a live 
 - `steps`: the next actions, in order, at most 6. Batch steps that stay on the same page (fill several fields, then click the button). A step that opens another page must be the last one. Verbs: click, double_click, right_click, fill (value = text to type; it replaces what is there; a date or time as the task writes it, also for a box or button that opens a calendar; a slider's number), choose (value = the option's label, in a select or in anything that opens a list; in a list that takes several, each further choose adds one), check, uncheck, press (value = a key such as Enter; el = the field, or -1), goto (value = a full address on this site; el = -1), hover (shows a menu), scroll (el = -1 and value "down" or "up" for one screen, or value = text to bring into view; or el = an element to bring into view), back (el = -1), switch_tab (value = a tab number from TABS; el = -1), close_tab (el = -1), upload (el = a file input or the button that opens the file box; value = a file path given in the task), drag (el = what to drag; value = the number of the element to drop it on, or the exact visible text of the place), wait (value = seconds, at most 5; el = -1), click_at (LAST RESORT for `<canvas>`/visual widgets listed under VISUAL REGIONS when no numbered DOM control covers it; el = -1, value = "x,y" viewport coordinates inside the listed rect). keep (el = -1; when the task needs values from several pages: notes one that this page shows before you leave it; value = "name = the value as the page shows it", such as "price of Blue Tee = $18.50"; put the values it goes by in `params`), peek (el = -1; read-only parallel check of 2 to 10 same-site links shown now when you must compare or inspect several item pages: value = comma-separated element numbers, e.g. "12,13,14"; their excerpts appear on the next turn without leaving this page). A click that opens a new tab moves there by itself. Alerts and confirms are accepted; what they said shows as a "Dialog:" line.
 - Use only element numbers shown now. Do exactly what the task asks and nothing else: never submit, buy, delete, post or change anything the task did not ask for. Use only credentials given in the task, or shown on the page for that purpose.
 - `then` is one of: intermediate `steps` only (`{"steps":[...]}` when more turns remain and there is no `expect`/`last`/`params` to record yet); closing `steps` with `expect`, `answer`, `last`, and `params`; the result (`answer`/`table`/`worked`), only when the PAGE TEXT shown now proves the task is complete; or `impossible`.
-- The result: `answer` is only the value the task asks you to report, as it appears on the page (e.g. "$18.50", "Welcome back, alice!"; never a sentence of your own), and `evidence` is the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing. What a text box holds that you did not type is a line too (Box "Result": 42); `evidence` is that whole line, `answer` what the box holds. Picture "Blue Kettle": Sold out is what a picture, a symbol or a tooltip beside that name says; it is a line as well.
+- The result: `answer` is only the value the task asks you to report, as it appears on the page (e.g. "$18.50", "Welcome back, alice!"; never a sentence of your own), and `evidence` is the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing. What a text box holds that you did not type is a line too (Box "Result": 42); `evidence` is that whole line, `answer` what the box holds. Picture "Blue Kettle": Sold out is what a picture, a symbol or a tooltip beside that name says; Hover note "Blue Kettle": Weight: 1.2 kg is a note shown on hover for that thing; both are lines as well.
 """ + several.HELP + """ When a table is asked for, `expect` stays "".
 - `expect`: fill this in whenever your steps should finish the task: the line the page will then show that proves it. It is checked against the real page: right saves a turn, wrong costs nothing. If you know the result (a message, a price shown now), give the exact line and put the result in `answer`. If not, put {answer} where the unknown value goes, beside the words such a page shows with it ("Cart total: {answer}", "SKU {answer}"), and put a made-up example of its form in `answer` ("$0.00"). "" only when your steps do not finish the task or you cannot guess the words.
 - `last`: true when nothing is left to do after your steps but read the result off the page they lead to (a search that opens the thing itself, a filter, a sum). Someone then reads it without you, so say it whenever it holds. false when you must still choose something on the next page.
@@ -188,7 +188,7 @@ READ_SYSTEM = """You read the result of a browser task whose steps have just bee
 
 - `result`: only when PAGE TEXT proves that exactly this task is complete: the right page or thing, with every choice the task names. If anything is missing, still loading, or in doubt, null: someone will then look at the page itself.
 - `answer`: only the value the task asks to report, as it appears on the page (e.g. "$18.50", "Welcome back, alice!"; never a sentence of your own).
-- `evidence`: the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing. A line like Box "Result": 42 is what a text box on the page holds. Picture "Blue Kettle": Sold out is what a picture, a symbol or a tooltip beside that name says; it is a line as well.
+- `evidence`: the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing. A line like Box "Result": 42 is what a text box on the page holds. Picture "Blue Kettle": Sold out is what a picture, a symbol or a tooltip beside that name says; Hover note "Blue Kettle": Weight: 1.2 kg is a note shown on hover for that thing; both are lines as well.
 """ + several.HELP
 
 READ_SCHEMA = _obj(result={"anyOf": [{"type": "null"}, _obj(answer=_TEXT, evidence=_TEXT), _obj(table=several.SCHEMA, evidence=_TEXT),
@@ -2511,7 +2511,18 @@ class ActionRunner:
             got = tab.read_cross(row, col) if row and col else None
             return (got, f"{row} | {col}: {got}", "beside") if got else (None, "", "")
         every: list[str] = []
-        answer, line = read_answer(spec, text, values, start_text=tab.start_text, every_one=every)
+        if "{*:head}" in str(spec.get("pre") or ""):
+            tag = str(spec.get("head_note") or "")
+            heads = [squash(t) for k, t in tab.heads() if squash(t) and (not tag or k == tag)][:1 if tag else 4]
+            got_head = []
+            for h in heads:
+                cand = {**spec, "pre": spec["pre"].replace("{*:head}", json.dumps(h, ensure_ascii=False)[1:-1])}
+                a, ln = read_answer(cand, text, values, start_text=tab.start_text, every_one=every)
+                if a is not None:
+                    got_head.append((a, ln))
+            answer, line = got_head[0] if got_head else (None, "")
+        else:
+            answer, line = read_answer(spec, text, values, start_text=tab.start_text, every_one=every)
         el = fill_in(spec.get("el") or {}, values)
         gaps = lambda *xs: set(re.findall(r"\{(\w+)(?::\w+)?\}", " ".join(str(x or "") for x in xs)))  # noqa: E731
         acting = acting_params({**skill, "answer": {}})
@@ -4389,6 +4400,14 @@ class ActionRunner:
                 answer_spec[k] = re.sub(r"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?=, )", lambda m: m[0] if _low(m[0]) in _low(task) else "{*:day}", answer_spec[k])
         if not under and not answer_spec.get("section") and (over := named_over(got["evidence"], out.get("final_text") or "", task, params)):
             answer_spec["over"] = over
+        if answer_spec["kind"] == "pattern" and (m := re.match(r'^Hover note ("(?:[^"\\]|\\.)*"):\s*', answer_spec.get("pre") or "")):
+            owner = json.loads(m.group(1))
+            if "{" not in owner:
+                top_heads = [(tag, squash(t)) for tag in ("H1", "H2") if (t := next((x for k, x in out.get("heads") or [] if k == tag and squash(x)), ""))]
+                if hit := next(((tag, h) for tag, h in top_heads if _low(owner) == _low(h) or _low(owner).startswith(_low(h) + ", ")), None):
+                    rest_owner = json.dumps(owner[len(hit[1]):], ensure_ascii=False)[1:-1]
+                    answer_spec["pre"] = f'Hover note "{{*:head}}{rest_owner}": ' + answer_spec["pre"][m.end():]
+                    answer_spec["head_note"] = hit[0]
         return answer_spec, under
 
     def _several(self, out: dict, task: str, params: dict[str, str]) -> dict[str, Any]:
