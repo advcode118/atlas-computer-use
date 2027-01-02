@@ -198,7 +198,7 @@ NO_VERDICT = ("the check of it came to no end. See that every box and setting of
 CHECK_SYSTEM = """Another model was given a browser task and has claimed an answer. Check that answer against what is shown: the TASK, what was DONE and NOTED, and the PAGE TEXT it was read from.
 Go through what the task asks, part by part: the right thing (the winner, not the runner-up), the right row, column, date, unit and period, and for a count, rank, highest or lowest, every item in turn. ITS RANK, COUNTED, where given, is exact for the rows of that table: an answer that it speaks against is a fault.
 What an earlier page showed is not shown to you: take what was done there as done, unless this page speaks against it. Different wording, formatting or units that say the same are no fault.
-"(further down)" and "(more text below)" in PAGE TEXT are gaps. When a highest, lowest, rank or count is claimed and the list that shows it stands in PAGE TEXT with a gap, that is a fault: say that the list has to be sorted, filtered or read whole with `pick`. A list that stood on an earlier page is no fault: it was read there.
+"(further down)" and "(more text below)" in PAGE TEXT are gaps. When a highest, lowest, rank or count is claimed and the list that shows it stands in PAGE TEXT with a gap, that is a fault: say that the list has to be sorted, filtered or read whole with `pick`. Not so where ITS RANK, COUNTED, tells the place that the task asks for: every row of the table was counted, also those in a gap. Then do not count again; see only that the table is the right one and has no further pages. A list that stood on an earlier page is no fault: it was read there.
 `check`: that going-through, short. `fault`: what is wrong, in one sentence, or "" when nothing shown speaks against the answer."""
 RULE_SYSTEM = """A browser task asks for something out of a list. Code read the whole list, compared every row exactly and chose by the RULE. Do not check its reading or comparing. Judge only whether that rule is what the TASK asks for:
 the same order (highest or lowest), the same place ("the second highest" is only the one in place 2, never the first), the same number of things, the right column, and every other condition of the task either in the rule or already met by what was DONE, such as a filter that was set, or by the page itself.
@@ -3432,7 +3432,7 @@ class ActionRunner:
                     break
                 # Shift-left target integrity guard: before step 0 touches a control, verify the DOM didn't reorder or swap it.
                 prefetched_live: dict[str, Any] | None = None
-                if step_pos == 0 and el is not None and verb in ("click", "check", "uncheck", "choose"):
+                if step_pos == 0 and el is not None and not el.get("plain") and verb in ("click", "check", "uncheck", "choose"):  # one named by its text was found just now
                     with contextlib.suppress(Exception):
                         prefetched_live = tab.live_spec(idx)
                     drift = tab.element_drift(el, idx, live=prefetched_live)
@@ -3509,8 +3509,8 @@ class ActionRunner:
             pass
         if el.get("frame"):
             spec["frame"] = el["frame"]
-        if el.get("plain"):
-            spec["plain"] = True
+        if el.get("plain"):  # known by what it says, whatever label it has besides
+            spec.update(plain=True, name=el.get("name"))
         try:
             for _ in range(5):
                 hits = [int(x) for x in tab.probe(spec).get("idx") or [] if str(x).isdigit()]
