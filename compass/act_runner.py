@@ -4366,9 +4366,9 @@ class ActionRunner:
             notes.update({"confirm": out["confirm"]} if out.get("confirm") else {})
             return result("approval_required", "approval_required", reason=f"APPROVAL_REQUIRED: {out.get('why')}", trace=trace)
         trace.outcome = trace.outcome or "failed"
-        if trace.sent or (tab is not None and tab.sent):
-            # something was already sent: starting again elsewhere could do it twice
-            notes["no_fallback"] = "data was already sent in this run"
+        if tab is None and trace.sent or tab is not None and (tab.did or not set(trace.sent) <= set(tab.sent)):
+            # something may have been done: starting again elsewhere could do it twice. A search, a filter or a visitor count is no deed
+            notes["no_fallback"] = "data was already sent in this run" + (f": {tab.did[0]}" if tab is not None and tab.did else "")
             return result("unsure", "unsure", reason=f"stopped after sending data: {out.get('why')}", trace=trace)
         return self._fallback_or_fail(task, url, trace, fallback, fallback_runner, meter, deadline, notes, result,
                                       reason=str(out.get("why") or "compass could not finish"), learn=learn, tab=tab)

@@ -695,6 +695,7 @@ def _guard_for(web: Web, refused: list | None = None):
                 web._allowed(request.url, waiting=lambda: _yield_to_page(request),
                              most_s=25.0 if request.is_navigation_request() else 4.0)
             except PageError:
+                web.__dict__.setdefault("unsent", set()).add(request)
                 return route.abort()
         if web._approved and web._stops is not None and (web._acted or request.method.upper() != "GET") and not (
                 request.method.upper() == "GET" and _in_frame(request) or _other_site(request) and _STATISTICS.search(urlsplit(request.url).path)) and web._stops(request):
