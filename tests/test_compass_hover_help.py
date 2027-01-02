@@ -157,3 +157,16 @@ def test_giving_up_with_a_note_unread_is_sent_back_once(tmp_path, site, monkeypa
         assert _go(eng, site, "what is the difficulty of problem 79?", "/problem=79").answer == answer, name
         assert ("has a note that only shows on hover" in actor.seen[1]) is (name != "has read it") and len(actor.seen) == len(turns)
         eng.close()
+
+
+def test_a_day_asked_for_in_figures_is_proven_by_the_same_day_in_words(tmp_path, site, monkeypatch):  # noqa: F811
+    for n, day in (("150", "Friday, 13th April 2007, 10:00 pm"), ("151", "Friday, 27th April 2007, 10:00 pm"), ("152", "Friday, 04/05/2007")):
+        monkeypatch.setitem(fixture.EXTRA_PAGES, f"/problem/{n}", (f"Problem {n}", f"<h1>Problem {n}</h1><p>Published on {day}</p>"))
+    say, line = "on what date was problem {} published? Answer as YYYY-MM-DD.", "Published on Friday, 13th April 2007, 10:00 pm"
+    wrong, right = ({"done": True, "answer": x, "evidence": line, "params": {"n": "150"}} for x in ("2007-04-14", "2007-04-13"))
+    eng, actor = _eng(tmp_path, [wrong, right, {"impossible": "x"}, {"impossible": "x"}])
+    assert _go(eng, site, say.format(150), "/problem/150").answer == "2007-04-13" and "the answer is not in the evidence line" in actor.seen[1]
+    r = _go(eng, site, say.format(151), "/problem/151")
+    assert (r.answer, r.model_calls) == ("2007-04-27", 0), r.metadata
+    assert _go(eng, site, say.format(152), "/problem/152").answer not in ("2007-05-04", "2007-04-05")  # which of the two days it is, nobody can tell
+    eng.close()
