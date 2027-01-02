@@ -4047,15 +4047,34 @@ COVERABLE = ("click", "press", "fill", "choose", "check", "uncheck")  # what a c
 NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, where nothing else is numbered
 
 
+def listed_for_another(steps: list[dict], i: int) -> bool:
+    """Was what step ``i`` showed only a list for the value typed before it (Rembrandt's paintings, which came in while "Filters"
+    was opened)? For another value it never shows again; then the next step says whether this one worked."""
+    step, after = steps[i], steps[i].get("after") or {}
+    nxt = steps[i + 1] if i + 1 < len(steps) else {}
+    return step["verb"] in ("click", "press") and bool(after.get("appear")) and not after.get("url") and not any("{" in x for x in after["appear"]) and \
+        any("{" in str(s.get("value") or "") for s in steps[:i] if s["verb"] in ("fill", "choose")) and \
+        nxt.get("verb") in ("click", "check", "choose", "fill") and bool((nxt.get("target") or {}).get("name")) and \
+        not any(s.get(k) for s in (step, nxt) for k in ("sends", "commits", "asks"))
+
+
+def brings(tab: Tab, step: dict, values: dict[str, str], before_text: str, text: str) -> bool:
+    """Is the thing that ``step`` needs on the page now, and was it not there before?"""
+    name = _low(fill_in(step["target"]["name"], values))
+    new = {_low(x) for x in _lines(text)} - {_low(x) for x in _lines(before_text)}
+    return bool(name) and name in new and bool(tab.resolve(fill_in(step["target"], values)).get("ok"))
+
+
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
              prev: dict | None = None, cleared: bool = False,
-             on_miss: Callable[[Tab, dict], None] | None = None) -> tuple[bool, str, dict]:
+             on_miss: Callable[[Tab, dict], None] | None = None, then: dict | None = None) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
 
     ``branches``: the same step as saved in other routes, with other outcomes (a wrong password lands somewhere else
     than a right one). When the page shows one of those outcomes instead, ``info["branch"]`` says which.
     ``landed``: the page a link was last followed to, as recorded and as it is now. ``prev``: the step before this one.
+    ``then``: the step after this one, given when what this one showed was a list for the value typed first.
     """
     verb = step["verb"]
     info: dict[str, Any] = {}
@@ -4203,6 +4222,9 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                 if check_after(b, u, t, values, ids_follow, before_text):
                     hit.append(j)
                     return True
+            if then and brings(tab, then, values, before_text, t):
+                info["how"] = "brought what the next step needs"
+                return True
             # a banner is dealt with once its button is gone: what shows then may be another advert each time
             return banner and not tab.resolve(spec).get("ok")
         # Enter in a box that offers as one types does nothing until its offers are in: once more, then

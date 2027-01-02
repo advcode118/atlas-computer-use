@@ -112,6 +112,7 @@ from compass.actions import (
     turned_away,
     route_skill,
     run_step,
+    listed_for_another,
     mirrored,
     is_title,
     names_page,
@@ -1968,6 +1969,7 @@ class ActionRunner:
                             pick_miss = _on_miss
                     do = functools.partial(run_step, tab, values=values, check=True, branches=[a["steps"][i] for a in twins],
                                            ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None,
+                                           then=skill["steps"][i + 1] if not exact and listed_for_another(skill["steps"], i) else None,
                                            cleared=bool(step.get("commits")))  # yes was said to these before the start
                     try:
                         ok, why, info = do(step, on_miss=pick_miss)
