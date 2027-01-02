@@ -4377,10 +4377,10 @@ class ActionRunner:
         # A value that steers no step ("the second book") cannot be another one on a replay. It stays in the saved task as a
         # plain word, so the route serves every task that has the same word there. Never for anything like a password.
         idle = {n: v for n, v in params.items() if n not in acting_params(skill) and n not in (base_values or {})}
-        if lost := {n for n, v in idle.items() if n in (out.get("params") or {}) and not value_in(task, {n: v})}:  # "oral", where the task says "orally": no other task could give it
-            return self._learn(task, url, site, key, {**out, "params": {n: v for n, v in out["params"].items() if n not in lost}}, base_values=base_values, replaces=replaces, fixed=fixed)
+        # "oral", where the task says "orally": it is that word which the next task has to say too
+        in_words = {n: w[0] for n, v in idle.items() if len(v) > 2 and not value_in(task, {n: v}) and len(w := list({x for x in re.findall(r"\w+", _low(task)) if _low(v) in x})) == 1}
         # but one that the page of the answer says, and the start did not, tells whose page it is ("Sweden" of a skier): another one's says another
-        shown = {n: v for n, v in idle.items() if n not in secret and not _PRIVATE.search(n) and re.fullmatch(r"[^\W\d_][^\d_]{2,}", v) and value_in(str(out.get("final_text") or ""), {n: v}) and not (
+        shown = {n: v for n, v in idle.items() if n not in secret and n not in in_words and not _PRIVATE.search(n) and re.fullmatch(r"[^\W\d_][^\d_]{2,}", v) and value_in(str(out.get("final_text") or ""), {n: v}) and not (
             steps and not moved and value_in(str(out.get("start_text") or ""), {n: v}))} if acting_params(skill) and not out.get("table") else {}
         if shown:
             skill["shown"] = shown
@@ -4388,7 +4388,7 @@ class ActionRunner:
         if idle and fixed is None and not secret & set(idle) and not any(_PRIVATE.search(n) for n in idle):
             return self._learn(task, url, site, key, out, base_values=base_values, replaces=replaces, fixed=idle)
         if fixed:
-            skill["fixed"] = sorted(fixed.values())
+            skill["fixed"] = sorted(in_words.get(n) or v for n, v in fixed.items())
         self.eng.store.save_action_skill(skill, replaces=replaces)
         spans = spans_for(task, params)
         if spans is not None:

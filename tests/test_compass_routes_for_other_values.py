@@ -157,7 +157,7 @@ def test_the_row_of_another_code_has_its_link_under_another_name(tmp_path, site)
     assert "answer" not in acts.start(task.format(code="ZZZZ"), f"{url}/", values={"code": "ZZZZ"})  # its link does not say the code
 
 
-def test_a_value_that_the_task_does_not_have_is_none_of_its_values(tmp_path, site):  # noqa: F811
+def test_a_value_that_the_task_says_in_another_form_is_one_of_its_words(tmp_path, site):  # noqa: F811
     pages = {n: f"<h1>{n}</h1><p>{n}, oral route</p><p>Daily dose: {d}</p>" for n, d in (("Trospium", "40 mg"), ("Tizanidine", "12 mg"))}
     url = site(lambda path, q: FORM if path == "/" else pages[q["q"]])
     actor = Actor([{"steps": [("fill", ("textbox", "Find"), "Trospium"), ("click", ("button", "Search"), "")], "params": {"drug": "Trospium", "way": "oral"}},
@@ -166,6 +166,8 @@ def test_a_value_that_the_task_does_not_have_is_none_of_its_values(tmp_path, sit
     assert eng.act(ask.format("Trospium"), f"{url}/", fallback=False).learned
     r = eng.act(ask.format("Tizanidine"), f"{url}/", fallback=False)
     assert (r.answer, r.model_calls) == ("12 mg", 0), (r.reason, r.metadata)
+    actor.turns += [{"impossible": "not this one"}]
+    assert eng.act("What is the daily dose of Tizanidine taken rectally?", f"{url}/", fallback=False).answer is None
 
 
 @pytest.mark.parametrize("opens, right", [(True, True), (False, False)])
