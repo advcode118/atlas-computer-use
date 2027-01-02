@@ -3937,9 +3937,10 @@ class ActionRunner:
         for name, value in list(params.items()):  # "9 January 2027" of "5 to 9 January 2027" is no value of its own
             if name not in self._given and any(fields.span(d) and _low(value) in _low(d) and _low(value) != _low(d) for d in dates_in(task)):
                 del params[name]
-        for n, said in enumerate(d for d in dates_in(task) if not any(_low(d) in _low(v) for v in params.values())):
+        known_vals = [*(values or {}).values(), *params.values()]
+        for n, said in enumerate(d for d in dates_in(task) if not any(_low(d) in _low(v) for v in known_vals)):
             params[f"date{n or ''}"] = said  # "tomorrow": what was typed for it is worked out again each time
-        for n, said in enumerate(t for t in times_in(task) if not any(_low(t) in _low(v) for v in params.values())):
+        for n, said in enumerate(t for t in times_in(task) if not any(_low(t) in _low(v) for v in known_vals)):
             params[f"time{n or ''}"] = said
         if not table and "title" not in params and answer and answer in evidence and (
                 title := title_beside({"kind": "pattern", "pre": templatize(evidence.partition(answer)[0], known_values := {**(values or {}), **params})}, task, known_values)):
@@ -4267,6 +4268,11 @@ class ActionRunner:
             return False  # "next Friday" was typed as a date that is another one next week
         if compared_pages(skill):
             return False  # another page of the same kind was inspected, or a kept fact ignored: another one may win next time
+        # A value that became no gap anywhere ("oral" inside "orally") is no param: leave it out of params, shown and fixed.
+        gaps = set(re.findall(r"\{(\w+)(?::\w+)?\}", json.dumps([skill["summary"], skill["start_url"], skill["steps"], skill["answer"]])))
+        if ghost := {n for n in params if n not in gaps and n not in (base_values or {}) and n not in secret}:
+            return self._learn(task, url, site, key, {**out, "params": {k: v for k, v in (out.get("params") or {}).items() if k not in ghost}},
+                               base_values=base_values, replaces=replaces, fixed=fixed)
         # A value that steers no step ("the second book") cannot be another one on a replay. It stays in the saved task as a
         # plain word, so the route serves every task that has the same word there. Never for anything like a password.
         idle = {n: v for n, v in params.items() if n not in acting_params(skill) and n not in (base_values or {})}

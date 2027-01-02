@@ -84,3 +84,25 @@ def test_a_day_that_is_not_certain_is_good_for_once(tmp_path, shop, page, on):  
         r = _go(eng, shop, "/trains", "find the trains for next Wednesday and tell me how many there are")
         assert r.answer == "46" and r.model_calls > 0 and not r.learned
     eng.close()
+
+
+def test_a_repaired_date_route_still_works_for_other_dates(tmp_path, shop, page):  # noqa: F811
+    from tests.test_compass_route_match import Router
+
+    page("/events", """<label>Start <input id=d></label><label>At <input id=t></label><button onclick="
+        const y = d.value.slice(-4); o.innerText = (y === '2014' ? 'Earliest: ' : 'First: ') + y + '-' + t.value">Find</button><p id=o></p>""")
+    turns = [{"steps": [("fill", ("textbox", "Start"), "01/01/2015"), ("fill", ("textbox", "At"), "09:00"), ("click", ("button", "Find"), "")],
+              "last": True, "params": {"start_date": "01/01/2015", "at": "09:00"}},
+             {"read": {"answer": "2015-09:00", "evidence": "First: 2015-09:00"}},
+             {"read": {"answer": "2014-10:00", "evidence": "Earliest: 2014-10:00"}},
+             {"read": {"answer": "2013-11:00", "evidence": "First: 2013-11:00"}}]
+    eng = _eng(tmp_path, Router(turns, {"values": ["11:00", "01/01/2013"], "same": True}))
+    assert _go(eng, shop, "/events", "find the event on 01/01/2015 at 09:00").answer == "2015-09:00"
+    r = _go(eng, shop, "/events", "find the event on 01/01/2014 at 10:00")
+    assert r.answer == "2014-10:00" and r.source == "action_repair", r.metadata
+    skill = eng.store.all_action_skills()[0]
+    assert set(skill["params"]) == {"start_date", "at"} and not skill.get("fixed"), skill
+    r = _go(eng, shop, "/events", "check the 01/01/2013 11:00 event")
+    assert r.answer == "2013-11:00" and r.metadata["route"] == "related", r.metadata
+    eng.close()
+

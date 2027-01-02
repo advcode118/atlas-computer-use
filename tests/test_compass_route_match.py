@@ -324,3 +324,27 @@ def test_what_is_picked_for_another_question_is_not_saved_in_the_route(tmp_path,
         assert r.answer == answer, r.metadata
     assert actor.choices
     eng.close()
+
+
+def test_a_word_inside_another_word_is_no_param(tmp_path, shop, page):  # noqa: F811
+    page("/ddd", """<input id=q aria-label="Drug"><button onclick="location='/ddd?n=' + encodeURIComponent(q.value)">Search</button><div id=o></div><script>
+        const n = new URLSearchParams(location.search).get('n'), x = {trospium: ['40 mg', '5 mg'], tizanidine: ['12 mg', '2 mg'], betahistine: ['24 mg', '8 mg']}[(n || '').toLowerCase()];
+        if (x) o.innerHTML = `<h1>${n}</h1><p>Note: O is oral, P is parenteral</p><p>DDD (O): ${x[0]}</p><p>DDD (P): ${x[1]}</p>`</script>""")
+    first = [{"steps": [("fill", ("textbox", "Drug"), "trospium"), ("click", ("button", "Search"), "")], "last": True, "params": {"drug": "trospium", "route": "oral"}},
+             {"read": {"answer": "40 mg", "evidence": "DDD (O): 40 mg"}}]
+    actor = Router(first + [{"read": {"answer": "24 mg", "evidence": "DDD (O): 24 mg"}}, {"impossible": "not oral"}, {"read": {"answer": "2 mg", "evidence": "DDD (P): 2 mg"}}],
+                   {"values": ["betahistine"], "same": True}, {"route": "-1"}, {"values": ["tizanidine"], "same": True})
+    eng = _eng(tmp_path, actor)
+    assert eng.act("what is the DDD of trospium taken orally?", f"{shop.url}/ddd", fallback=False).answer == "40 mg"
+    skill = eng.store.all_action_skills()[0]
+    assert skill["params"] == ["drug"] and not skill.get("shown") and not skill.get("fixed"), skill
+    r = eng.act("what is the DDD of tizanidine taken orally?", f"{shop.url}/ddd", fallback=False)
+    assert r.answer == "12 mg" and r.source == "action_template_replay", r.metadata
+    r = eng.act("what daily dose of betahistine by mouth?", f"{shop.url}/ddd", fallback=False)
+    assert r.answer == "24 mg" and r.metadata["route"] == "related", r.metadata
+    # The route learned for "taken orally" must never answer "taken parenterally" by itself.
+    r = eng.act("what is the DDD of tizanidine taken parenterally?", f"{shop.url}/ddd", fallback=False)
+    assert not r.ok and r.answer is None, r.metadata
+    r = eng.act("what is the DDD of tizanidine taken parenterally?", f"{shop.url}/ddd", fallback=False)
+    assert r.answer == "2 mg" and r.metadata["route"] == "related", r.metadata
+    eng.close()
