@@ -601,6 +601,20 @@ def without(answer: str, left_out: list[str] | None) -> str:
     return answer
 
 
+def _numbers_in(line: str) -> list[str]:
+    """Each whole number of a line. Not the 50 of "-50", nor the 52 of "B52"."""
+    return re.findall(r"(?<![\w.,+\u2212-])\d+(?:[.,]\d+)*(?![\w])", line)
+
+
+_A_SIZE = re.compile(r"\(?N ?U ?(?:[x\u00d7*] ?N ?U ?){1,2}\)? ?U".replace("N", r"\d+(?:[.,]\d+)?").replace("U", r"([^\W\d_]{1,11}|[\"\u2033\u2032'])?"), re.I)
+
+
+def _one_side_each(a: str, b: str) -> bool:
+    """Are both sizes in the same unit ("(98 x 28)mm", "100 x 90 mm")? Then one number of each may be added up. Not "98 mm" and "10 cm", nor "1:30"."""
+    units = [{u.lower() for u in m.groups() if u} if (m := _A_SIZE.fullmatch(squash(x))) else None for x in (a, b)]
+    return None not in units and units[0] == units[1] and len(units[0]) < 2
+
+
 def _over_lines(answer: str, evidence: str, text: str) -> bool:
     """Is the answer two or three whole lines right after each other ("Karsten", "WARHOLM"), with the evidence among them or next to them?"""
     lines = [_low(x) for x in text.split("\n") if _low(x)]
@@ -1032,6 +1046,7 @@ class ActionRunner:
         self.download_dir = download_dir
         self._task = ""
         self._said_twice: set[str] = set()  # answers that were called into question once
+        self._to_take_apart: list[str] = []  # noted values of more than one number ("98 x 28 mm"), of which it was asked for the single ones
         self._from_note: dict[str, Any] | None = None  # a fact of an earlier page that the answer takes
         self._must_check = False  # the answer counts only with a second look at it
         self._sent_back = False  # to the page where the answer was noted
@@ -2660,7 +2675,7 @@ class ActionRunner:
                values: dict | None = None, hint: str = "", read_first: bool = False, fresh_if_unread: bool = False, other_asked: str = "",
                like: dict | None = None) -> dict[str, Any]:
         self._task, tab.words, tab.brisk = task, task_words(task), False
-        self._said_twice, self._from_note, self._sent_back = set(), None, False
+        self._said_twice, self._from_note, self._sent_back, self._to_take_apart = set(), None, False, []
         if not prefix:
             tab.kept = []
         tab.peeked, tab.noted, tab.looks = [], [], []
@@ -3747,14 +3762,23 @@ class ActionRunner:
         return []
 
     @staticmethod
-    def _numbers_of_lines(tab: Tab, data: dict, url: str, text: str) -> list[tuple[str, str]]:
+    def _numbers_of_lines(tab: Tab, data: dict, url: str, text: str, apart: list[str] | None = None) -> list[tuple[str, str]]:
         """(page, line) of each quoted line, if the numbers to add up are several of a line: every one has a place of its own in those lines,
         and each line is on the page or was noted. [] when not. Which of a line's numbers count was a choice: no route."""
         said = [x for x in {_low(x): squash(x) for x in str(data.get("evidence") or "").split("\n")}.values() if x]
         known = [*((url, squash(x)) for x in text.split("\n")), *((k["url"], k["line"]) for k in tab.noted)]
+        if not said:  # asked for the single numbers of two noted values, it gives those and not the values again
+            said, known = apart or [], [(k["url"], k["answer"]) for k in tab.noted]
         facts = [next(((u, x) for u, x in known if x and _low(x) == _low(line)), None) for line in said]
-        left = Counter(n for line in said for n in re.findall(r"(?<![\w.,+\u2212-])\d+(?:[.,]\d+)*(?![\w])", line))
+        left = Counter(n for line in said for n in _numbers_in(line))
         return facts if facts and None not in facts and not Counter(data["table"]["rows"][0]) - left else []
+
+    @staticmethod
+    def _adds_up(numbers: list[str], answer: str) -> bool:
+        with contextlib.suppress(ValueError):
+            choose.worked("total", numbers, answer)
+            return True
+        return False
 
     def _put_right(self, tab: Tab, data: dict, why: str) -> dict[str, Any] | None:
         """A right answer in the wrong form: several facts in one line ("Brazil nuts, 702 kcal"), or a number that is the difference or
@@ -3789,6 +3813,13 @@ class ActionRunner:
                     choose.worked(how, list(two), answer)
                     sums.setdefault((how, frozenset(two)), {"names": ["value 1", "value 2"], "rows": [list(two)], "how": how})
             ways += list(sums.values()) if len(sums) == 1 else []
+            if not sums and not cut:  # the longer sides of "98 x 28 mm" and "100 x 90 mm": one number of each
+                two = {(x, y, a, b) for a, b in itertools.combinations(facts, 2) if _one_side_each(a, b) and (apart or not line or whole_at(a, line) >= 0 or whole_at(b, line) >= 0)
+                       for x, y in itertools.product(_numbers_in(a), _numbers_in(b)) if self._adds_up([x, y], answer)}
+                if len(two) == 1:
+                    (*singles, a, b), = two
+                    self._to_take_apart, data = [a, b], {**data, "evidence": ""}
+                    ways = [{"names": ["value 1", "value 2"], "rows": [list(singles)], "how": "total"}]
         for table in ways:
             put = {**data, "table": table}
             if self._proven(tab, put, insist=True)[0]:
@@ -3924,7 +3955,7 @@ class ActionRunner:
                     self._from_note = {"url": (used or [{"url": live_url}])[0]["url"], "urls": list(dict.fromkeys(k["url"] for k in used)),
                                        "facts": [*((k["url"], k["line"]) for k in used), *((live_url, x) for x in here)]}
                     data["table"]["rows"], why, from_peek = rows, "", False
-            if why and insist and data["table"].get("how") == "total" and (facts := self._numbers_of_lines(tab, data, live_url, live_text)):  # "2:1" and "3:2": four numbers of two lines
+            if why and insist and data["table"].get("how") == "total" and (facts := self._numbers_of_lines(tab, data, live_url, live_text, self._to_take_apart)):  # "2:1" and "3:2": four numbers of two lines
                 self._from_note, self._must_check, why, from_peek = {"url": facts[0][0], "urls": list(dict.fromkeys(u for u, _ in facts)), "facts": facts}, True, "", False
             if (how := data["table"].get("how")) and not why:
                 its = [k for k in tab.noted if any(_low(k["answer"]) == _low(v) for v in data["table"]["rows"][0])]
@@ -3941,6 +3972,7 @@ class ActionRunner:
                 except ValueError as exc:
                     row, told = data["table"]["rows"][0], f"sum {_low(data['answer'])}"
                     if how == "total" and any(len(re.findall(r"\d+", v)) > 1 for v in row) and ("like the others" in str(exc) or "more than one number" in str(exc)):
+                        self._to_take_apart = list(row) if len(row) == 2 and _one_side_each(*row) else []
                         return False, f"{exc}. {ONE_BY_ONE}"
                     if not insist or len(row) != 2 or how != "difference" or "how far apart" not in str(exc):
                         return False, str(exc)
