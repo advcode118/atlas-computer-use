@@ -57,10 +57,10 @@ def test_boxes_are_not_cut_for_links(site):  # noqa: F811
     def page(path, q):
         rows = "".join(f"<tr><td>Town {n}, county of example region</td>" + "".join(f"<td><a href='/pay/schedule/2025/very/long/path/for/town-{n}/{k}?ref={'x' * 50}'>({k} file)</a></td>" for k in ("Web", "PDF")) + "</tr>"
                        for n in range(90))
-        return (f"<a href='/home'>Home</a><form><input aria-label=Search><select aria-label='Jump to'><option>All</option><option>Pinewick</option></select><button>Go</button></form>"
+        return (f"<a href='/home'>Home</a> <a href='/page/2'>Next page</a><form><input aria-label=Search><select aria-label='Jump to'><option>All</option><option>Pinewick</option></select><button>Go</button></form>"
                 f"<table>{rows}</table><p>{'Pay table notes. ' * 400}</p>")
     said = render_observation(_seen(f"{site(page)}/", "Open the Web file for Pinewick"))
-    assert "omitted for prompt budget" in said and all(x in said for x in ('textbox "Search"', 'combobox "Jump to"', 'button "Go"'))
+    assert "omitted for prompt budget" in said and all(x in said for x in ('textbox "Search"', 'combobox "Jump to"', 'button "Go"', 'link "Next page"'))
 
 
 ICONS = "".join(f"<button aria-label='{x} item'><svg width=16 height=16></svg></button>" for x in ("Share", "Bookmark", "Like", "Print", "Flag"))

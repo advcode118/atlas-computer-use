@@ -429,8 +429,8 @@ OBSERVE_JS = "([start, words, mark = true]) => {" + _PRELUDE + r"""
     const worth = e => told.get(e).reduce((n, w) => n + 1 / said.get(w), 0);
     add([...told.keys()].sort((x, y) => worth(y) - worth(x) || at.get(x) - at.get(y)), 40);
     // "Web file" in every row of a table: only the row says of what. The rows that the task names best, by the same rule
-    const own = new Map(); for (const e of pool) { const t = e.tagName === 'A' && low(e.innerText); if (t) own.set(t, [...(own.get(t) || []), e]); }
-    const rows = new Map(); for (const e of [...own.values()].filter(x => x.length > 5).flat()) { const row = e.closest('tr,li,[role=row]'); if (row) rows.set(row, [...(rows.get(row) || []), e]); }
+    const own = new Map(); for (const e of pool) { const t = e.tagName === 'A' && low(e.innerText); if (t) own.has(t) ? own.get(t).push(e) : own.set(t, [e]); }
+    const rows = new Map(); for (const e of [...own.values()].filter(x => x.length > 5).flat()) { const row = e.closest('tr,li,[role=row]'); if (row) rows.has(row) ? rows.get(row).push(e) : rows.set(row, [e]); }
     const says = new Map([...rows.keys()].map(r => { const t = (r.innerText || '').slice(0, 200); return [r, words.filter(w => has(t, w))]; }));
     const many = new Map(words.map(w => [w, [...says.values()].filter(ws => ws.includes(w)).length]));
     const fits = r => says.get(r).reduce((n, w) => n + 1 / many.get(w), 0);
@@ -3689,6 +3689,8 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
     el_budget = max(2000, max_total - head_len - min_text_room)
     el_lines: list[str] = ["ELEMENTS (use the number in `el`):"]
     used_el, speaks = len(el_lines[0]) + 1, [True]
+    says_so = lambda w, e: w in _low(f"{e.get('name') or ''} {e.get('near') or ''}")  # noqa: E731
+    rare = [w for w in words if sum(says_so(w, e) for e in els) <= 20]  # "web" of "the Web file for Pinewick" may be in every row
     omitted = 0
     if any(e.get("in_dialog") for e in els):
         els = [e for e in els if e.get("in_dialog")] + [e for e in els if not e.get("in_dialog")]
@@ -3743,7 +3745,7 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
         line = " ".join(bits)[:2000]
         el_lines.append(line)
         used_el += len(line) + 1
-        speaks.append(e["role"] != "link" or bool(e.get("in_dialog")) or any(w in _low(f"{name} {near}") for w in words))
+        speaks.append(e["role"] != "link" or bool(e.get("in_dialog")) or any(says_so(w, e) for w in rare))
     for spare in (True, False):  # too many: the last links go, and of controls and what speaks of the task only what then is still too much
         for n in range(len(el_lines) - 1, 1, -1):
             if used_el > el_budget and not (spare and speaks[n]):
