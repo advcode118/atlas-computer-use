@@ -55,9 +55,10 @@ def test_a_total_of_one_row_is_still_a_route(tmp_path, site, monkeypatch):  # no
     eng.close()
 
 
-def test_a_whole_line_that_was_noted_by_its_value_is_known_too(tmp_path, site, cups):  # noqa: F811
+@pytest.mark.parametrize("note", ["1986 ARG - ENG = 2:1 (0:0)", f"best of 1986 = {ARG} = 3 goals"])
+def test_a_noted_line_is_known_by_its_value_and_with_a_remark(tmp_path, site, cups, note):  # noqa: F811
     turns = _turns(_sum([ARG, ENG]), _sum(["2", "1", "3", "2"]))
-    turns[1]["keep"] = ["1986 ARG - ENG = 2:1 (0:0)"]
+    turns[1]["keep"] = [note]
     eng, actor = _eng(tmp_path, turns)
     r = _go(eng, site, SAY, "/cups")
     assert r.answer == "8" and "not on the page" not in actor.seen[4] and "an item of its own" in actor.seen[4], actor.seen[4][-600:]
@@ -123,4 +124,12 @@ def test_an_address_with_a_section_is_read_from_there(tmp_path, site, monkeypatc
     eng, actor = _eng(tmp_path, [{"steps": [("goto", None, f"{site.url}/cup#quarter")]}, {"done": True, "answer": "3:2", "evidence": ENG}])
     r = _go(eng, site, "what was the score in the round of eight that was not a draw?", "/cups2")
     assert r.answer == "3:2" and ENG in actor.seen[1], r.reason
+    eng.close()
+
+
+def test_a_remark_of_its_own_is_never_noted(tmp_path, site, cups):  # noqa: F811
+    turns = _turns({"done": True, "answer": "3 goals", "evidence": ARG}, {"impossible": "x"}, {"impossible": "x"})
+    turns[1]["keep"] = [f"best of 1986 = {ARG} = 3 goals"]
+    eng, actor = _eng(tmp_path, turns)
+    assert not _go(eng, site, "how many goals did the best quarter-final of 1986 have?", "/cups").ok and f"best of 1986 = {ARG}\n" in actor.seen[2] + "\n"
     eng.close()

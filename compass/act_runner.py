@@ -3623,6 +3623,9 @@ class ActionRunner:
                 left.append(said)  # "length of B177 = 30" noted where no B177 stands: it is a fact of something else
                 continue
             its = self._on_page(got, text) if got else []
+            if not its and " = " in got:  # "ENG - CAM 3:2 (1:0) = 5 goals": what it made of it does not stand there, the fact does
+                got = got.rpartition(" = ")[0]
+                its = self._on_page(got, text)
             left += [] if its else [said]
             tab.noted = [k for k in tab.noted if not (k.get("old") and k["url"] == url and _low(k["name"]) == _low(name))] if its else tab.noted  # what it is now
             for fact, line in its:
