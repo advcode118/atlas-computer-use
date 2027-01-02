@@ -1125,7 +1125,7 @@ class ActionRunner:
             # 0. this very task, and every page it took still says the same
             t_route = time.monotonic()
             alone = login is None and not basic and ask is None and not self.enable_vision
-            if alone and not self._reads_itself(key) and (saved := self.eng.store.load_again(key)) and saved["day"] in ("", again.today()):
+            if alone and not self._reads_itself(task, url, site, key) and (saved := self.eng.store.load_again(key)) and saved["day"] in ("", again.today()):
                 trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, planned_steps=len(saved["steps"]), private=False, began=t_route)
                 self._task, got = task, None
                 if not saved.get("asks"):  # for a task that only asks, what it may send is what solving it anew may send
@@ -1285,7 +1285,7 @@ class ActionRunner:
                 if learn and alone and (last := (len(out.get("recorded") or []), tab.state()[1], page_face(tab.observe_readonly()))) not in tab.looks[-1:]:
                     tab.looks.append(last)  # the page that the answer was taken from
                 learned = learn and self._learn(task, url, site, key, out)
-                if learn and alone and not self._reads_itself(key) and (saved := again.remember(task, url, out, tab)):
+                if learn and alone and not self._reads_itself(task, url, site, key) and (saved := again.remember(task, url, out, tab)):
                     plain = again.plainly_reads(task, url, out, tab)
                     if plain or self._only_a_question(task, trace, meter, deadline):
                         self.eng.store.save_again(key, site, {**saved, "asks": not plain})
@@ -1314,11 +1314,10 @@ class ActionRunner:
             except Exception:  # noqa: BLE001
                 pass
 
-    def _reads_itself(self, key: str) -> bool:
+    def _reads_itself(self, task: str, url: str, site: str, key: str) -> bool:
         """Is there a saved route for this very task that finds the answer without a model?"""
-        ptr = self.eng.store.load_action_pointer(key)
-        skill = self.eng.store.load_action_skill(ptr["skill_id"]) if ptr else None
-        return bool(skill) and not by_model(skill.get("answer") or {})
+        skill, _, how = self._find_route(task, url, site, key, None, 0.0, {}, allow_model=False)
+        return how in ("exact", "template") and not by_model(skill.get("answer") or {})
 
     def _take_waited(self) -> float:
         waited, self._waited = self._waited, 0.0
