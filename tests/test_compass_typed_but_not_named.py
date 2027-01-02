@@ -46,3 +46,14 @@ def test_a_word_of_the_address_is_not_what_was_typed(tmp_path, shop, monkeypatch
         r = eng.act(f"On {shop.url}/cars find the price of the CAR by Ford", f"{shop.url}/cars", fallback=False)
         assert r.ok and r.answer == "100", (r.answer, r.reason)
     eng.close()
+
+
+def test_a_word_of_the_question_is_no_value(tmp_path, shop, gallery, monkeypatch):  # noqa: F811
+    """"wide" was typed into a box as well. Asked how tall the next one is, a route with a gap there gave its width."""
+    eng = _eng(tmp_path, Actor([
+        {"steps": [("fill", ("textbox", "Title"), "wide"), ("fill", ("textbox", "Title"), "Judith Beheading Holofernes"), ("fill", ("textbox", "Author"), "Caravaggio"), ("click", ("button", "Search"), "")]},
+        {"done": True, "answer": "195", "evidence": "Width: 195 cm", "params": {"title": "Judith Beheading Holofernes", "author": "Caravaggio"}}, {"impossible": "x"}]))
+    assert _after(eng, shop, "Judith Beheading Holofernes", "Caravaggio").ok
+    r = eng.act(TASK.format(u=shop.url, title="Boulevard in the rain", who="Caillebotte").replace("wide", "tall"), f"{shop.url}/gallery", fallback=False)
+    assert r.answer is None, r.metadata.get("trace")
+    eng.close()
