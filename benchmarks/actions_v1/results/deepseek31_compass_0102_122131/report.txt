@@ -1,0 +1,12 @@
+all          n= 50 right= 49 wrong= 1 unsure= 0 mean= 19.70s med= 12.71s p90= 37.17s $0.4356 calls=382
+first visit  n= 10 right= 10 wrong= 0 unsure= 0 mean= 19.79s med= 17.11s p90= 37.17s $0.1145 calls=90
+repeats      n= 40 right= 39 wrong= 1 unsure= 0 mean= 19.68s med= 11.40s p90= 36.65s $0.3211 calls=292
+exact        n= 10 right= 10 wrong= 0 unsure= 0 mean= 15.39s med=  5.20s p90= 36.65s $0.0497 calls=46
+same shape   n= 10 right= 10 wrong= 0 unsure= 0 mean= 21.66s med= 14.25s p90= 28.08s $0.0763 calls=75
+reworded     n= 10 right=  9 wrong= 1 unsure= 0 mean= 16.50s med= 11.92s p90= 32.49s $0.0673 calls=72
+related      n=0
+first visit: mean 2.03s of loading pages (4.6 pages), 17.76s without it
+repeats: mean 2.27s of loading pages (4.6 pages), 17.42s without it
+failure classes: misunderstanding=1
+failure categories: verification=1
+  n9_grambank_04 wrong action_repair class=misunderstanding failure=answer_missing at=3 'name: Nhengatu\nlatitude: 1.05\nid: nhen1239' | want coca1259 | 
