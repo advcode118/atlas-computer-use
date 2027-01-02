@@ -41,13 +41,15 @@ def hills(tmp_path, monkeypatch, request):
 ASK = "which hill of the South region is the second highest?"
 
 
-def test_a_misread_ranking_is_read_again_on_the_same_page(hills):
+AGAIN = {"steps": [("choose", ("combobox", "Region"), "South")]}
+
+
+def test_a_misread_ranking_is_not_the_answer(hills):
     actor, go = hills
     actor.faults = (FAULT,)
-    actor.turns += [{"read": FIRST}, {"done": True, **SECOND}]
+    actor.turns += [{"read": FIRST}, AGAIN, {"done": True, **SECOND}]  # from a fresh page: a form may keep what the route typed
     r = go(ASK)
     assert r.answer == "Dunmore" and actor.checked == 2, (r.reason, r.metadata)
-    assert FAULT in actor.seen[-1] and len([s for s in r.metadata["trace"]["steps"] if s["verb"] == "choose"]) == 1  # nothing was done anew
 
 
 def test_a_ranking_read_right_costs_one_look(hills):
