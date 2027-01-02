@@ -203,6 +203,11 @@ What an earlier page showed is not shown to you: take what was done there as don
 CHECK_SCHEMA = _obj(check=_TEXT, fault=_TEXT)
 CHECK_CHARS = 30_000  # of the page's text: a list that the other model saw with gaps is whole here
 CHECK_S = 12.0  # half of them take less than 2 s, 9 of 10 less than 7 s
+DEED_SYSTEM = """You are shown a browser task that a person gave. Do not do it: judge whether it asks that something be DONE, or only that something be found out.
+Done is whatever lasts or reaches somebody: something put in a basket, ordered, paid, booked, reserved, sent, posted, written to somebody or to a chat bot, signed up or in for, subscribed, voted, rated, saved, uploaded, changed, cancelled or deleted. Also when that is only one part of the task, when it is asked for politely or as a wish ("I'd like two tickets", "one large pizza, please") or a question ("could you get me one?"), and when the answer exists only after doing it ("what booking number do I get?").
+Found out is everything else: opening pages, searching, filtering, sorting, comparing, counting, and filling in a calculator or a search form to read what it shows. A question about deeds ("how do I cancel?", "how many were sold?") only finds out.
+`asks_for`: "deed" or "answer". When you are not sure: "deed"."""
+DEED_SCHEMA = _obj(asks_for={"type": "string", "enum": ["deed", "answer"]})
 ONE_BY_ONE = ("The facts are all there: no more steps, give `worked` again now, with each single number that is added as an item of its own in `of` "
               "(a score of 4:3 is two items, \"4\" and \"3\") and the same lines in `evidence`")
 MOST_REFUSALS = 4  # of one and the same answer, for the same reason
@@ -4558,17 +4563,36 @@ class ActionRunner:
             return result("signed_out", "unsure", reason=sessions.ended(login, why) if login is not None else f"SIGNED_OUT: {why}", trace=trace)
         return None
 
-    def _after_failure(self, out, trace, tab, task, url, fallback, fallback_runner, meter, deadline, notes, result, learn):
+    def _after_failure(self, out, trace, tab, task, url, fallback, fallback_runner, meter, deadline, notes, result, learn, in_session=False):
         if out.get("approval"):
             notes.update({"confirm": out["confirm"]} if out.get("confirm") else {})
             return result("approval_required", "approval_required", reason=f"APPROVAL_REQUIRED: {out.get('why')}", trace=trace)
         trace.outcome = trace.outcome or "failed"
-        if tab is None and trace.sent or tab is not None and (tab.did or not set(trace.sent) <= set(tab.sent)):
-            # something may have been done: starting again elsewhere could do it twice. A search, a filter or a visitor count is no deed
+        if (tab is None and trace.sent or tab is not None and (tab.did or not set(trace.sent) <= set(tab.sent))) and not (
+                fallback and not in_session and self._only_a_question(task, url, trace, meter, deadline)):
+            # something may have been done: starting again elsewhere could do it twice, unless the task asks for no deed at all. In a session
+            # the question may be about what was done before ("what is the total now?"), and another browser knows nothing of that
             notes["no_fallback"] = "data was already sent in this run" + (f": {tab.did[0]}" if tab is not None and tab.did else "")
             return result("unsure", "unsure", reason=f"stopped after sending data: {out.get('why')}", trace=trace)
         return self._fallback_or_fail(task, url, trace, fallback, fallback_runner, meter, deadline, notes, result,
                                       reason=str(out.get("why") or "compass could not finish"), learn=learn, tab=tab)
+
+    def _only_a_question(self, task: str, url: str, trace: Trace, meter, deadline: float) -> bool:
+        """Does the task ask for nothing but an answer? Then another tool that starts it again has nothing to do twice. Only the user's own
+        words are asked about, nothing of the page. In doubt it does not."""
+        if not only_reads({"summary": task, "start_url": url, "steps": []}):
+            return False
+        t0 = time.monotonic()
+        try:
+            reply = self.eng._call_llm(meter, system=DEED_SYSTEM, max_out=1500, effort="low", tag="act_deed", deadline=deadline, most_s=SHORT_S,
+                                       json_schema=DEED_SCHEMA, schema_name="deed", messages=[{"role": "user", "content": f"THE TASK TO JUDGE:\n{task}\n\nDoes it ask for a deed or for an answer?"}])
+            asks_for = (reply.get("json") or {}).get("asks_for")
+        except (BudgetExceeded, AuthenticationError):
+            raise
+        except Exception as exc:  # noqa: BLE001
+            asks_for = f"? {exc}"[:200]
+        trace.turn(asks_for=asks_for, s=round(time.monotonic() - t0, 2))
+        return asks_for == "answer"
 
     @staticmethod
     def _build_handoff(url: str, tab: Tab | None, trace: Trace, reason: str, remaining_s: float) -> HandoffContext:
@@ -4916,7 +4940,7 @@ class LiveActionSession:
         # Fallback only if caller opted in AND no sends occurred and not signed-in/confirm-gated
         allow_fb = bool(fallback and self.login is None and effective_commit and effective_confirm is None)
         res = self.runner._after_failure(out, trace, self.tab, task, cur_url or self.start_url, allow_fb,
-                                         fallback_runner, meter, deadline, notes, result, learn=False)
+                                         fallback_runner, meter, deadline, notes, result, learn=False, in_session=True)
         self.turns.append({
             "task": task,
             "status": res.status,
