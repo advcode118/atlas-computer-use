@@ -4064,7 +4064,8 @@ def brings(tab: Tab, step: dict, then: dict, values: dict[str, str], before_text
     name = _low(fill_in(then["target"]["name"], values))
     new = {_low(x) for x in _lines(text)} - {_low(x) for x in _lines(before_text)}
     named = {n: str(values.get(n) or "") for n in re.findall(r"\{(\w+)(?::\w+)?\}", " ".join(step["after"]["appear"]))}
-    return bool(name) and name in new and all(v and any(value_in(x, {n: v}) for x in new if not x.startswith('box "')) for n, v in named.items()) and \
+    bare = lambda x: "".join(c for c in unicodedata.normalize("NFKD", x) if not unicodedata.combining(c))  # noqa: E731  # "Cezanne" is Cézanne
+    return bool(name) and name in new and all(v and any(value_in(bare(x), {n: bare(v)}) for x in new if not x.startswith('box "')) for n, v in named.items()) and \
         bool(tab.resolve(fill_in(then["target"], values)).get("ok"))
 
 

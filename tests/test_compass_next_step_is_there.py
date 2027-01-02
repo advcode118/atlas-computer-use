@@ -57,3 +57,17 @@ def test_only_where_the_list_may_be_about_the_first_value():
     assert not listed_for_another(_steps()[:2], 1)  # no next step to tell
     for after in ({"url": "/results"}, {"gone": ["The Three Trees"]}):
         assert not listed_for_another([_steps()[0], {**_steps()[1], "after": after}, _steps()[2]], 1)
+
+
+def test_where_the_list_named_the_value_the_new_one_has_to_be_named(tmp_path, shop, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/art", ("Art", """<label>Search <input id=q></label> <button onclick="show()">Filters</button><div id=out></div><p id=n></p><script>
+      const works = {Rembrandt: ['Saint Jerome beside a Willow, by Rembrandt', 'Self-Portrait at a Sill, by Rembrandt', 'The Three Trees in a Storm, by Rembrandt', 'Landscape with a Canal'], Cezanne: ['The Bathers at Rest, by C\\u00e9zanne', 'Still Life'], Botticelli: ['The Kitchen Maid, by someone else', 'Still Life']};
+      function show() { document.getElementById('out').innerHTML = works[document.getElementById('q').value].map(x => '<p>' + x + '</p>').join('')
+        + '<button onclick="document.getElementById(\\'n\\').textContent = \\'Paintings found: ' + (document.getElementById('q').value === 'Rembrandt' ? 14 : 9) + '\\'">Paintings</button>'; }</script>"""))
+    eng = _learned(tmp_path, shop, [{"impossible": "no such artist"}] * 3)
+    how = []
+    for who in ("Cezanne", "Botticelli"):  # the page writes Cézanne
+        r = eng.act(TASK.format(u=shop.url, who=who), f"{shop.url}/art", fallback=False)
+        how.append([s["check"] for s in r.metadata["trace"]["steps"]][:3])
+    assert how == [["passed", "passed", "passed"], ["passed", "no_change"]]
+    eng.close()
