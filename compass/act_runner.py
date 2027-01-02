@@ -207,9 +207,7 @@ ONE_BY_ONE = ("The facts are all there: no more steps, give `worked` again now, 
               "(a score of 4:3 is two items, \"4\" and \"3\") and the same lines in `evidence`")
 MOST_REFUSALS = 4  # of one and the same answer, for the same reason
 NOT_SO = "NOT DONE YET: a second look at your answer says: {} Look at PAGE TEXT again; give the answer that it proves, or go on."
-ONWARD = re.compile(r"(?:go to )?(?:the )?next(?: page| \d+| results?)?|load more(?: results)?|more results", re.I)
-HALF_READ = ('On {} the control "{}" was not opened. If the task picks from the list there and nothing had put that list in order or cut it down to what is shown, '
-             "only its first part was seen.")
+ONWARD = re.compile(r"(?:go to )?(?:the )?next(?: page| \d+| results?)?|more results", re.I)
 MOST_DOUBTS = 3  # answers of one run that a second look found wrong
 TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
 TABLE_S = 45.0  # one that writes out a list takes longer
@@ -917,13 +915,14 @@ def _render_peeked(peeked: list[dict[str, Any]], words: list[str], live_text: st
             doc_freq[norm] = doc_freq.get(norm, 0) + 1
     header_line = "PEEKED PAGES (read-only parallel excerpts):"
     avail = PEEK_PROMPT_CHARS - len(header_line) - 2 * len(shown)
-    per_page = min(2400, max(300, avail // len(shown)))
+    share = max(300, avail // len(shown))
     blocks: list[str] = [header_line]
     for pk in shown:
         raw_url = str(pk.get("url") or "")
         url_disp = raw_url if len(raw_url) <= 160 else raw_url[:157] + "..."
-        label_disp = str(pk.get("name") or pk.get("title") or "")[:80]
+        label_disp = f"the next part of the list on {pk['part'][:160]}, which was not opened:" if pk.get("part") else str(pk.get("name") or pk.get("title") or "")[:80]
         head = f'[{pk["el"]}] {label_disp} ({url_disp})'
+        per_page = min(6000 if pk.get("part") else 2400, share)
         body_budget = max(120, per_page - len(head) - 1)
         own_names = {squash(str(pk.get("name") or "")), squash(str(pk.get("title") or ""))} - {""}
         cleaned = _strip_peek_chrome(pk["text"], words, live_lines, all_lines_list, own_names)
@@ -2726,18 +2725,24 @@ class ActionRunner:
         same = 0
         urged = False  # told to try something before giving up
         with_notes: dict[str, None] = {}  # the pages where something shows a note on hover
-        goes_on: dict[str, str] = {}  # the pages whose list had a next part, by the control that shows it
+        picks = is_nebius(self.eng.model) and bool(A_PICK.search(task))
+        goes_on: dict[str, dict] = {}  # the pages whose list had a next part, with the link to it
 
-        def half_read() -> str:
-            """"The latest" of the ten pieces on the first page is not the latest: what the second look cannot know of the page it was picked on."""
+        def read_rest() -> None:
+            """"The latest" of the ten pieces on the first page is not the latest. The page with the answer says nothing of that, so the part
+            that nobody opened is looked into, for the second look and for the turns after it."""
             here, took = self._url(tab), {k["url"] for k in tab.noted}
             came = next((r["url_before"] for r in reversed(recorded) if r.get("ok") and r.get("url_before") not in (None, here)), None)
             opened = {(r.get("url_before"), _low((r.get("target") or {}).get("name"))) for r in recorded if r.get("ok")}
-            return "".join("\n\n" + HALF_READ.format(u, n) for u, n in goes_on.items() if u != here and (u == came or u in took) and (u, _low(n)) not in opened) if A_PICK.search(task) else ""
+            for u in [u for u, e in goes_on.items() if u != here and (u == came or u in took) and (u, _low(e["name"])) not in opened]:
+                e = goes_on.pop(u)
+                if self._peek(tab, {"url": u, "els": [e]}, str(e["i"]), trace)["ok"]:
+                    tab.peeked[-1]["part"] = u
 
         def doubted(claim: dict[str, Any]) -> str:
             nonlocal doubts
-            fault = self._second_look(tab, task, claim, so_far(but=self._url(tab)) + half_read(), trace, meter, deadline, 2 if turn > 1 else 1) if is_nebius(self.eng.model) else ""
+            read_rest()
+            fault = self._second_look(tab, task, claim, so_far(but=self._url(tab)), trace, meter, deadline, 2 if turn > 1 else 1) if is_nebius(self.eng.model) else ""
             doubts += bool(fault)
             return fault and NOT_SO.format(fault)
         for turn in range(self.max_turns):
@@ -2825,8 +2830,9 @@ class ActionRunner:
             if any(e.get("role") == "note" for e in obs.get("els") or []):
                 with_notes[obs_url] = None
             goes_on.pop(obs_url, None)
-            if onward := next((str(e["name"]) for e in obs.get("els") or [] if ONWARD.fullmatch(squash(str(e.get("name") or ""))) and not e.get("disabled")), ""):
-                goes_on[obs_url] = onward
+            if picks and (onward := next((e for e in obs.get("els") or [] if e.get("href") and ONWARD.fullmatch(squash(str(e.get("name") or "")))), None)):
+                with contextlib.suppress(Exception):  # where it leads can only be asked while its page is open
+                    goes_on[obs_url] = {**onward, "to": tab.link_href(onward["i"])}
             obs_complete = int(obs.get("full") or 0) <= len(obs_text)
             face = _mask(obs_text if obs_complete else tab.state()[1])
             tab.looks.append((len(recorded), tab.state()[1], page_face(obs)))
@@ -3562,7 +3568,7 @@ class ActionRunner:
                 return fail(f"element [{el_id}] is not on the page")
             # Query the browser-resolved e.href directly so long URLs (>100 chars), <base>, and iframe links resolve accurately.
             try:
-                full_url = str(tab.link_href(el_id) or "").strip()
+                full_url = str(el.get("to") or tab.link_href(el_id) or "").strip()
             except Exception:  # noqa: BLE001
                 full_url = ""
             if not full_url:

@@ -1,4 +1,4 @@
-"""The second look is told when "the latest" was picked from a list whose next part nobody opened: the page with the answer says nothing of that."""
+"""When "the latest" was picked from a list whose next part nobody opened, that part is looked into before the answer stands."""
 from __future__ import annotations
 
 import pytest
@@ -7,7 +7,7 @@ from benchmarks.actions_v1 import fixture
 from tests.test_compass_keep_facts import _eng, _go, site  # noqa: F401
 
 pytestmark = pytest.mark.filterwarnings("ignore")
-TOLD = 'the control "Next 10" was not opened'
+TOLD = "the next part of the list on "
 CLICK = lambda name: {"steps": [("click", ("link", name), "")]}  # noqa: E731
 
 
@@ -24,10 +24,10 @@ def pieces(monkeypatch):
     ("which version typeset the latest revised piece?", ["Next 10", "Cane"], "2.2015", False),
     ("which version typeset the piece Rag?", ["Rag"], "2.2014", False),
 ], ids=["half of the list", "all of it", "nothing to pick"])
-def test_the_second_look_is_told_of_a_list_that_went_on(tmp_path, site, pieces, say, way, answer, told):  # noqa: F811
+def test_the_second_look_sees_the_part_that_was_not_opened(tmp_path, site, pieces, say, way, answer, told):  # noqa: F811
     eng, actor = _eng(tmp_path, [*map(CLICK, way), {"done": True, "answer": answer, "evidence": f"Typeset with: {answer}"}])
     r = _go(eng, site, say, "/list")
-    assert r.answer == answer and (TOLD in actor.claim) == told, (r.reason, actor.claim[:900])
+    assert r.answer == answer and (TOLD in actor.claim, "Cane, revised 2015" in actor.claim) == (told, told), (r.reason, actor.claim[:900])
     eng.close()
 
 
@@ -37,4 +37,13 @@ def test_a_list_it_only_passed_by_is_not_named(tmp_path, site, pieces, monkeypat
     eng, actor = _eng(tmp_path, [CLICK("In order of revision"), CLICK("Cane"), {"done": True, "answer": "2.2015", "evidence": "Typeset with: 2.2015"}])
     r = _go(eng, site, "which version typeset the latest revised piece?", "/start")
     assert r.answer == "2.2015" and TOLD not in actor.claim, r.reason
+    eng.close()
+
+
+def test_what_stands_there_puts_the_answer_right(tmp_path, site, pieces):  # noqa: F811
+    eng, actor = _eng(tmp_path, [CLICK("Rag"), {"done": True, "answer": "2.2014", "evidence": "Typeset with: 2.2014"}, {"steps": [("goto", None, f"{site.url}/p/cane")]},
+                                 {"done": True, "answer": "2.2015", "evidence": "Typeset with: 2.2015"}])
+    actor.faults = ("Cane was revised later",)
+    r = _go(eng, site, "which version typeset the latest revised piece?", "/list")
+    assert r.answer == "2.2015" and "Cane, revised 2015" in actor.seen[2], r.reason
     eng.close()
