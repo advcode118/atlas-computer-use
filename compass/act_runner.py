@@ -3253,6 +3253,8 @@ class ActionRunner:
                     value = _key(value)
                 if verb == "choose" and (el or {}).get("role") == "radio" and _low(value) in ("", _low(el.get("name") or "")):  # no list: a choice of its own
                     verb = "check"
+                if verb == "click" and (el or {}).get("list") and _low(value) not in ("", _low(el.get("name") or "")):  # "click Status = Passed": a click alone only opens the list
+                    verb = "choose"
                 if verb == "wait" and not re.fullmatch(r"\d+(?:\.\d+)?", value.strip()):  # ">2", "1 s"
                     value = (re.findall(r"\d+(?:\.\d+)?", value) or ["1"])[0]
                 if verb in ("click", "double_click", "right_click") and el is None and value.strip():  # named by its text: it has no number
