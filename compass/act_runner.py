@@ -1286,7 +1286,7 @@ class ActionRunner:
                 learned = learn and self._learn(task, url, site, key, out)
                 if learn and alone and not self._reads_itself(key) and (saved := again.remember(task, url, out, tab)):
                     plain = again.plainly_reads(task, url, out, tab)
-                    if plain or self._only_a_question(task, url, trace, meter, deadline):
+                    if plain or self._only_a_question(task, trace, meter, deadline):
                         self.eng.store.save_again(key, site, {**saved, "asks": not plain})
                 if learn:
                     trace.record_phase("learn", time.monotonic() - t_learn)
