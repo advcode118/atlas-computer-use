@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from benchmarks.actions_v1 import fixture
-from tests.test_compass_keep_facts import _eng, _go, site  # noqa: F401
+from tests.test_compass_keep_facts import BORN, _eng, _go, site  # noqa: F401
 
 pytestmark = pytest.mark.filterwarnings("ignore")
 DAYS = {"S-203": ("17 October 2007", "17 April 2008"), "S-207": ("17 October 2007", "18 June 2008")}
@@ -50,4 +50,38 @@ def test_an_address_that_is_no_page_is_said_to_be_none(tmp_path, site, monkeypat
     _go(eng, site, "how many days did S-207 take?", "/bills")
     did = [x for x in actor.seen[2].split("\n") if x.startswith("- goto")]
     assert ["no such page (404)" in x for x in did] == [True, False], did
+    eng.close()
+
+
+def _walk(names, end):
+    """To each page and back to the list, each birth year noted there."""
+    turns = [{"steps": [("click", ("link", names[0]), "")]}]
+    for a, b in zip(names, names[1:]):
+        turns += [{"steps": [("click", ("link", "All people"), "")], "keep": [f"birth year of {a} = {BORN[a][0]}"]}, {"steps": [("click", ("link", b), "")]}]
+    return [*turns, end, {"impossible": "x"}, {"impossible": "x"}]
+
+
+def test_an_answer_noted_on_another_page_is_checked_there_at_once(tmp_path, site):  # noqa: F811
+    """It is right, and its page and line are known: no turn is spent on going back, and no run ends as stuck on the way."""
+    end = {"done": True, "answer": "1867", "evidence": "Born: 1867", "params": {"who": "Marie"}}
+    eng, actor = _eng(tmp_path, _walk(["Marie", "Irene"], end))
+    r = _go(eng, site, "who of Marie and Irene was born first, and when? Give the year.")
+    assert (r.answer, len(actor.seen), r.learned) == ("1867", 4, False), (r.reason, actor.seen[-1][-700:])
+    assert r.evidence[0].url.endswith("/marie") and actor.checked, r.evidence
+    eng.close()
+
+
+def test_a_noted_answer_that_its_page_no_longer_says_is_not_taken(tmp_path, site, monkeypatch):  # noqa: F811
+    end = {"done": True, "answer": "1867", "evidence": "Born: 1867", "params": {"who": "Marie"}}
+    turns = _walk(["Marie", "Irene"], end)
+    eng, actor = _eng(tmp_path, turns)
+    real = actor.__class__.__call__
+
+    def call(self, **kw):  # the page changes just before the answer is given
+        if len(self.turns) == 3:
+            monkeypatch.setitem(fixture.EXTRA_PAGES, "/w/marie", ("Marie", "<h1>Marie</h1><p>Born: 1868</p>"))
+        return real(self, **kw)
+    monkeypatch.setattr(actor.__class__, "__call__", call)
+    r = _go(eng, site, "who of Marie and Irene was born first, and when? Give the year.")
+    assert r.answer != "1867" and not r.ok, r.answer
     eng.close()
