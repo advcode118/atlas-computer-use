@@ -477,6 +477,13 @@ def _param_for(value: str, params: dict[str, str], *, password: bool, used: set[
     return names[0]
 
 
+def _searches(row: dict) -> bool:
+    """Is the box of this step one to search with? What is typed in any other may change what its page says, even when it is not sent."""
+    box = row.get("target") or {}
+    return box.get("type") == "search" or box.get("role") == "searchbox" or bool(
+        re.search(r"(?i)search|find|look ?up|suche|recherch|busca|buscar|cerca|zoek|s\u00f8g|s\u00f6k", f"{box.get('name') or ''}"))
+
+
 def _words(text: str) -> set[str]:
     return set(re.findall(r"[^\W_]+", unquote_plus(text).lower()))
 
@@ -2678,7 +2685,7 @@ class ActionRunner:
             return True
 
         def so_far(done: list[str] | None = None, but: str = "", mine: str = "") -> str:
-            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + (f" ({k['under']})" if k.get("under") else "" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else f" (noted at {q[:100]})" if (q := urlsplit(k["url"]).query) else "") for k in tab.noted if k["url"] != but or k.get("old")))
+            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + (f" ({k['under']})" if k.get("under") else "" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else f" (noted at {q[:100]})" if (q := urlsplit(k["url"]).query) else "") + (f" (from the page behind {k['of'][:90]!r})" if k.get("of") else "") for k in tab.noted if k["url"] != but or k.get("old")))
             told = [x for at, x in remarks if at != mine][-6:] if mine else []  # of the page it has before it, the page itself speaks
             return "DONE SO FAR:\n" + "\n".join((history if done is None else done)[-12:]) + (
                 "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-60:]) if noted else "") + (
@@ -3668,7 +3675,7 @@ class ActionRunner:
         pressed = [i for i, r in enumerate(before) if (r.get("verb"), own(r)) == (row["verb"], own(row)) and row["verb"] not in ("check", "uncheck")]
         put = its if typed else [v for i, o, v in fills if any(i < p < j for p in pressed for j, o2, _ in fills if o2 == o)]  # "Go", pressed for that value too
         still = {squash(x) for x in str(row.get("_text_after") or "").split("\n")}
-        tab.aside = [dict(k) for k in aside or tab.noted if spot(k["url"]) == here and k["line"] in still] if typed else []
+        tab.aside = [dict(k) for k in aside or tab.noted if spot(k["url"]) == here and k["line"] in still] if typed and _searches(row) else []
         tab.noted = [k for k in tab.noted if spot(k["url"]) != here or any(len(v) > 2 and whole_at(v, k["name"]) >= 0 for v in put)]
         for k in tab.noted:
             k["old"] = k.get("old") or spot(k["url"]) == here
@@ -3680,18 +3687,19 @@ class ActionRunner:
         for said in notes[:40]:  # a list of dates, one for each bill: what is cut off here would be lost without a word
             name, _, got = (x.strip() for x in squash(str(said)).partition("=" if "=" in str(said) else ":"))
             got, its = self._of_note(name, got, text)
-            at = url
+            at, of = url, ""
             if not its and got:  # of a page it only looked into: the one that the note names ("S-207 first reading"), or else the only one with it
                 named = [p for p in tab.peeked if p["name"] and whole_at(p["name"], name) >= 0]
                 there = [(p["url"], x) for p in named or tab.peeked if (x := self._of_note(name, got, p["text"])[1])]
                 at, its = there[0] if len(there) == 1 else (url, [])
+                of = next((f"{p['name']}: {p.get('title') or at}" for p in tab.peeked if its and p["url"] == at), "")
             if not its:
                 left += [] if any(_low(name) == _low(k["name"]) and _low(got) in (_low(k["answer"]), _low(k["said"])) for k in tab.noted) else [said]  # noted before, on its page
                 continue
             tab.noted = [k for k in tab.noted if not (k.get("old") and k["url"] == at and _low(k["name"]) == _low(name))]  # what it is now
             for fact, line in its:
                 if not any((_low(k["name"]), _low(k["answer"]), k["url"]) == (_low(name), _low(fact), at) for k in tab.noted):
-                    tab.noted.append({"name": name, "answer": fact, "line": line, "url": at, "said": got, "under": tab.noted_under(name, fact, line) if at == url else ""})
+                    tab.noted.append({"name": name, "answer": fact, "line": line, "url": at, "said": got, "of": of, "under": tab.noted_under(name, fact, line) if at == url else ""})
         return left
 
     def _of_note(self, name: str, got: str, text: str) -> tuple[str, list[tuple[str, str]]]:
@@ -3717,7 +3725,7 @@ class ActionRunner:
             its = [x for x in lines if re.search(rf"(?<![^\W\d_]){re.escape(unit[2])}[\s.:)\]|]{{1,6}}{re.escape(unit[1])}(?![\d.,:]*\d)", x, re.I)]
             return [(unit[1], min(its, key=len))] if its else []
         if re.fullmatch(r"\d{4}-\d\d-\d\d", got) and (day := fields.when(got)):  # the same day, as the page writes it: "Wednesday, May 14, 2014"
-            its = [(d, x) for x in lines if got[:4] in x for d in dates_in(x) if fields.when(d) == day]
+            its = [(d, x) for x in lines for d in dates_in(x) if got[:4] in d and fields.when(d) == day]
             return [min(its, key=lambda y: len(y[1]))] if its else []
         return []
 
@@ -3737,6 +3745,8 @@ class ActionRunner:
         answer = squash(str(data.get("answer") or ""))
         apart = why.startswith("the line ") and "is not on the page" in why  # the lines of two pages given as one: only a sum of what was noted there
         cut = why.startswith("that is only part of a number")  # the gap "1" of two years, with the line of one of them: "Born: 13 July 1934"
+        if cut and (not re.fullmatch(r"\d", answer) or re.search(rf"\b{answer}[.,]\d|\d[.,]{answer}\b", str(data.get("evidence") or ""))):
+            return None  # the 56 of "56.8%" or "568" was cut off: two facts that happen to be 56 apart say nothing
         if data.get("table") or not answer or not (apart or cut or why.startswith(("the answer is not in the evidence line", "no evidence line given"))):
             return None
         line, noted = squash(str(data.get("evidence") or "")), {_low(k["answer"]) for k in tab.noted}
@@ -3746,8 +3756,12 @@ class ActionRunner:
         if re.fullmatch(r"[\d.,]+(?: \w+)?", answer):
             facts, sums = list(dict.fromkeys(k["answer"] for k in tab.noted if re.search(r"\d", k["answer"]))), {}
             if apart:  # only the two lines that it gave, each with the one fact in it
-                its = []
+                its, known = [], [tab.state()[1], *(t for _, t, _ in tab.looks), *(p["text"] for p in tab.peeked), *(k["line"] for k in tab.noted)]
+                known = {_low(x) for t in known for x in map(squash, t.split("\n"))}
                 for x in filter(None, map(squash, str(data.get("evidence") or "").split("\n"))):
+                    if _low(x) not in known:  # it made this line up, or changed it
+                        its.append("")
+                        continue
                     days = [d for d in dates_in(x) if re.search(r"\d{4}", d)]  # of a page that was only looked into, nothing is noted
                     its.append(max((v for v in facts if whole_at(v, x) >= 0), key=len, default=days[0] if len(days) == 1 else ""))
                 facts = its if len(its) == 2 and all(its) else []
