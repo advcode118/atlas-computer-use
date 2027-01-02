@@ -54,7 +54,7 @@ TEXT_CHARS = 5000
 MORE_CHARS = 2500  # of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
 READ_ON_CHARS = 5000  # what each further scroll shows of a page, or of a file, that is longer than that
 # Where a link leads within its own page: the first words there, and the how-manieth place that says them.
-SECTION_JS = r"""e => { const a = e.closest('a[href*="#"]'), d = e.ownerDocument; if (!a) return null; const u = new URL(a.href, d.baseURI), l = d.location;
+SECTION_JS = r"""e => { const d = e.ownerDocument, l = d.location, a = e === d.documentElement ? l : e.closest('a[href*="#"]'); if (!a) return null; const u = new URL(a.href, d.baseURI);
   if (u.hash.length < 2 || u.origin + u.pathname + u.search !== l.origin + l.pathname + l.search) return null;
   const id = decodeURIComponent(u.hash.slice(1)), t = d.getElementById(id) || d.getElementsByName(id)[0]; if (!t) return null;
   const w = d.createTreeWalker(d.body, NodeFilter.SHOW_TEXT), seen = n => { const p = n.parentElement; return p && p.getClientRects().length && getComputedStyle(p).visibility !== 'hidden'; };
@@ -1809,6 +1809,11 @@ _COUNTS_FOR_OTHERS = re.compile(r"(?:^|\.)(?:nr-data\.net|google-analytics\.com|
 _LOOKS_UP = re.compile(r"/(?:_?msearch|search-?(?:results?|refiners?|facets?|hits)|autocomplete|typeahead)/?$", re.I)
 
 
+def _without_section(url: str) -> str:
+    """An address without the place on its page; "#/reports" is a page of its own."""
+    return re.sub(r"#(?![!/]).*", "", url)
+
+
 def no_deed(request: Any) -> bool:
     """Is what a page sends here certainly only a question or a count, so that the same may be sent again? In doubt it is not."""
     if request.method.upper() != "POST" or request.resource_type == "document":
@@ -1874,6 +1879,7 @@ class Tab:
             self._download_dir.mkdir(parents=True, exist_ok=True)
         self.nav_log: list[str] = [url] if url else []
         self._typed = ""  # what was filled in last
+        self._at_section = ""  # the address whose section was last gone to
         self._read_to: tuple = ("", 0)  # how far down the text the scrolls of this page went: see ``read_on``
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
         self.begins: list[str] | None = None  # [] while an agent drives: an option that only begins with the words will do
@@ -1981,6 +1987,7 @@ class Tab:
     def _capture_download(self, dl: Any) -> None:
         """Save a browser-triggered download into a private temp folder and record its verified metadata/preview."""
         raw_name = str(getattr(dl, "suggested_filename", "") or "download.bin")
+        page = _without_section(str(getattr(getattr(dl, "page", None), "url", "") or ""))
         self._coming.append(raw_name)
         try:
             safe_name = re.sub(r"[^\w. ()+-]+", "_", Path(raw_name).name).strip("._ ")[-120:] or "download.bin"
@@ -1998,6 +2005,7 @@ class Tab:
                 "size_bytes": size,
                 "sha256": digest[:16],
                 "url": str(getattr(dl, "url", "") or "")[:300],
+                "page": page,  # where it was asked for
                 "lines": text.count("\n") + 1 if text else 0,
                 "truncated": len(text) > MAX_DOWNLOAD_PREVIEW_CHARS,
                 "preview": text[:MAX_DOWNLOAD_PREVIEW_CHARS],
@@ -2092,10 +2100,15 @@ class Tab:
         self.load_pictures()  # they are not loaded until someone looks
         return self.on(take)
 
-    def _download_lines(self, most: int | None = None) -> list[str]:
+    def _just_fetched(self, tab: Any) -> tuple[list[str], list[str]]:
+        """The lines of the last file if this is the page that gave it, and those of the other files."""
+        just = bool(self.downloads) and self.downloads[-1].get("page") == _without_section(tab.url) and not self._coming and not self._lost
+        return (self._download_lines(None, self.downloads[-1:]), self._download_lines(None, self.downloads[-5:-1])) if just else ([], self._download_lines())
+
+    def _download_lines(self, most: int | None = None, files: list[dict[str, Any]] | None = None) -> list[str]:
         """The files of this run as lines of the page: the name, then what it says (``most``: only its first lines)."""
         out: list[str] = []
-        for d in self.downloads[-5:]:
+        for d in self.downloads[-5:] if files is None else files:
             out += [f'Download {json.dumps(d["filename"], ensure_ascii=False)}', f'File size: {d["size_bytes"]} bytes']
             lines = str(d.get("text") or "").split("\n") if d.get("text") else []
             out += [FILE_LINE + x for x in lines[:most]]
@@ -2256,12 +2269,17 @@ class Tab:
         if self.dialogs:
             obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
         if self.downloads or self._coming or self._lost:
-            # its first lines come first: a long page is cut at the end, where the whole file stands
-            obs["text"] = "\n".join([*self._download_lines(6), obs.get("text") or "", *self._download_lines()])
+            # A long page is cut at the end. On the page that gave the file, the file is what matters; on a later one only its first lines come first
+            own, older = self._just_fetched(tab)
+            obs["text"] = "\n".join([*(own or self._download_lines(6)), obs.get("text") or "", *older])
             obs["downloads"] = [
                 {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines")}
                 for d in self.downloads[-5:]
             ]
+        if mark and self._read_to == ("", 0) and "#" in tab.url and tab.url != self._at_section:  # just opened at a section: it is read from there
+            self._at_section = tab.url
+            with contextlib.suppress(Exception):
+                self._read_to = tuple(tab.locator("html").evaluate(SECTION_JS) or ("", 0))
         obs["reading"] = self._read_to
         pages = self._pages(tab)
         if len(pages) > 1:
@@ -2329,8 +2347,8 @@ class Tab:
                 signs += says
             parts = self._box_lines(held) + [_with_frames(text, framed)[0]] + _sign_lines(signs)
             parts += [f"Dialog: {m}" for m in self.dialogs]
-            parts += self._download_lines()
-            return url, "\n".join(x for x in parts if x)
+            own, older = self._just_fetched(tab)
+            return url, "\n".join(x for x in [*own, *parts, *older] if x)
         return self._reading(work)
 
     def probe(self, spec: dict) -> dict:
@@ -2674,6 +2692,8 @@ class Tab:
                 self._read_to = (to, max(0, (n if was == to else 0) + by))
         elif verb not in ("wait", "hover"):
             self._read_to = ("", 0)
+            if verb == "goto":
+                self._at_section = ""
             if verb == "click" and sel and not self.brisk:  # a link to a section of the same page: it is read from there
                 with contextlib.suppress(Exception):
                     self._read_to = tuple(self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, SECTION_JS)) or ("", 0))
@@ -2823,8 +2843,9 @@ class Tab:
                     h = (tab.viewport_size or {}).get("height") or 900
                     tab.mouse.move(640, min(400, h // 2))
                     tab.mouse.wheel(0, -0.8 * h if _low(value) == "up" else 0.8 * h)
-                elif (at := tab.get_by_text(str(value)).first).count() or not any(_low(value) in _low(d.get("text")) for d in self.downloads):  # to the text
-                    at.scroll_into_view_if_needed(timeout=4000)
+                elif (at := tab.get_by_text(str(value))).count() or not any(_low(value) in _low(d.get("text")) for d in self.downloads):  # to the text
+                    seen = at.locator("visible=true")  # a closed list may say it first
+                    (seen if seen.count() else at).first.scroll_into_view_if_needed(timeout=4000)
             elif verb == "back":
                 tab.go_back(wait_until="domcontentloaded", timeout=15000)
             elif verb in ("switch_tab", "close_tab"):
@@ -3027,9 +3048,10 @@ class Tab:
                 if over:
                     raise PageError(f"covered by {over!r}: close that first") from None
             to = loc.evaluate(behind)
-            if to.partition("#")[0] == before.partition("#")[0] and "#" in to:
+            within = to.partition("#")[0] == before.partition("#")[0] and "#" in to
+            if within and not loc.is_visible():
                 raise PageError("this link is hidden and only jumps within the page") from None
-            if go and to.startswith("http"):
+            if go and not within and to.startswith("http"):
                 go(to)  # out of reach (a closed menu, a bar over it), but it says where it leads
                 return
             if "intercepts pointer events" in msg and loc.evaluate(KEYED_JS):

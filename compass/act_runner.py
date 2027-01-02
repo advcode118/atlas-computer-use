@@ -203,6 +203,8 @@ What an earlier page showed is not shown to you: take what was done there as don
 CHECK_SCHEMA = _obj(check=_TEXT, fault=_TEXT)
 CHECK_CHARS = 30_000  # of the page's text: a list that the other model saw with gaps is whole here
 CHECK_S = 12.0  # half of them take less than 2 s, 9 of 10 less than 7 s
+ONE_BY_ONE = ("The facts are all there: no more steps, give `worked` again now, with each single number that is added as an item of its own in `of` "
+              "(a score of 4:3 is two items, \"4\" and \"3\") and the same lines in `evidence`")
 MOST_REFUSALS = 4  # of one and the same answer, for the same reason
 MOST_DOUBTS = 3  # answers of one run that a second look found wrong
 TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
@@ -2620,6 +2622,7 @@ class ActionRunner:
         history: list[str] = []
         unnoted: list[str] = []  # of the last turn
         refused: Counter = Counter()  # how often each answer was given and could not be proven
+        anew = False  # the last turn gave an answer for the first time, and it was refused: now it may be put right
         remarks: list[tuple[str, str]] = []  # what an open model said at each turn, and of which page: shown to itself, never to whoever checks or reads
 
         def fresh_start() -> bool:
@@ -2784,7 +2787,8 @@ class ActionRunner:
             tab.looks.append((len(recorded), tab.state()[1], page_face(obs)))
             look = hash((obs.get("url"), read_on(obs_text, TEXT_CHARS, obs.get("reading") or ("", 0)), tuple(obs.get("screen") or []), _mask(obs.get("text")) if trace.turns and trace.turns[-1].get("waited") else obs.get("text")))
             entered = any(r["verb"] in ("fill", "choose", "check", "uncheck", "upload", "keep", "peek") for r in recorded[before:])
-            idle = 0 if entered or look not in seen else idle + 1
+            idle = 0 if entered or look not in seen else idle + (not anew)
+            anew = False
             seen.add(look)
             before = len(recorded)
             if idle >= STUCK_TURNS:  # it cannot find the way: hand over now, not after every turn is used up
@@ -2887,10 +2891,11 @@ class ActionRunner:
                 if not data.get("table") and len(tab.noted) > 1 and re.search(r"\d", data["answer"]):
                     why += "; a difference or total that no line shows goes in `worked`, with `of` the noted values themselves"
                 refused[claim := (_low(data["answer"]), why)] += 1
+                anew = refused.total() == 1
                 if refused[claim] >= MOST_REFUSALS:  # it has nothing else to say
                     trace.failure = "stuck"
                     break
-                feedback = f"NOT DONE YET: {why}. Look at PAGE TEXT again; only claim done with a line copied from it."
+                feedback = f"NOT DONE YET: {why}." + ("" if why.endswith(ONE_BY_ONE) else " Look at PAGE TEXT again; only claim done with a line copied from it.")
                 continue
             gap = "{answer}" in str(data.get("expect") or "")
             last = bool(data.get("last") or data.get("expect")) and bool(data.get("steps"))
@@ -3618,6 +3623,9 @@ class ActionRunner:
                 left.append(said)  # "length of B177 = 30" noted where no B177 stands: it is a fact of something else
                 continue
             its = self._on_page(got, text) if got else []
+            if not its and " = " in got:  # "ENG - CAM 3:2 (1:0) = 5 goals": what it made of it does not stand there, the fact does
+                got = got.rpartition(" = ")[0]
+                its = self._on_page(got, text)
             left += [] if its else [said]
             tab.noted = [k for k in tab.noted if not (k.get("old") and k["url"] == url and _low(k["name"]) == _low(name))] if its else tab.noted  # what it is now
             for fact, line in its:
@@ -3635,6 +3643,16 @@ class ActionRunner:
             its = [x for x in lines if re.search(rf"(?<![^\W\d_]){re.escape(unit[2])}[\s.:)\]|]{{1,6}}{re.escape(unit[1])}(?![\d.,:]*\d)", x, re.I)]
             return [(unit[1], min(its, key=len))] if its else []
         return []
+
+    @staticmethod
+    def _numbers_of_lines(tab: Tab, data: dict, url: str, text: str) -> list[tuple[str, str]]:
+        """(page, line) of each quoted line, if the numbers to add up are several of a line: every one has a place of its own in those lines,
+        and each line is on the page or was noted. [] when not. Which of a line's numbers count was a choice: no route."""
+        said = [x for x in {_low(x): squash(x) for x in str(data.get("evidence") or "").split("\n")}.values() if x]
+        known = [*((url, squash(x)) for x in text.split("\n")), *((k["url"], k["line"]) for k in tab.noted)]
+        facts = [next(((u, x) for u, x in known if x and _low(x) == _low(line)), None) for line in said]
+        left = Counter(n for line in said for n in re.findall(r"(?<![\w.,+\u2212-])\d+(?:[.,]\d+)*(?![\w])", line))
+        return facts if facts and None not in facts and not Counter(data["table"]["rows"][0]) - left else []
 
     def _put_right(self, tab: Tab, data: dict, why: str) -> dict[str, Any] | None:
         """A right answer in the wrong form: several facts in one line ("Brazil nuts, 702 kcal"), or a number that is the difference or
@@ -3784,14 +3802,16 @@ class ActionRunner:
             )
             if why and tab.noted and not any(data["table"].get(x) for x in ("pick", "more", "list")):  # it may take the facts noted on earlier pages
                 rows = [[self._noted_value(tab, v) for v in r] for r in data["table"]["rows"]]
-                if not several.lines_of({**data["table"], "rows": rows}, "", live_text, whole_at, {**self._elsewhere_said(tab), **{_low(k["answer"]): k["line"] for k in tab.noted}, "": self._task})[1]:
+                if not several.lines_of({**data["table"], "rows": rows}, "", live_text, whole_at, {**self._elsewhere_said(tab), **{_low(k[x]): k["line"] for x in ("line", "answer") for k in tab.noted}, "": self._task})[1]:
                     cells = [_low(v) for r in rows for v in r if v]
-                    used = [k for k in tab.noted if _low(k["answer"]) in cells]
-                    said = [_low(k["answer"]) for k in used]
+                    used = [k for k in tab.noted if _low(k["answer"]) in cells or _low(k["line"]) in cells]
+                    said = [_low(k["answer"]) if _low(k["answer"]) in cells else _low(k["line"]) for k in used]
                     here = [next((x for x in live_text.split("\n") if whole_at(v, x) >= 0), "") for v in dict.fromkeys(cells) if cells.count(v) > said.count(v)]
                     self._from_note = {"url": (used or [{"url": live_url}])[0]["url"], "urls": list(dict.fromkeys(k["url"] for k in used)),
                                        "facts": [*((k["url"], k["line"]) for k in used), *((live_url, x) for x in here)]}
                     data["table"]["rows"], why, from_peek = rows, "", False
+            if why and insist and data["table"].get("how") == "total" and (facts := self._numbers_of_lines(tab, data, live_url, live_text)):  # "2:1" and "3:2": four numbers of two lines
+                self._from_note, self._must_check, why, from_peek = {"url": facts[0][0], "urls": list(dict.fromkeys(u for u, _ in facts)), "facts": facts}, True, "", False
             if (how := data["table"].get("how")) and not why:
                 its = [k for k in tab.noted if any(_low(k["answer"]) == _low(v) for v in data["table"]["rows"][0])]
                 if len({m[1].lower() for k in its if (m := re.fullmatch(r"[\d.,:'\u2019+-]+ ([^\W\d_]+)\.?", k["said"]))}) > 1:
@@ -3806,6 +3826,8 @@ class ActionRunner:
                     data["table"]["work"] = choose.worked(how, data["table"]["rows"][0], data["answer"])
                 except ValueError as exc:
                     row, told = data["table"]["rows"][0], f"sum {_low(data['answer'])}"
+                    if how == "total" and any(len(re.findall(r"\d+", v)) > 1 for v in row) and ("like the others" in str(exc) or "more than one number" in str(exc)):
+                        return False, f"{exc}. {ONE_BY_ONE}"
                     if not insist or len(row) != 2 or how != "difference" or "how far apart" not in str(exc):
                         return False, str(exc)
                     if told not in self._said_twice:
