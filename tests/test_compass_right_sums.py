@@ -33,7 +33,16 @@ def test_the_goals_of_two_matches_are_added_up(tmp_path, site, cups):  # noqa: F
     eng, actor = _eng(tmp_path, _turns(_sum([ARG, ENG]), _sum(["2", "1", "3", "2"])))
     r = _go(eng, site, SAY, "/cups")
     assert r.answer == "8" and not r.learned and actor.checked, r.reason
-    assert "Give each number that is added as its own item" in actor.seen[4] and "the total of 2 and 1 and 3 and 2" in actor.claim and ARG in actor.claim
+    assert "each single number that is added as an item of its own" in actor.seen[4] and "the total of 2 and 1 and 3 and 2" in actor.claim and ARG in actor.claim
+    eng.close()
+
+
+def test_a_whole_line_that_was_noted_by_its_value_is_known_too(tmp_path, site, cups):  # noqa: F811
+    turns = _turns(_sum([ARG, ENG]), _sum(["2", "1", "3", "2"]))
+    turns[1]["keep"] = ["1986 ARG - ENG = 2:1 (0:0)"]
+    eng, actor = _eng(tmp_path, turns)
+    r = _go(eng, site, SAY, "/cups")
+    assert r.answer == "8" and "not on the page" not in actor.seen[4] and "an item of its own" in actor.seen[4], actor.seen[4][-600:]
     eng.close()
 
 

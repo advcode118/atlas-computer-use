@@ -203,6 +203,8 @@ What an earlier page showed is not shown to you: take what was done there as don
 CHECK_SCHEMA = _obj(check=_TEXT, fault=_TEXT)
 CHECK_CHARS = 30_000  # of the page's text: a list that the other model saw with gaps is whole here
 CHECK_S = 12.0  # half of them take less than 2 s, 9 of 10 less than 7 s
+ONE_BY_ONE = ("The facts are all there: no more steps, give `worked` again now, with each single number that is added as an item of its own in `of` "
+              "(a score of 4:3 is two items, \"4\" and \"3\") and the same lines in `evidence`")
 MOST_REFUSALS = 4  # of one and the same answer, for the same reason
 MOST_DOUBTS = 3  # answers of one run that a second look found wrong
 TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
@@ -2893,7 +2895,7 @@ class ActionRunner:
                 if refused[claim] >= MOST_REFUSALS:  # it has nothing else to say
                     trace.failure = "stuck"
                     break
-                feedback = f"NOT DONE YET: {why}. Look at PAGE TEXT again; only claim done with a line copied from it."
+                feedback = f"NOT DONE YET: {why}." + ("" if why.endswith(ONE_BY_ONE) else " Look at PAGE TEXT again; only claim done with a line copied from it.")
                 continue
             gap = "{answer}" in str(data.get("expect") or "")
             last = bool(data.get("last") or data.get("expect")) and bool(data.get("steps"))
@@ -3808,10 +3810,10 @@ class ActionRunner:
             )
             if why and tab.noted and not any(data["table"].get(x) for x in ("pick", "more", "list")):  # it may take the facts noted on earlier pages
                 rows = [[self._noted_value(tab, v) for v in r] for r in data["table"]["rows"]]
-                if not several.lines_of({**data["table"], "rows": rows}, "", live_text, whole_at, {**self._elsewhere_said(tab), **{_low(k["answer"]): k["line"] for k in tab.noted}, "": self._task})[1]:
+                if not several.lines_of({**data["table"], "rows": rows}, "", live_text, whole_at, {**self._elsewhere_said(tab), **{_low(k[x]): k["line"] for x in ("line", "answer") for k in tab.noted}, "": self._task})[1]:
                     cells = [_low(v) for r in rows for v in r if v]
-                    used = [k for k in tab.noted if _low(k["answer"]) in cells]
-                    said = [_low(k["answer"]) for k in used]
+                    used = [k for k in tab.noted if _low(k["answer"]) in cells or _low(k["line"]) in cells]
+                    said = [_low(k["answer"]) if _low(k["answer"]) in cells else _low(k["line"]) for k in used]
                     here = [next((x for x in live_text.split("\n") if whole_at(v, x) >= 0), "") for v in dict.fromkeys(cells) if cells.count(v) > said.count(v)]
                     self._from_note = {"url": (used or [{"url": live_url}])[0]["url"], "urls": list(dict.fromkeys(k["url"] for k in used)),
                                        "facts": [*((k["url"], k["line"]) for k in used), *((live_url, x) for x in here)]}
@@ -3833,7 +3835,7 @@ class ActionRunner:
                 except ValueError as exc:
                     row, told = data["table"]["rows"][0], f"sum {_low(data['answer'])}"
                     if how == "total" and any(len(re.findall(r"\d+", v)) > 1 for v in row) and ("like the others" in str(exc) or "more than one number" in str(exc)):
-                        return False, f"{exc}. Give each number that is added as its own item in `of` (\"2:1\" is \"2\" and \"1\"), and in `evidence` the whole lines they stand in"
+                        return False, f"{exc}. {ONE_BY_ONE}"
                     if not insist or len(row) != 2 or how != "difference" or "how far apart" not in str(exc):
                         return False, str(exc)
                     if told not in self._said_twice:
