@@ -1886,6 +1886,7 @@ class Tab:
         self.strayed = False  # a list was read on: the page is no longer where the steps led
         self.other_row = False  # the row that the answer stood in was read, and it is about something else here
         self.noted: list[dict[str, str]] = []  # what an open model noted beside its steps, in this run
+        self.aside: list[dict[str, str]] = []  # of these, what typing on their page put in doubt: it holds if the next step leaves that page
         self.looks: list[tuple[int, str, str]] = []  # how many steps were done before each look of the model, what the page said, and its again.face
         self.kept: list[dict[str, str]] = []  # values noted on earlier pages, in the order of the route's ``keep`` steps
         self.peeked: list[dict[str, str]] = []  # read-only pages fetched in parallel via ``peek``
