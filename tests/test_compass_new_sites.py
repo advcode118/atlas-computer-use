@@ -66,7 +66,7 @@ def test_notes_outlive_a_filter_that_changes_the_address_and_lost_ones_are_told(
 
 
 def test_an_answer_refused_again_and_again_ends_the_run(tmp_path, site, monkeypatch):  # noqa: F811
-    monkeypatch.setitem(fixture.EXTRA_PAGES, "/clock", ("Clock", "<h1>Clock</h1><p id=t></p><script>setInterval(()=>t.textContent='Now '+performance.now(),50)</script>"))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/clock", ("Clock", "<h1>Clock</h1><p id=t></p><script>(tick=()=>t.textContent='Now '+Math.floor(performance.now()))();setInterval(tick,50)</script>"))
     eng, actor = _eng(tmp_path, [{"done": True, "answer": "noon", "evidence": "Clock"}] * 9)
     r = _go(eng, site, "what time is it?", "/clock")
     assert not r.ok and len(actor.seen) == 4, (r.reason, len(actor.seen))

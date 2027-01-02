@@ -1164,7 +1164,8 @@ class ActionRunner:
                     out = self._cold(tab, task, url, trace, meter, deadline, prefix=prefix, values=values,
                                      like=self._plan(rest, ["?"] + [""] * len(rest[1:]), task),
                                      hint=self._repair_hint(skill, trace, why, tab),
-                                     read_first=len(prefix) == len(skill["steps"]) and bool(prefix or how == "exact"))
+                                     read_first=len(prefix) == len(skill["steps"]) and bool(prefix or how == "exact"),
+                                     fresh_if_unread=why == "answer_missing")
                     if out["ok"]:
                         # the page changed under the route: replace it. The route worked but led elsewhere (a wrong
                         # password, an empty result): that is another branch, kept beside the first. So is a way round for
@@ -1174,7 +1175,7 @@ class ActionRunner:
                         branch = why in ("no_change", "answer_missing") or why == "list_changed" and how != "exact" or how == "related" or (
                             how != "exact" and bool(_GAP.search(lost)) and self.eng.store.action_skill_works(skill["skill_id"]))
                         t_learn = time.monotonic()
-                        learned = learn and self._learn(task, url, site, key, out, base_values=values,
+                        learned = learn and self._learn(task, url, site, key, out, base_values=out.get("values") or None,
                                                         replaces="" if branch else skill["skill_id"])
                         if learn:
                             trace.record_phase("learn", time.monotonic() - t_learn)
@@ -2568,7 +2569,8 @@ class ActionRunner:
             tab.noted = []  # the next task in this tab starts with none
 
     def _drive(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
-               values: dict | None = None, hint: str = "", read_first: bool = False, like: dict | None = None) -> dict[str, Any]:
+               values: dict | None = None, hint: str = "", read_first: bool = False, fresh_if_unread: bool = False,
+               like: dict | None = None) -> dict[str, Any]:
         self._task, tab.words, tab.brisk = task, task_words(task), False
         self._said_twice, self._from_note, self._sent_back = set(), None, False
         if not prefix:
@@ -2579,6 +2581,34 @@ class ActionRunner:
         unnoted: list[str] = []  # of the last turn
         refused: Counter = Counter()  # how often each answer was given and could not be proven
         remarks: list[tuple[str, str]] = []  # what an open model said at each turn, and of which page: shown to itself, never to whoever checks or reads
+
+        def fresh_start() -> bool:
+            """Re-open the start page when saved form steps acted in place and the result did not answer the task:
+            a calculator or form may keep a computed value from that run in its boxes when new settings are filled in."""
+            nonlocal prefix, values, hint
+            done = [*(prefix or []), *recorded]
+            here = _path_key(tab.url())
+            if (tab.committed or any(s.get("sends") or s.get("commits") for s in done)
+                    or not any(s.get("verb") in ("fill", "choose", "check", "uncheck")
+                               and (not (at := str(s.get("url_before") or s.get("before") or "")) and on_start(tab)
+                                    or _path_key(fill_in(at, values or {})) == here)
+                               for s in done)):
+                return False
+            try:
+                if "#" in url and tab.url() == url:
+                    tab.on(lambda t: t.reload(wait_until="domcontentloaded", timeout=25000))
+                    tab.settle()
+                else:
+                    tab.act("goto", "", url)
+            except PageError:
+                return False
+            tab._entered.clear()
+            tab.kept, tab.noted = [], []
+            tab.began, tab.start_text = tab.state()
+            prefix, values, hint = [], None, ""
+            recorded.clear()
+            history.clear()
+            return True
 
         def so_far(done: list[str] | None = None, but: str = "", mine: str = "") -> str:
             noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + ("" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else f" (noted at {q[:100]})" if (q := urlsplit(k["url"]).query) else "") for k in tab.noted if k["url"] != but or k.get("old")))
@@ -2592,6 +2622,8 @@ class ActionRunner:
             got = self._look(tab, task, hint, trace, meter, deadline)
             if got:
                 return self._finish(tab, task, {**got, "params": []}, recorded, prefix, values)
+            if fresh_if_unread:
+                fresh_start()
         feedback = ""
         seen: set[int] = set()  # what the page has shown so far in this run
         idle = 0  # turns in a row that showed nothing new and entered nothing
@@ -2600,8 +2632,11 @@ class ActionRunner:
 
         def go_on() -> dict[str, Any] | None:
             done, stop = self._go_on(tab, plan, trace, recorded, history)
-            if done and like["whole"] and (got := self._look(tab, task, so_far(), trace, meter, deadline)):
-                return self._finish(tab, task, {**got, "params": [{"name": k, "value": v} for k, v in named.items()]}, recorded, prefix, values)
+            if done and like["whole"]:
+                if got := self._look(tab, task, so_far(), trace, meter, deadline):
+                    return self._finish(tab, task, {**got, "params": [{"name": k, "value": v} for k, v in named.items()]}, recorded, prefix, values)
+                if fresh_start():
+                    named.clear()
             return stop
 
         if plan and (out := go_on()):
