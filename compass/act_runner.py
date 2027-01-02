@@ -46,6 +46,7 @@ from compass.actions import (
     Tab,
     title_beside,
     typed_gaps,
+    untracked,
     acting_params,
     asked_for,
     bad_transform,
@@ -542,7 +543,7 @@ def _did(step: dict, url: str, after: dict) -> str:
     bare = step["verb"] == "click" and t and not t.get("name")
     near = f' near "{t["near"][:60]}"' if bare and t.get("near") else ""
     came = next((f"; {said}: " + ", ".join(f'"{x[:60]}"' for x in after[k][:3]) for k, said in (("appear", "now there"), ("gone", "no longer there")) if bare and after.get(k)), "")
-    return f"- {_describe(step)}{near} -> ok" + (f"; now at {url}" if url and url != step.get("url_before") else "") + came
+    return f"- {_describe(step)}{near} -> ok" + (f"; now at {untracked(url)}" if url and url != step.get("url_before") else "") + came
 
 
 def _describe(step: dict) -> str:
@@ -2742,7 +2743,7 @@ class ActionRunner:
             return True
 
         def so_far(done: list[str] | None = None, but: str = "", mine: str = "") -> str:
-            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + (f" ({k['under']})" if k.get("under") else " (in several lines there)" if k.get("loose") else "" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else f" (noted at {q[:100]})" if (q := urlsplit(k["url"]).query) else "") + (f" (from the page behind {k['of'][:90]!r})" if k.get("of") else "") for k in tab.noted if k["url"] != but or k.get("old")))
+            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + (f" ({k['under']})" if k.get("under") else " (in several lines there)" if k.get("loose") else "" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else f" (noted at {q[:100]})" if (q := urlsplit(untracked(k["url"])).query) else "") + (f" (from the page behind {k['of'][:90]!r})" if k.get("of") else "") for k in tab.noted if k["url"] != but or k.get("old")))
             told = [x for at, x in remarks if at != mine][-6:] if mine else []  # of the page it has before it, the page itself speaks
             return "DONE SO FAR:\n" + "\n".join((history if done is None else done)[-12:]) + (
                 "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-60:]) if noted else "") + (
