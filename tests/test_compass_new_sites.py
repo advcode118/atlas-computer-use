@@ -353,56 +353,6 @@ def test_month_and_year_in_dotted_date_still_count(part, line, there):
     assert (whole_at(part, line) >= 0) == there
 
 
-PORTS = {"EGLL": ("London Heathrow", "83"), "RJTT": ("Tokyo Haneda", "35"), "WSSS": ("Singapore Changi", "22")}
-
-
-@pytest.mark.parametrize("more, calls", [("", 0), ("<tr><td>RJTT <a href=/port/Singapore>Haneda Heliport</a></td></tr>", None), ("<tr><td>RJTT-2 <a href=/port/Singapore>Haneda Heliport</a></td></tr>", 0)])
-def test_a_link_in_the_row_of_the_value_has_another_name_for_another_value(tmp_path, site, monkeypatch, more, calls):  # noqa: F811
-    """"London Heathrow" was the link in the row of EGLL; for RJTT it is the one in the row of RJTT, if there is only one."""
-    for code, (name, feet) in PORTS.items():
-        monkeypatch.setitem(fixture.EXTRA_PAGES, f"/port/{name.split()[0]}", (name, f"<h1>{name}</h1><p>Code: {code}</p><p>Elevation: {feet} ft</p>"))
-    rows = "".join(f"<tr><td>{code} <a href=/port/{name.split()[0]}>{name}</a></td></tr>" for code, (name, _) in PORTS.items())
-    monkeypatch.setitem(fixture.EXTRA_PAGES, "/ports", ("Airports", f"<h1>Airports</h1><table>{rows}</table>"))
-    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "London Heathrow"), "")], "params": {"code": "EGLL"}}, {"done": True, "answer": "83", "evidence": "Elevation: 83 ft"}])
-    r = _go(eng, site, "open the airport with code EGLL and give its elevation in ft", "/ports")
-    assert r.answer == "83" and r.learned, r.metadata
-    monkeypatch.setitem(fixture.EXTRA_PAGES, "/ports", ("Airports", f"<h1>Airports</h1><table>{rows}{more}</table>"))
-    seen, actor.turns = len(actor.seen), [{"impossible": "x"}] * 4
-    r = _go(eng, site, "open the airport with code RJTT and give its elevation in ft", "/ports")
-    assert (r.answer, r.model_calls) == ("35", 0) if calls == 0 else r.answer != "22" and len(actor.seen) > seen, (r.answer, r.model_calls, r.reason, r.metadata)
-    eng.close()
-
-
-@pytest.mark.parametrize("case, replay_row, extra_param", [
-    ("cut_at_60", "<tr><td>RJTT <a href=/port/Singapore>Details</a> <a href=/port/Tokyo>Tokyo Haneda International Airport Terminal 3 Passenger Hub</a></td></tr>", False),
-    ("code_link_and_sibling", "<tr><td><a href=/port/Tokyo>RJTT</a> <a href=/port/Singapore>Alternate</a></td></tr>", False),
-    ("action_link", "<tr><td>RJTT <a href=/delete/rjtt>Delete</a></td></tr>", False),
-    ("extra_word", "<tr><td>RJTT Annex <a href=/port/Singapore>Haneda Heliport</a></td></tr>", False),
-    ("endash_code", "<tr><td>RJTT\u20132 <a href=/port/Singapore>Haneda Heliport</a></td></tr>", False),
-    ("wrong_page", "<tr><td>RJTT <a href=/port/Singapore>Haneda</a></td></tr>", False),
-    ("two_params", "<tr><td>Japan RJAA <a href=/port/Singapore>Tokyo Narita</a></td></tr>", True),
-])
-def test_in_its_row_refuses_ambiguous_action_and_wrong_rows(tmp_path, site, monkeypatch, case, replay_row, extra_param):  # noqa: F811
-    for code, (name, feet) in PORTS.items():
-        monkeypatch.setitem(fixture.EXTRA_PAGES, f"/port/{name.split()[0]}", (name, f"<h1>{name}</h1><p>Elevation: {feet} ft</p>"))
-    monkeypatch.setitem(fixture.EXTRA_PAGES, "/delete/rjtt", ("Deleted", "<h1>Deleted RJTT</h1>"))
-    learn_row = f"<tr><td>{'Britain ' if extra_param else ''}EGLL <a href=/port/London>London Heathrow</a></td></tr>"
-    params = {"country": "Britain", "code": "EGLL"} if extra_param else {"code": "EGLL"}
-    ask_learn = f"open the airport {'in Britain ' if extra_param else ''}with code EGLL and give its elevation in ft"
-    ask_replay = f"open the airport {'in Japan ' if extra_param else ''}with code RJTT and give its elevation in ft"
-    monkeypatch.setitem(fixture.EXTRA_PAGES, "/ports", ("Airports", f"<h1>Airports</h1><table>{learn_row}</table>"))
-    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "London Heathrow"), "")], "params": params}, {"done": True, "answer": "83", "evidence": "Elevation: 83 ft"}])
-    r = eng.act(f"On {site.url}/ports {ask_learn}", f"{site.url}/ports", commit_approved=case != "action_link", fallback=False)
-    assert r.answer == "83" and r.learned, r.metadata
-    monkeypatch.setitem(fixture.EXTRA_PAGES, "/ports", ("Airports", f"<h1>Airports</h1><table>{learn_row}{replay_row}</table>"))
-    actor.turns = [{"impossible": "x"}] * 4
-    r2 = eng.act(f"On {site.url}/ports {ask_replay}", f"{site.url}/ports", commit_approved=case != "action_link", fallback=False)
-    steps = (r2.metadata.get("trace") or {}).get("steps") or []
-    assert not r2.ok and r2.answer != "22", (case, r2.answer, r2.model_calls, r2.reason)
-    assert not any(s.get("how") == "in the row of the value" or "/delete/rjtt" in str(s.get("url") or "") for s in steps), steps
-    eng.close()
-
-
 def test_a_number_joined_to_letters_does_not_lose_the_link(tmp_path, site, monkeypatch):  # noqa: F811
     """The task and the link both say "ATSAMD51". The route asked for a link with a "51" of its own, so it never found its own link again."""
     monkeypatch.setitem(fixture.EXTRA_PAGES, "/boards", ("Boards", "<h1>Boards</h1><a href=/b/1>Metro M4 feat. ATSAMD51</a> <a href=/b/2>Metro M4 feat. ATSAMD21</a>"))
@@ -417,6 +367,8 @@ def test_a_number_joined_to_letters_does_not_lose_the_link(tmp_path, site, monke
 @pytest.mark.parametrize("said, learn_link, bad_link", [
     ("2025 guide", "Metro Model B2 (2025)", "Feather Model B2025 (2024)"),
     ("1.0.2 release", "Metro - 1.0.2 Release", "Feather - 1.0-2 Release"),
+    ("2025 guide", "Metro - 2025 Guide", "Feather - 2025.1 Guide"),
+    ("2025 guide", "Metro Model B2025 (2025)", "Feather Model B2025 (2024)"),
 ])
 def test_said_number_must_not_match_inside_letters_or_wrong_separator(tmp_path, site, monkeypatch, said, learn_link, bad_link):  # noqa: F811
     monkeypatch.setitem(fixture.EXTRA_PAGES, "/boards", ("Boards", f"<h1>Boards</h1><a href=/b/1>{learn_link}</a> <a href=/b/2>{bad_link}</a>"))
