@@ -158,6 +158,8 @@ def other_make(learned: dict[str, dict[str, str]], values: dict[str, str], task:
         now = _make(values[n], task, "frame" in was)
         if any(now["lead"] and now["lead"] in str(v).casefold().split() for k, v in values.items() if k != n):
             now["lead"] = ""  # it is a value of its own ("NYC 10001")
+        if now["unit"] and not now["own"] and any(_UNITS.get(str(v).strip().casefold()) == now["unit"] for k, v in values.items() if k != n):
+            now["unit"] = ""  # and so is the unit here: the steps use it as well ("36 inches" on the way of "7 furlongs")
         full = was["part"] == "all"  # all of it is typed, with whatever it says of itself
         if not (full and now["own"]) and "unit" in was and (now["scale"] != was["scale"] or now["unit"] and not _same_unit(now["unit"], was["unit"] or was["sign"]) and (
                 was["unit"] or was["sign"] or now["unit"] not in _TIMES)):

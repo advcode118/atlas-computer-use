@@ -70,7 +70,7 @@ def test_pick_list_read_by_look_is_not_rejected_and_does_not_lose_paged_list(tmp
         eng = Compass(db_path=tmp_path / "c.sqlite", complete=actor, model=OPEN)
         try:
             r = eng.act("open Browse and find the cheapest thing with its name and price", f"{fx.url}/start", fallback=False)
-            assert not actor.checked and "Thing 03" not in actor.seen[-1]
+            assert actor.checked == 1 and "RULE IT CHOSE BY: lowest price, only the first" in actor.claim and "Thing 04" not in actor.claim  # the rule alone: the page is no longer the one it is from
             assert r.ok and r.answer == "name: Thing 03\nprice: $8.00", (r.answer, r.reason, r.metadata)
         finally:
             eng.close()
