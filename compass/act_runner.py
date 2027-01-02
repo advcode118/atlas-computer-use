@@ -3696,6 +3696,9 @@ class ActionRunner:
         if unit := re.fullmatch(r"([-+]?\d[\d.,:'\u2019]*) ([^\W\d_]+)\.?", got):  # the unit stands right before the number, as in a heading
             its = [x for x in lines if re.search(rf"(?<![^\W\d_]){re.escape(unit[2])}[\s.:)\]|]{{1,6}}{re.escape(unit[1])}(?![\d.,:]*\d)", x, re.I)]
             return [(unit[1], min(its, key=len))] if its else []
+        if re.fullmatch(r"\d{4}-\d\d-\d\d", got) and (day := fields.when(got)):  # the same day, as the page writes it: "Wednesday, May 14, 2014"
+            its = [(d, x) for x in lines if got[:4] in x for d in dates_in(x) if fields.when(d) == day]
+            return [min(its, key=lambda y: len(y[1]))] if its else []
         return []
 
     @staticmethod
@@ -3744,8 +3747,8 @@ class ActionRunner:
 
     @staticmethod
     def _noted_value(tab: Tab, v: str) -> str:
-        """``v``, or the noted fact it gives as "name = value" or as it was noted ("50 ft" for 50)."""
-        return next((k["answer"] for k in tab.noted if _low(v) in (_low(f"{k['name']} = {k['answer']}"), *([_low(k["said"])] if re.fullmatch(rf"{re.escape(k['answer'])} [^\W\d_]+\.?", k["said"]) else []))), v)
+        """``v``, or the noted fact it gives as "name = value" or as it was noted ("50 ft" for 50, "2014-05-14" for "May 14, 2014")."""
+        return next((k["answer"] for k in tab.noted if _low(v) in (_low(f"{k['name']} = {k['answer']}"), *([_low(k["said"])] if re.fullmatch(rf"{re.escape(k['answer'])} [^\W\d_]+\.?|\d{{4}}-\d\d-\d\d", k["said"]) else []))), v)
 
     @staticmethod
     def _chosen(table: dict, pick: list[dict], top: int) -> str:
