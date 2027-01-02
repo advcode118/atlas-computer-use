@@ -20,7 +20,7 @@ from collections import Counter
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
-from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
+from urllib.parse import parse_qsl, unquote, unquote_plus, urljoin, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, _needs_browser, acts_when_opened, commits_request, squash
@@ -1001,6 +1001,7 @@ class ActionRunner:
         self._must_check = False  # the answer counts only with a second look at it
         self._sent_back = False  # to the page where the answer was noted
         self._back_to: dict[str, Any] = {}  # that note, if the last answer was refused for it
+        self._acted: set[str] = set()  # pages changed in place in this run
         self._given: dict[str, str] = {}  # those the caller named
         self._named: dict[str, str] = {}  # the task's values, as named so far
         self._ahead: Future | None = None  # the start page, being opened while the model looks for a route
@@ -1658,10 +1659,8 @@ class ActionRunner:
                                                    ids_follow=follow, landed=landed, prev=steps[i - 1] if i else None,
                                                    cleared=False)
                             ok, why, info = do(step)
-                            if not ok and why == "target_missing" and (it := self._in_its_row(leg_tab, steps[i], values)):
-                                step = it
-                                ok, why, info = do(step)
-                                info["how"] = "in the row of the value"
+                            if not ok and why == "target_missing":
+                                step, ok, why, info = self._in_its_row(leg_tab, steps[i], values, do, step, info)
                             if not ok and why in ("target_missing", "target_ambiguous") and who and is_final and pick and (
                                     it := pick(leg_tab, steps[i], values)):
                                 step = it
@@ -1962,10 +1961,8 @@ class ActionRunner:
                                            cleared=bool(step.get("commits")))  # yes was said to these before the start
                     try:
                         ok, why, info = do(step, on_miss=pick_miss)
-                        if not ok and why == "target_missing" and (it := self._in_its_row(tab, skill["steps"][i], values)):
-                            step = it
-                            ok, why, info = do(step)
-                            info["how"] = "in the row of the value"
+                        if not ok and why == "target_missing":
+                            step, ok, why, info = self._in_its_row(tab, skill["steps"][i], values, do, step, info)
                         if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits"):
                             pick_consumed = True
                             it = pick(tab, skill["steps"][i], values)
@@ -2151,20 +2148,56 @@ class ActionRunner:
         gaps = dict.fromkeys(re.findall(r"\{(\w+)\}", str(t.get("name") or ""))) if step["verb"] == "click" else {}
         return " | ".join(_low(values.get(n)) for n in gaps) if all(values.get(n) for n in gaps) else ""
 
-    def _in_its_row(self, tab: Tab, step: dict, values: dict[str, str]) -> dict | None:
-        """The step on the link in the row of the task's value: "London Heathrow" stood in the row "EGLL LHR London Heathrow ...", so for RJTT it is
-        "Tokyo Haneda" in "RJTT HND Tokyo Haneda ...". Only when one link alone stands in a row that begins as that one did."""
+    def _in_its_row(self, tab: Tab, step: dict, values: dict[str, str], do: Callable, orig: dict, info: dict) -> tuple[dict, bool, str, dict]:
+        """Try the link in the row of the task's value: "London Heathrow" stood in the row "EGLL LHR London Heathrow ...", so for RJTT it is
+        "Tokyo Haneda" in "RJTT HND Tokyo Haneda ...". Only when one link alone stands in a row that begins as that one did, and its page shows the value."""
+        miss = (orig, False, "target_missing", info)
         t = step.get("target") or {}
-        name, near = _low(t.get("name")), str(t.get("near") or "")
+        name, near = _low(t.get("name")), squash(str(t.get("near") or ""))
         lead = re.match(r"([^{}]*)\{(\w+)\}(?!\w)", near)
         value = squash(values.get(lead[2]) or "") if lead else ""
-        if step["verb"] != "click" or step.get("commits") or step.get("sends") or t.get("role") != "link" or len(value) < 2 or not name or "{" in name or name not in _low(near):
-            return None
-        begins = _low(lead[1] + value)
-        its = [e for e in tab.observe().get("els") or [] if e.get("role") == "link" and re.match(re.escape(begins) + r"(?!\w|[-./]\w)", _low(e.get("near")))
-               and _low(e.get("name")) not in ("", _low(value)) and _low(e.get("name")) in _low(e.get("near"))]
-        target = self._spec(tab, its[0], its[0]["i"]) if len(its) == 1 else {"weak": True}
-        return None if target.get("weak") else self.picked_step(step, target, values)
+        if (step["verb"] != "click" or step.get("commits") or step.get("sends") or not (step.get("after") or {}).get("url")
+                or t.get("role") != "link" or len(value) < 2 or not name or "{" in name or len(re.findall(r"\{[^{}]*\}", near)) != 1):
+            return miss
+        after_val = _low(near[lead.end():])
+        at = after_val.find(name)
+        if at < 0:
+            return miss
+        gap, begins = len(after_val[:at].split()), _low(lead[1] + value)
+        rx = re.compile(re.escape(begins) + r"(?!\w|[-./\u2010-\u2014:+#]\w)")
+        obs = tab.observe()
+        its = [e for e in obs.get("els") or [] if e.get("role") == "link" and rx.match(_low(e.get("near")))]
+        if len(its) != 1:
+            return miss
+        e = its[0]
+        raw_near = str(e.get("near") or "")
+        e_name = _low(e.get("name"))
+        e_after = _low(raw_near)[len(begins):]
+        e_at = e_after.find(e_name)
+        href = str(e.get("href") or "").strip()
+        base = str(obs.get("url") or tab.url())
+        to = urljoin(base, href) if href else ""
+        parts = urlsplit(to)
+        if (len(raw_near) >= 60 or e_name in ("", _low(value)) or e_at < 0 or len(e_after[:e_at].split()) != gap
+                or not href or "#" in href or href.lower().startswith("javascript:")
+                or parts.scheme not in ("http", "https") or parts.netloc != urlsplit(base).netloc or parts.fragment
+                or acts_when_opened(to) or commits_request("GET", to, True)
+                or not only_reads({"summary": "", "start_url": "", "steps": [{"verb": "click", "target": e, "after": {"url": to}}]})):
+            return miss
+        target = self._spec(tab, e, e["i"])
+        if target.get("weak"):
+            return miss
+        picked = self.picked_step(step, target, values)
+        ok, why, res = do(picked)
+        if not ok:
+            res["how"] = "in the row of the value"
+            return picked, ok, why, res
+        at_url, at_text = tab.state()
+        told = _low(at_text + " " + re.sub(r"[-_/+]|%20", " ", unquote(at_url)))
+        if not re.search(_bounded(_low(value)), told):
+            return miss
+        res["how"] = "in the row of the value"
+        return picked, True, "", res
 
     @staticmethod
     def _pick_payload(task: str, step: dict, values: dict[str, str], obs: dict[str, Any]) -> tuple[list[tuple[int, dict]], str]:
@@ -2647,7 +2680,7 @@ class ActionRunner:
                values: dict | None = None, hint: str = "", read_first: bool = False, fresh_if_unread: bool = False,
                like: dict | None = None) -> dict[str, Any]:
         self._task, tab.words, tab.brisk = task, task_words(task), False
-        self._said_twice, self._from_note, self._sent_back = set(), None, False
+        self._said_twice, self._from_note, self._sent_back, self._acted = set(), None, False, set()
         if not prefix:
             tab.kept = []
         tab.peeked, tab.noted, tab.looks = [], [], []
@@ -2680,6 +2713,7 @@ class ActionRunner:
                 return False
             tab._entered.clear()
             tab.kept, tab.noted = [], []
+            self._acted.clear()
             tab.began, tab.start_text = tab.state()
             prefix, values, hint = [], None, ""
             recorded.clear()
@@ -2913,7 +2947,7 @@ class ActionRunner:
                 return {"ok": False, "why": f"impossible: {data['impossible']}"[:300]}
             if data.get("done") and not data.get("steps"):
                 ok, why = self._proven(tab, data, insist=is_nebius(self.eng.model))
-                if not ok and (note := self._back_to) and not note.get("acted"):  # gone back to without another turn: what it says there now is what counts
+                if not ok and is_nebius(self.eng.model) and (note := self._back_to) and not note.get("acted") and deadline - time.monotonic() >= CHECK_S + 8:  # gone back to without another turn: what it says there now is what counts
                     gone, stop = self._run_batch(tab, obs, [{"verb": "goto", "el": -1, "value": note["url"]}], trace, recorded, history)
                     if stop:
                         return stop
@@ -3135,7 +3169,7 @@ class ActionRunner:
         wrong answers and doubts 1 right one of 100. "" when nothing is, or when there is no time or no reply."""
         table = data.get("table") or {}
         if table.get("list") or table.get("pick") or deadline - time.monotonic() < CHECK_S + 8:  # a list read by code, over pages that are gone
-            return "there is no time to check it." if self._must_check else ""
+            return "there is no time to check it." if self._must_check or self._sent_back else ""
         said = f"{data['answer']}\nWORKED OUT AS: the {table['how']} of {' and '.join(table['rows'][0])}" if table.get("work") else several.in_words(table) if table else without(str(data.get("answer") or ""), data.get("left_out")) or str(data.get("evidence") or "")
         row = tab.by_columns(str(data.get("answer") or ""), str(data.get("evidence") or "")) if not table else []
         note, t0 = self._from_note, time.monotonic()
@@ -3166,7 +3200,7 @@ class ActionRunner:
             except Exception as exc:  # noqa: BLE001
                 trace.turn(check=True, error=str(exc)[:200])
         trace.record_phase("check", time.monotonic() - t0)
-        faults = faults or [endless or ("it could not be checked." if self._must_check else "")]
+        faults = faults or [endless or ("it could not be checked." if self._must_check or self._sent_back else "")]
         trace.turn(check=True, s=round(time.monotonic() - t0, 2), doubted=any(faults))
         return next(filter(None, faults), "")
 
@@ -3629,13 +3663,14 @@ class ActionRunner:
         trace.add(verb="keep", value=value[:200], ok=not why, check=why or "passed", ms=0, url=row["url_after"])
         return row
 
-    @staticmethod
-    def _outdate(tab: Tab, row: dict, recorded: list[dict]) -> None:
+    def _outdate(self, tab: Tab, row: dict, recorded: list[dict]) -> None:
         """What was noted on a page that a step changed in place may be something else now. "life in Sweden" stays true once Mexico is chosen in that
         same box, as an older fact; not once another box holds something else ("2010"), nor after a button that had no part in it. "?city=Oslo" after "?city=Rome" is another page."""
         spot = lambda u: u if re.search(r"#[!/]", u or "") else (u or "").partition("#")[0]  # noqa: E731 - "#" alone is a button
         here = spot(row.get("url_before"))
-        if not (row["verb"] in ("goto", "scroll", "wait", "peek") or row["verb"] == "click" and (row.get("target") or {}).get("role") == "link" and _page_of(row.get("url_before")) != _page_of(row.get("url_after"))):
+        link = row["verb"] == "click" and (row.get("target") or {}).get("role") == "link" and _page_of(row.get("url_before")) != _page_of(row.get("url_after")) and not (row.get("sends") or row.get("commits"))
+        if not (row["verb"] in ("goto", "scroll", "wait", "peek") or link):
+            self._acted |= {x for x in (here, spot(row.get("url_after"))) if x}
             for k in tab.noted:  # more than going from page to page: opened anew, the page may not be as it was noted
                 k["acted"] = True
         own = lambda r: tuple(str((r.get("target") or {}).get(k) or "") for k in ("role", "name", "near", "cands", "nth"))  # noqa: E731 - two boxes may share a name, or have none
@@ -3669,9 +3704,10 @@ class ActionRunner:
                 its = self._on_page(got, text)
             left += [] if its else [said]
             tab.noted = [k for k in tab.noted if not (k.get("old") and k["url"] == url and _low(k["name"]) == _low(name))] if its else tab.noted  # what it is now
+            spot = url if re.search(r"#[!/]", url or "") else (url or "").partition("#")[0]
             for fact, line in its:
                 if not any((_low(k["name"]), _low(k["answer"]), k["url"]) == (_low(name), _low(fact), url) for k in tab.noted):
-                    tab.noted.append({"name": name, "answer": fact, "line": line, "url": url, "said": got})
+                    tab.noted.append({"name": name, "answer": fact, "line": line, "url": url, "said": got, **({"acted": True} if spot in self._acted else {})})
         return left
 
     @staticmethod
@@ -3906,7 +3942,9 @@ class ActionRunner:
             if hit_peek is None:
                 noted = [k for k in tab.noted if k["url"].partition("#")[0] != tab.state()[0].partition("#")[0] and _low(answer) == _low(k["answer"])]
                 if noted:  # which fact of which page it is was a choice: no route gives it again
-                    self._sent_back, self._back_to = True, noted[-1]
+                    ev = _low(evidence)
+                    same = [k for k in noted if not ev or any(x and (ev in x or x in ev) for x in (_low(k["line"]), _low(f"{k['name']} = {k['answer']}")))]
+                    self._sent_back, self._back_to = True, same[-1] if same else {}
                     return False, f"{answer!r} is what you noted on another page, where the line says {noted[-1]['line'][:120]!r}. `goto` {noted[-1]['url']} and give the answer there"
                 return False, f"the line {evidence[:80]!r} is not on the page"
             source_text = hit_peek["text"]
