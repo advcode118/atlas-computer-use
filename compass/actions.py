@@ -948,6 +948,12 @@ OVER_JS = """(e) => { const r = e.getBoundingClientRect(); let t = document.elem
     if (dlg) text = say(dlg);
   }
   return text.slice(0, 90) || 'a box'; }"""
+NAMELESS, LOADS_MS = "a box", 5000  # one that says nothing is as a rule there while the page loads, and goes by itself
+
+
+def _covered(over: str) -> str:
+    return "covered by a box that says nothing: `wait`, press Escape, or use another control" if over == NAMELESS else f"covered by {over!r}: close that first"
+
 
 # The empty layer that some cookie notices leave over the whole page once they are answered: it takes no more clicks. Not while
 # any box is open, and never a layer that says something.
@@ -2934,7 +2940,7 @@ class Tab:
                 over = verb in ("fill", "choose", "check", "uncheck", "hover", "double_click") and "intercepts pointer events" in str(exc) and self.on(
                     lambda tab: self._of(self._in(tab, sel).locator(sel).first, OVER_JS))
                 if over:
-                    raise PageError(f"covered by {over!r}: close that first") from None
+                    raise PageError(_covered(over)) from None
                 raise
             end_offers = time.monotonic() + 0.4
             self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250,
@@ -3043,7 +3049,7 @@ class Tab:
             raise PageError(f"the box now shows {' '.join(shown for _, shown in got)!r}")
 
     @staticmethod
-    def _click(loc: Any, go: Callable[[str], None] | None = None) -> None:
+    def _click(loc: Any, go: Callable[[str], None] | None = None, most_ms: int = 1500) -> None:
         """Click, and say soon what is in the way (a cookie wall) instead of waiting for it to go."""
         page = loc.page
         before = page.url
@@ -3059,7 +3065,7 @@ class Tab:
                     go(to)
                     return
         try:
-            loc.click(timeout=1500)
+            loc.click(timeout=most_ms)
         except Exception as exc:  # noqa: BLE001
             msg = str(exc)
             if "click action done" in msg:  # clicked; only the page it leads to is slow
@@ -3073,8 +3079,11 @@ class Tab:
                     loc.click(timeout=1500)
                     return
                 over = loc.evaluate(OVER_JS)
+                if over == NAMELESS and most_ms < LOADS_MS:
+                    Tab._click(loc, go, LOADS_MS)
+                    return
                 if over:
-                    raise PageError(f"covered by {over!r}: close that first") from None
+                    raise PageError(_covered(over)) from None
             to = loc.evaluate("e => (e.closest('a[href]') || {}).href || ''")  # also of one for a new tab
             within = to.partition("#")[0] == before.partition("#")[0] and "#" in to
             if within and not loc.is_visible():
