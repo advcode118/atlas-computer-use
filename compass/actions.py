@@ -3972,6 +3972,14 @@ def bad_transform(skill: dict, values: dict[str, str]) -> bool:
     return False
 
 
+def whole_word(value: str, task: str) -> str:
+    """The word of the task that ``value`` is only a part of: "orally" for "oral", "FY2024" for "2024"."""
+    if re.search(_bounded(value), task, re.I):
+        return value
+    found = re.search(rf"[^\W_]*{re.escape(value)}[^\W_]*", task, re.I) if value else None
+    return found[0] if found else value
+
+
 def says_fixed(skill: dict, task: str) -> bool:
     """Does the task have the plain words the route was learned with ("the second laptop")? They are part of what it does."""
     return all(re.search(_bounded(_low(v)), _low(task)) for v in skill.get("fixed") or [])
