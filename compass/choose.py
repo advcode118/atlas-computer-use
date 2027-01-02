@@ -19,7 +19,7 @@ HELP = (
     "`pick`: when the task chooses from a whole list by a number or date that each thing shows (the cheapest, the 3 longest, all under $20, the newest), or asks how many there are, do not "
     "choose or count yourself, and do not page on: write the first 5 rows as they stand on the page, whether they fit or not, with the name, that number and what else is asked for, "
     "set `more`, and say what to go by, e.g. [{\"by\": \"price\", \"how\": \"less than\", \"value\": \"20\"}, {\"by\": \"price\", \"how\": \"lowest\", \"value\": \"\"}]. `by` is one of `names`; `value` is the "
-    "task's limit; lowest is the oldest of dates, highest the newest; for lowest and highest `want` is how many (1 for \"the cheapest\"); {\"by\": \"\", \"how\": \"count\", \"value\": \"\"} last gives how many there are. "
+    "task's limit; lowest is the oldest of dates, highest the newest; for lowest and highest `want` is how many (1 for \"the cheapest\") and `value` is \"\", or \"2\" with `want` 1 for only the second in that order (\"the second highest\"), \"3\" for only the third; {\"by\": \"\", \"how\": \"count\", \"value\": \"\"} last gives how many there are. "
     "Every thing that is asked for must be in it: a task that also chooses by something else is not for `pick`. Else [].")
 
 _NUM = re.compile(r"(?<![\d.,])[-+\u2212]?(?:\d{1,3}(?:[ .,'\u2019]\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)?)")
@@ -129,7 +129,10 @@ def choose(rows: list[list[str]], names: list[str], pick: list[dict[str, str]], 
         left = [r for r in left if of[id(r)] is not None]
         if p["how"] in ("lowest", "highest"):
             left.sort(key=lambda r: of[id(r)], reverse=p["how"] == "highest")
-            n = max(1, top)
+            n, place = max(1, top), place_of(p)
+            if place > 1:
+                left = _only(left, [of[id(r)] for r in left], place, n)
+                continue
             left = [r for r in left if of[id(r)] == of[id(left[0])]] if n == 1 and left else left[:n]  # two at the same price are both the cheapest
         else:
             limit = _limit(p["value"], unit, mark)
@@ -138,6 +141,37 @@ def choose(rows: list[list[str]], names: list[str], pick: list[dict[str, str]], 
     if not left:
         raise ValueError(f"none of the {len(rows)} things in the list fits")
     return names, left
+
+
+def place_of(p: dict[str, str]) -> int:
+    """2 for only the second highest or lowest, 0 when no place is given."""
+    return int(p["value"]) if p["how"] in ("lowest", "highest") and re.fullmatch(r"[1-9]\d?", p["value"]) else 0
+
+
+def _only(rows: list[list[str]], nums: list[float], place: int, want: int) -> list[list[str]]:
+    """The one row at ``place`` of ``rows`` in order. Two with the same number there, or before it, leave open which is meant."""
+    if want > 1:
+        raise ValueError(f"only the one in place {place}, or the first {want}? `want` 1 with `value` \"{place}\" for the one, `value` \"\" for the first {want}")
+    if len(rows) < place:
+        raise ValueError(f"only {len(rows)} things in the list show that number")
+    if len(set(nums[:place + 1])) < len(nums[:place + 1]):
+        raise ValueError(f"some of the first {place + 1} have the same number: which is in place {place} cannot be told")
+    return [rows[place - 1]]
+
+
+_ORDINALS = ("second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
+
+
+def places(task: str) -> set[int]:
+    """The places that a task names: 2 for "the second highest", "the 2nd oldest" or "the runner-up"."""
+    return {2 if m[2] else int(m[1]) if m[1] else _ORDINALS.index(m[3].lower()) + 2
+            for m in re.finditer(rf"\b(?:(\d+)(?:st|nd|rd|th)|(runners?-up)|({'|'.join(_ORDINALS)}))\b", task, re.I)} - {1}
+
+
+def rule(pick: list[dict[str, str]], want: int) -> str:
+    """``pick`` in words: "highest Latitude, only the one in place 2"."""
+    return "; ".join("how many there are" if p["how"] == "count" else f"{p['by']} {p['how']} {p['value']}" if p["how"] not in ("lowest", "highest") else
+                     f"{p['how']} {p['by']}, " + (f"only the one in place {n}" if (n := place_of(p)) > 1 else "only the first" if want < 2 else f"the first {want}") for p in pick)
 
 
 def checked(pick: Any, names: list[str]) -> list[dict[str, str]]:

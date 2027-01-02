@@ -200,6 +200,9 @@ Go through what the task asks, part by part: the right thing (the winner, not th
 What an earlier page showed is not shown to you: take what was done there as done, unless this page speaks against it. Different wording, formatting or units that say the same are no fault.
 "(further down)" and "(more text below)" in PAGE TEXT are gaps. When a highest, lowest, rank or count is claimed and the list that shows it stands in PAGE TEXT with a gap, that is a fault: say that the list has to be sorted, filtered or read whole with `pick`. A list that stood on an earlier page is no fault: it was read there.
 `check`: that going-through, short. `fault`: what is wrong, in one sentence, or "" when nothing shown speaks against the answer."""
+RULE_SYSTEM = """A browser task asks for something out of a list. Code read the whole list, compared every row exactly and chose by the RULE. Do not check its reading or comparing. Judge only whether that rule is what the TASK asks for:
+the same order (highest or lowest), the same place ("the second highest" is only the one in place 2, never the first), the same number of things, the right column, and every other condition of the task either in the rule or already met by what was DONE, such as a filter that was set, or by the page itself.
+More columns than asked for are no fault. `check`: that, short. `fault`: what is wrong with the rule, in one sentence, or "" when nothing is."""
 CHECK_SCHEMA = _obj(check=_TEXT, fault=_TEXT)
 CHECK_CHARS = 30_000  # of the page's text: a list that the other model saw with gaps is whole here
 CHECK_S = 12.0  # half of them take less than 2 s, 9 of 10 less than 7 s
@@ -1195,6 +1198,7 @@ class ActionRunner:
                 return result("unsure", "no_route", reason="no saved route does this task yet")
             like, skill = (skill, None) if how == "like" else (None, skill)
             if skill is not None:
+                self._task = task  # what the saved steps are checked against
                 trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url,
                               planned_steps=len(skill["steps"]), private=login is not None, began=t_route)
                 if login is not None:
@@ -2119,6 +2123,8 @@ class ActionRunner:
             if rows:
                 table = {"names": [fill_in(n, values) for n in spec["names"]], "rows": rows}
                 try:
+                    if any(p["how"] in ("lowest", "highest") for p in spec.get("pick") or []) and choose.places(self._task) != choose.places(str(skill.get("summary") or "")):
+                        raise ValueError("another place in the order is asked for")
                     line = self._chosen(table, [{**p, "by": fill_in(p["by"], values), "value": fill_in(p["value"], values)} for p in spec.get("pick") or []], spec.get("top") or 0)
                     tab.table = several.as_data(table)
                     return tab, True, "", several.in_words(table), line, skill
@@ -3211,7 +3217,8 @@ class ActionRunner:
         """What is wrong with an open model's answer, asked anew with time to think, ``looks`` times at once. One look finds 16 of 18 of its
         wrong answers and doubts 1 right one of 100. "" when nothing is, or when there is no time or no reply."""
         table = data.get("table") or {}
-        if table.get("list") or table.get("pick") or deadline - time.monotonic() < CHECK_S + 8:  # a list read by code, over pages that are gone
+        rule = choose.rule(table["pick"], table.get("want") or 0) if table.get("pick") and table.get("list") else ""
+        if table.get("list") and not rule or deadline - time.monotonic() < CHECK_S + 8:  # a list read by code, over pages that are gone
             return "there is no time to check it." if self._must_check else ""
         said = f"{data['answer']}\nWORKED OUT AS: the {table['how']} of {' and '.join(table['rows'][0])}" if table.get("work") else several.in_words(table) if table else without(str(data.get("answer") or ""), data.get("left_out")) or str(data.get("evidence") or "")
         row = tab.by_columns(str(data.get("answer") or ""), str(data.get("evidence") or "")) if not table else []
@@ -3223,10 +3230,12 @@ class ActionRunner:
             render_observation({**tab.observe(), "text": tab.state()[1]}, max_text=CHECK_CHARS, max_total=2 * CHECK_CHARS),
             f"CLAIMED ANSWER: {said}\nREAD FROM: {data.get('evidence') or ''}" + ("\n(noted on " + ", ".join(note["urls"]) + ")" if note and note.get("urls") else "")
             + (f"\nTHAT ROW BY ITS COLUMNS: {_columns(row)}" if row else "")
-            + ("\nITS RANK, COUNTED: " + "; ".join(ranks) if ranks else "")])
+            + ("\nITS RANK, COUNTED: " + "; ".join(ranks) if ranks else "")]) if not rule else "\n\n".join([
+                f"TASK: {task}", f"TODAY: {as_said(fields.today())}", done, f"PAGE: {tab.state()[0]}", "PAGE TEXT is left out: the whole list was read and compared by code, which is exact.",
+                f"RULE IT CHOSE BY: {rule}", f"CLAIMED ANSWER: {said}\nREAD FROM: {table.get('line') or ''}"])
 
         def ask(_n: int) -> str:
-            reply = self.eng._call_llm(meter, system=CHECK_SYSTEM, max_out=3000, effort="low", tag="act_check", deadline=deadline, most_s=CHECK_S,
+            reply = self.eng._call_llm(meter, system=RULE_SYSTEM if rule else CHECK_SYSTEM, max_out=3000, effort="low", tag="act_check", deadline=deadline, most_s=CHECK_S,
                                        json_schema=CHECK_SCHEMA, schema_name="check", messages=[{"role": "user", "content": shown}])
             fault = (reply.get("json") or {}).get("fault")
             if not isinstance(fault, str):
@@ -4610,7 +4619,7 @@ class ActionRunner:
         if table.get("pick"):
             top = table["want"]
             bare = {n: v.strip(" $€£¥₹") for n, v in params.items()}  # the task's "£20" is a limit of 20
-            if top > 1 and not several.says_how_many(task, top):
+            if top > 1 and not several.says_how_many(task, top) or any(choose.place_of(p) > 1 and choose.place_of(p) not in choose.places(task) for p in table["pick"]):
                 return spec
             return {**spec, "names": [templatize(c, params) for c in table["columns"]], "list": out["list"], "top": top,
                     "pick": [{**p, "by": templatize(p["by"], params), "value": typed_gaps(p["value"], params if p["value"] in params.values() else bare)} for p in table["pick"]]}
