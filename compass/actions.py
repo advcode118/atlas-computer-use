@@ -1154,9 +1154,17 @@ def task_words(task: str) -> list[str]:
     return [w for w in dict.fromkeys(words) if w not in _PLAIN][:20]
 
 
+_TRACKED = re.compile(r"(?<=[?&])(?:_gl|_ga(?:_\w+)?|utm_\w+|gclid|gclsrc|dclid|gbraid|wbraid|fbclid|msclkid|yclid|srsltid|mc_[ce]id|_hsenc|_hsmi)=[^&#\s\"']*&?")
+
+
+def untracked(text: str) -> str:
+    """Addresses without what only says by which link somebody came (``_gl=1*1ghextv*...``, ``utm_source=...``): another on each visit, the same page."""
+    return re.sub(r"[?&]+(?=[#\s\"']|$)", "", cut) if (cut := _TRACKED.sub("", text)) != text else text
+
+
 def _path_key(url: str) -> str:
     """Address without scheme, host, fragment; the query is kept (it is often the state)."""
-    p = urlsplit(url or "")
+    p = urlsplit(untracked(url or ""))
     return (p.path or "/").rstrip("/") + (("?" + p.query) if p.query else "")
 
 
@@ -1489,7 +1497,7 @@ _DAY_GAP = re.compile(r"\{\w+:(?:date|time|from|to)\d+\}")
 def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, ids_follow: bool = False) -> bool:
     """``ids_follow``: the step's target was chosen by a task value (a product link), so numbers in the address it
     opens (``prod.html?id=2``) belong to that value and may differ; everything else must still agree."""
-    want = _decoded(fill_in(recorded, values))
+    want = _decoded(untracked(fill_in(recorded, values)))
     have = _decoded(_path_key(current_url))
     dashed = lambda x: re.sub(r"[\s_-]+", "-", x)  # noqa: E731 - /ipod-nano is "iPod Nano"
     if any(dashed(_low(fill_in(gap, values))) not in dashed(have) for gap in _DAY_GAP.findall(recorded) if ids_follow or ":time" not in gap):
@@ -3716,7 +3724,7 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
     els, words = obs.get("els") or [], [w for w in obs.get("words") or [] if len(w) > 2]
     alike = Counter((e["role"], _low(e.get("name"))) for e in els)
     here = re.match(r"https?://[^/?#]+", str(obs.get("url", "")))
-    head = [f"URL: {str(obs.get('url', ''))[:1500]}", f"TITLE: {str(obs.get('title', ''))[:300]}"]
+    head = [f"URL: {untracked(str(obs.get('url', '')))[:1500]}", f"TITLE: {str(obs.get('title', ''))[:300]}"]
     if obs.get("tabs"):
         head.append("TABS (switch_tab value = number): " + "; ".join(
             f"[{t['i']}]{' (current)' if t['current'] else ''} {t['url']}" for t in obs["tabs"]))

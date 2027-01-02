@@ -19,7 +19,7 @@ from typing import Any, Callable
 
 from atlas.compass.pageweb import PageError, squash
 from compass import choose, fields, several
-from compass.actions import task_words, without_tokens
+from compass.actions import task_words, untracked, without_tokens
 from compass.fields import dates_in, moves
 from compass.guards import named_commit, only_reads
 
@@ -43,7 +43,7 @@ def _place(value: str, texts: list[str], task: str) -> dict[str, Any] | None:
 def face(obs: dict[str, Any]) -> str:
     """What the model is shown of a page beside its text: address, title, every link, box and button and how it stands."""
     shown = {k: v for k, v in obs.items() if k in ("url", "title", "els", "tabs", "alerts", "visuals", "downloads")}
-    return json.dumps(shown, ensure_ascii=False, sort_keys=True)
+    return untracked(json.dumps(shown, ensure_ascii=False, sort_keys=True))
 
 
 def plainly_reads(task: str, url: str, out: dict[str, Any], tab: Any) -> bool:
