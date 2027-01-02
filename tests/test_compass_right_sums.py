@@ -149,3 +149,27 @@ def test_ever_other_guesses_end_the_run_as_before(tmp_path, site, cups):  # noqa
     r = _go(eng, site, "how many goals were there?", "/cups")
     assert not r.ok and len(actor.seen) <= 5, len(actor.seen)
     eng.close()
+
+
+@pytest.mark.parametrize("now", ["as it was", "changed"])
+def test_a_fact_of_an_earlier_page_is_looked_up_there_again(tmp_path, site, cups, monkeypatch, now):  # noqa: F811
+    """The answer was noted, and the run stands on another page: it goes back by itself, and only what that page says now counts."""
+    link = lambda n: ("click", ("link", n), "")  # noqa: E731
+    line = "FRA - BRA 1:1 (1:1) p 4-3"
+    eng, actor = _eng(tmp_path, [{"steps": [link("1986")]}, {"steps": [link("All cups")], "keep": ["penalties of 1986 = 4-3"]}, {"steps": [link("1990")]},
+                                 {"done": True, "answer": "4-3", "evidence": line}, {"impossible": "x"}, {"impossible": "x"}])
+    if now == "changed":
+        was, calls = type(actor).__call__, []
+
+        def call(self, **kw):
+            calls.append(1)
+            if len(calls) == 4:
+                monkeypatch.setitem(fixture.EXTRA_PAGES, "/c/1986", ("1986", "<h1>World Cup 1986</h1><pre>FRA - BRA 1:1 (1:1) p 5-3</pre>"))
+            return was(self, **kw)
+        monkeypatch.setattr(type(actor), "__call__", call)
+    r = _go(eng, site, "which quarter-final of 1986 and 1990 went to penalties, and how did they end?", "/cups")
+    if now == "changed":
+        assert not r.ok, r.answer
+    else:
+        assert r.answer == "4-3" and not r.learned and actor.checked and len(actor.seen) == 4, r.reason
+    eng.close()

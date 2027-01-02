@@ -991,6 +991,7 @@ class ActionRunner:
         self._from_note: dict[str, Any] | None = None  # a fact of an earlier page that the answer takes
         self._must_check = False  # the answer counts only with a second look at it
         self._sent_back = False  # to the page where the answer was noted
+        self._back_to: dict[str, Any] = {}  # that note, if the last answer was refused for it
         self._given: dict[str, str] = {}  # those the caller named
         self._named: dict[str, str] = {}  # the task's values, as named so far
         self._ahead: Future | None = None  # the start page, being opened while the model looks for a route
@@ -2880,6 +2881,13 @@ class ActionRunner:
                 return {"ok": False, "why": f"impossible: {data['impossible']}"[:300]}
             if data.get("done") and not data.get("steps"):
                 ok, why = self._proven(tab, data, insist=is_nebius(self.eng.model))
+                if not ok and (note := self._back_to) and not note.get("acted"):  # gone back to without another turn: what it says there now is what counts
+                    gone, stop = self._run_batch(tab, obs, [{"verb": "goto", "el": -1, "value": note["url"]}], trace, recorded, history)
+                    if stop:
+                        return stop
+                    if gone:
+                        tab.wait_until(lambda _u, t: _low(note["line"]) in _low(t), min(3.0, max(0.0, deadline - time.monotonic() - 8)))
+                        ok, why = self._proven(tab, data := {**data, "evidence": note["line"]}, insist=is_nebius(self.eng.model))
                 if not ok and is_nebius(self.eng.model) and (put := self._put_right(tab, data, why)):
                     data, ok, self._must_check = put, True, True
                 if ok and (feedback := doubted(data)):
@@ -3597,6 +3605,9 @@ class ActionRunner:
         same box, as an older fact; not once another box holds something else ("2010"), nor after a button that had no part in it. "?city=Oslo" after "?city=Rome" is another page."""
         spot = lambda u: u if re.search(r"#[!/]", u or "") else (u or "").partition("#")[0]  # noqa: E731 - "#" alone is a button
         here = spot(row.get("url_before"))
+        if not (row["verb"] in ("goto", "scroll", "wait", "peek") or row["verb"] == "click" and (row.get("target") or {}).get("role") == "link" and _page_of(row.get("url_before")) != _page_of(row.get("url_after"))):
+            for k in tab.noted:  # more than going from page to page: opened anew, the page may not be as it was noted
+                k["acted"] = True
         own = lambda r: tuple(str((r.get("target") or {}).get(k) or "") for k in ("role", "name", "near", "cands", "nth"))  # noqa: E731 - two boxes may share a name, or have none
         if not row.get("ok") or row["verb"] in ("wait", "scroll", "hover", "peek") or spot(row.get("url_after")) != here:
             return
@@ -3789,7 +3800,7 @@ class ActionRunner:
     def _proven(self, tab: Tab, data: dict, *, allow_peek: bool = True, insist: bool = False) -> tuple[bool, str]:
         """``insist``: an open model's answer that gets a second look: what it was told about once, and says again, counts."""
         tab.catch_up()
-        self._from_note, self._must_check = None, False
+        self._from_note, self._must_check, self._back_to = None, False, {}
         if data.get("table"):
             live_url, live_text = tab.state()
             all_texts = [live_text, *(p["text"] for p in tab.peeked)] if allow_peek else [live_text]
@@ -3865,7 +3876,7 @@ class ActionRunner:
             if hit_peek is None:
                 noted = [k for k in tab.noted if k["url"].partition("#")[0] != tab.state()[0].partition("#")[0] and _low(answer) == _low(k["answer"])]
                 if noted:  # which fact of which page it is was a choice: no route gives it again
-                    self._sent_back = True
+                    self._sent_back, self._back_to = True, noted[-1]
                     return False, f"{answer!r} is what you noted on another page, where the line says {noted[-1]['line'][:120]!r}. `goto` {noted[-1]['url']} and give the answer there"
                 return False, f"the line {evidence[:80]!r} is not on the page"
             source_text = hit_peek["text"]

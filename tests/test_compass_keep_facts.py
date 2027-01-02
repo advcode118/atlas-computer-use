@@ -90,9 +90,9 @@ def _noted(answer, of):
 
 
 def test_an_answer_noted_on_an_earlier_page_is_given_there_and_makes_no_route(tmp_path, site):
-    eng, actor = _eng(tmp_path, [*_both("Marie", "Irene", _noted("1867", "Marie")), {"steps": [("goto", None, f"{site.url}/w/marie")]}, {"done": True, "answer": "1867", "evidence": "Born: 1867"}])
+    eng, actor = _eng(tmp_path, [*_both("Marie", "Irene", _noted("1867", "Marie"))])
     r = _go(eng, site, "of Marie and Irene, take the one who was born first; what is the birth year?")
-    assert r.answer == "1867" and not r.learned and "where the line says 'Born: 1867'" in actor.seen[-2] and "= 1867 (the line there: Born: 1867)" in actor.seen[-2], r.metadata
+    assert r.answer == "1867" and not r.learned and actor.checked and "= 1867 (the line there: Born: 1867)" in actor.seen[-1], r.metadata  # it went back there by itself
     eng.close()
 
 
