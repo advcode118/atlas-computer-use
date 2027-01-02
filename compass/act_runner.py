@@ -3495,6 +3495,8 @@ class ActionRunner:
                     spec["nth"], spec["count"] = hits.index(idx), len(hits)
                 else:
                     spec["weak"] = True
+            if spec.get("name") and A_PICK.search(self._task) and len(tab.probe({k: v for k, v in spec.items() if k not in ("near", "cands", "nth", "count")}).get("idx") or []) > 1:
+                spec["alike"] = True  # the "history" of one of ten standards: that the task says the word does not tell which (see _learn)
             if spec.get("name") and tab.first_named(spec, idx):
                 spec["first_named"] = True  # kept only if the task names it (see _learn)
         except Exception:  # noqa: BLE001
@@ -4250,8 +4252,9 @@ class ActionRunner:
                         return False
                 else:
                     secret.add(name)
+            twins = False
             if target:
-                spot, within = target.pop("spot", None), target.pop("within", None)
+                spot, within, twins = target.pop("spot", None), target.pop("within", None), target.pop("alike", False)
                 gap = next((n for n, v in params.items() if within and _low(v) == _low(within)), "")
                 by_card = gap and "{" not in templatize(target.get("name") or "", params) and \
                     "{" not in templatize(target.get("near") or "", params)
@@ -4309,7 +4312,7 @@ class ActionRunner:
             }
             name = str((target or {}).get("name") or value)
             if (row["verb"] == "click" and target or row.get("linked")) and step["after"].get("url") and (
-                    A_PICK.search(task) and "{" not in name and _low(name) not in _low(task) or re.search(r"\bor\b", _NEITHER.sub(" ", task)) and not any(r["verb"] == "keep" for r in out["recorded"])):
+                    A_PICK.search(task) and "{" not in name and (_low(name) not in _low(task) or twins) or re.search(r"\bor\b", _NEITHER.sub(" ", task)) and not any(r["verb"] == "keep" for r in out["recorded"])):
                 step["of"] = row.get("_from")  # "the one with the most iron", from a list: another one may be it once that says something else
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}

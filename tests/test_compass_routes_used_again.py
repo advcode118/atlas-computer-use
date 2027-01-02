@@ -1,4 +1,5 @@
-"""Saved routes that were refused or not saved for no good reason: an example of the form taken for a date of the task, and the letter of an index as the last click."""
+"""Saved routes that were refused or not saved for no good reason: an example of the form taken for a date of the task, and the letter of an index as the last click.
+And what they must not do then: open the entry of a list that stood in the winner's place for another question."""
 from __future__ import annotations
 
 import pytest
@@ -34,6 +35,12 @@ def start(tmp_path, monkeypatch):
     add("/people", "<h1>People</h1>" + "".join(f"<p><a href=/people/{n.lower()}>{n}</a></p>" for n in DIED))
     for n, day in DIED.items():
         add(f"/people/{n.lower()}", f"<h1>{n}</h1><p>Died: {day}</p><p>Born: 2 May 1700</p>")
+    rows = {"Graphics": [("PNG", "2004"), ("SVG", "2003")], "DOM": [("Events", "2003"), ("Core", "2001")]}
+    pick = "".join(f"<p hidden class={t}><a href=/std/{n.lower()}>{n}</a> <span>{y} - <a href=/std/{n.lower()}>history</a></span></p>" for t, x in rows.items() for n, y in x)
+    add("/std", "<h1>Standards</h1><label for=t>Tag</label> <select id=t onchange=\"document.querySelectorAll('p').forEach(p => p.hidden = p.className !== this.value)\"><option>-</option>"
+        + "".join(f"<option>{t}</option>" for t in rows) + "</select>" + pick)
+    for n, who in (("PNG", "Ann"), ("SVG", "Bob"), ("Events", "Cleo"), ("Core", "Dan")):
+        add(f"/std/{n.lower()}", f"<h1>History</h1><p>Editor: {who}</p>")
     fx = fixture.ShopFixture()
     actor = Router([])
     eng = Compass(db_path=tmp_path / "c.sqlite", complete=actor, model=OPEN)
@@ -88,3 +95,17 @@ def test_a_date_that_the_task_asks_about_stays_a_condition(start):
                                         ("as of 3 May 2024 (UTC)", "as of 3 May 2024 (UTC)"), ("reforms (formerly 1998)", "reforms (formerly 1998)"), ("for example 3 May", "for example 3 May")])
 def test_what_is_an_example(task, left):
     assert without_examples(task) == left
+
+
+def test_the_winner_of_another_list_is_looked_for_anew(start):
+    """Each entry has a link "history", and the task says that word: it did not count as one picked from a list."""
+    actor, go = start
+    ask = "choose the tag {}, open the history of the oldest standard and give its editor"
+    hist = lambda y: {"steps": [("click", ("link", "history", f"{y} - history"), "")]}  # noqa: E731
+    actor.turns += [{"steps": [("choose", ("combobox", "Tag"), "Graphics")], "params": {"tag": "Graphics"}}, hist("2003"), {"done": True, "answer": "Bob", "evidence": "Editor: Bob"}]
+    r = go(ask.format("Graphics"), "/std")
+    assert r.answer == "Bob" and r.learned, (r.reason, r.metadata)
+    assert go(ask.format("Graphics"), "/std").model_calls == 0
+    actor.turns += [hist("2001"), {"done": True, "answer": "Dan", "evidence": "Editor: Dan"}]
+    r = go(ask.format("DOM"), "/std")
+    assert r.answer == "Dan", (r.answer, r.source, r.metadata)
