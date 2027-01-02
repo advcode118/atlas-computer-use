@@ -24,7 +24,8 @@ from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
 from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, _needs_browser, acts_when_opened, commits_request, squash
-from compass import choose, sessions, several
+from compass import again, choose, sessions, several
+from compass.again import face as page_face
 from compass.calendars import with_days
 from compass.fields import A_DATE, as_said, dated, dates_in, in_boxes, kind_of, makes, moves, other_make, times_in
 from compass import fields
@@ -328,6 +329,11 @@ def says_number(text: str, value: str) -> bool:
     """Does the page say the number of a code or id ("2616" of "RFC 2616")? One of two digits may stand anywhere."""
     n = _PARTS["digits"](str(value))
     return len(n) > 2 and re.search(rf"(?<!\d){n}(?!\d)", re.sub(r"(?<=\d),(?=\d{{3}})", "", text)) is not None
+
+
+def by_model(spec: dict) -> bool:
+    """Does a model have to choose or read the facts of this saved answer itself?"""
+    return spec.get("kind") == "several" and not spec.get("cells") and not spec.get("list")
 
 
 def same_text(text: str) -> str:
@@ -1068,16 +1074,40 @@ class ActionRunner:
             return self._ended(tab, login, url, notes, trace, result) if login is not None and tab is not None else None
 
         key = goal_key(f"{task} #{session}" if session else task, url, commit_approved)
-        web = Web(task + " " + url, commit_approved=commit_approved, deadline=deadline, fresh=True,
-                  state=login.state if login else None, choice=self.eng.browser)
-        web.basic = basic
-        web.pictures = bool(self.picture)
+        def a_web() -> Web:
+            web = Web(task + " " + url, commit_approved=commit_approved, deadline=deadline, fresh=True,
+                      state=login.state if login else None, choice=self.eng.browser)
+            web.basic = basic
+            web.pictures = bool(self.picture)
+            return web
+        web = a_web()
         self._waited = 0.0
         self._ahead, pool = None, ThreadPoolExecutor(1)
         ask = web.confirm = self._asks(confirm, web)
         try:
-            # 1. a saved route: exact repeat, same-shaped task, or the router's pick
+            # 0. this very task, and every page it took still says the same
             t_route = time.monotonic()
+            alone = login is None and not basic and ask is None and not self.enable_vision
+            if alone and not self._reads_itself(key) and (saved := self.eng.store.load_again(key)) and saved["day"] in ("", again.today()):
+                trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, planned_steps=len(saved["steps"]), private=False, began=t_route)
+                self._task, got = task, None
+                web._approved, web._sends_nothing, web.held = False, True, []  # whatever the site has become, this only reads
+                with contextlib.suppress(Exception):  # whatever goes wrong, the task is solved as if nothing was saved
+                    tab = self._open(web, url)
+                    got = again.repeat(tab, saved, task, trace, deadline)
+                self.eng.store.mark_again(key, bool(got))
+                if got:
+                    trace.outcome, notes["route"] = "done", "exact"
+                    ev = [PageEvidence(url=self._url(tab), title="", status=200, opened_with="replay", snippet=got[1][:240], captured_at=time.time())]
+                    return result("verified", "action_exact_replay", answer=got[0], trace=trace, evidence=ev, reused=True)
+                notes["replay_failed"] = {"at": sum(x["verb"] != "look" for x in trace.steps), "why": trace.steps[-1]["check"] if trace.steps else "page_changed"}
+                if tab is not None:
+                    tab.close()
+                    tab = None
+                web.close()
+                web = a_web()
+                web.confirm = ask
+            # 1. a saved route: exact repeat, same-shaped task, or the router's pick
             def ahead() -> None:  # the page is needed whatever the model says: open it meanwhile
                 self._ahead = pool.submit(Tab, web, url, download_dir=self.download_dir)
             skill, values, how = self._find_route(task, url, site, key, meter, deadline, notes, allow_model=not saved_only,
@@ -1214,7 +1244,11 @@ class ActionRunner:
             out = self._cold(tab, task, url, trace, meter, deadline, like=like)
             if out["ok"]:
                 t_learn = time.monotonic()
+                if learn and alone and (last := (len(out.get("recorded") or []), tab.state()[1], page_face(tab.observe_readonly()))) not in tab.looks[-1:]:
+                    tab.looks.append(last)  # the page that the answer was taken from
                 learned = learn and self._learn(task, url, site, key, out)
+                if learn and alone and not self._reads_itself(key) and (saved := again.remember(task, url, out, tab)):
+                    self.eng.store.save_again(key, site, saved)
                 if learn:
                     trace.record_phase("learn", time.monotonic() - t_learn)
                 trace.outcome = "done"
@@ -1239,6 +1273,12 @@ class ActionRunner:
                 web.close()
             except Exception:  # noqa: BLE001
                 pass
+
+    def _reads_itself(self, key: str) -> bool:
+        """Is there a saved route for this very task that finds the answer without a model?"""
+        ptr = self.eng.store.load_action_pointer(key)
+        skill = self.eng.store.load_action_skill(ptr["skill_id"]) if ptr else None
+        return bool(skill) and not by_model(skill.get("answer") or {})
 
     def _take_waited(self) -> float:
         waited, self._waited = self._waited, 0.0
@@ -1994,7 +2034,7 @@ class ActionRunner:
             tab.settle()  # a result that appears within the page may come from anywhere
         tab.catch_up()
         spec = skill.get("answer") or {}
-        by_model = spec.get("kind") == "several" and not spec.get("cells") and not spec.get("list")  # it has to choose or read them itself
+        for_model = by_model(spec)
         if (spec.get("list") or {}).get("more"):
             rows, off = tab.read_on(dict(spec["list"]), web._left(120.0)) if reacted and (exact or by_position) else ([], "")
             trace.add(verb="read", ok=bool(rows), check=off or "passed", how="to the end")
@@ -2015,7 +2055,7 @@ class ActionRunner:
         typed = on_start(tab) and any(s["verb"] in ("fill", "choose") for s in skill["steps"])
         cands = [c for c in [skill, *(a for a in alts if len(a["steps"]) == len(skill["steps"]) and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"])))]
                  if (not best_by_place(c, True) or c["answer"].get("page") if exact else not best_by_place(c)) and not compared_pages(c)]
-        end = time.monotonic() + (0 if by_model or not cands else ANSWER_WAIT_S)
+        end = time.monotonic() + (0 if for_model or not cands else ANSWER_WAIT_S)
         none = lambda x: re.fullmatch(r"\D*0(?:[.,]0+)?\D*", str(x or "")) is not None  # noqa: E731
         tab.other_row = False
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
@@ -2575,7 +2615,7 @@ class ActionRunner:
         self._said_twice, self._from_note, self._sent_back = set(), None, False
         if not prefix:
             tab.kept = []
-        tab.peeked, tab.noted = [], []
+        tab.peeked, tab.noted, tab.looks = [], [], []
         recorded: list[dict] = []
         history: list[str] = []
         unnoted: list[str] = []  # of the last turn
@@ -2741,6 +2781,7 @@ class ActionRunner:
             obs_text = str(obs.get("text") or "")
             obs_complete = int(obs.get("full") or 0) <= len(obs_text)
             face = _mask(obs_text if obs_complete else tab.state()[1])
+            tab.looks.append((len(recorded), tab.state()[1], page_face(obs)))
             look = hash((obs.get("url"), read_on(obs_text, TEXT_CHARS, obs.get("reading") or ("", 0)), tuple(obs.get("screen") or []), _mask(obs.get("text")) if trace.turns and trace.turns[-1].get("waited") else obs.get("text")))
             entered = any(r["verb"] in ("fill", "choose", "check", "uncheck", "upload", "keep", "peek") for r in recorded[before:])
             idle = 0 if entered or look not in seen else idle + 1

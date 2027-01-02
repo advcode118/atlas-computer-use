@@ -153,12 +153,14 @@ def test_a_difference_is_worked_out_again_from_the_two_pages(tmp_path, shop):
     eng.close()
 
 
-def test_a_difference_from_the_cheapest_is_not_worked_out_by_place(tmp_path, shop):
+def test_a_difference_from_the_cheapest_is_not_worked_out_by_place(tmp_path, shop, monkeypatch):
     turns = _compare("Toaster", "Pan")
     turns[3] = {"done": True, "worked": "36.5", "how": "difference", "of": ["$44.50", "$8.00"], "evidence": "Price: $44.50\nPrice: $8.00"}
-    turns[4:] = [{"read": turns[3]}]
+    turns[4:] = [{"read": {**turns[3], "worked": "35.5", "of": ["$44.50", "$9.00"], "evidence": "Price: $44.50\nPrice: $9.00"}}]
     eng = _eng(tmp_path, Actor(turns))
-    for calls in (4, 1):
+    for answer, calls in (("36.5", 4), ("36.5", 0), ("35.5", 1)):  # by itself only while no page has changed
         r = _go(eng, shop, "how many dollars more is the Toaster than the cheapest product?")
-        assert (r.answer, r.model_calls) == ("36.5", calls), r.metadata
+        assert (r.answer, r.model_calls) == (answer, calls), r.metadata
+        if not calls:
+            monkeypatch.setitem(fixture.EXTRA_PAGES, "/p/pan", ("Pan", "<h1>Pan</h1><p>Price: $9.00</p><a href=/all>All products</a>"))
     eng.close()

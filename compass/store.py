@@ -175,6 +175,14 @@ class CompassStore:
                     saved_at REAL NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS action_again (
+                    goal_key TEXT PRIMARY KEY,
+                    site TEXT NOT NULL,
+                    body_json TEXT NOT NULL,
+                    failures INTEGER NOT NULL DEFAULT 0,
+                    saved_at REAL NOT NULL
+                );
+
                 CREATE TABLE IF NOT EXISTS action_stuck (
                     site TEXT NOT NULL,
                     shape TEXT NOT NULL,
@@ -550,8 +558,29 @@ class CompassStore:
                     self._conn.execute(f"DELETE FROM {pointers} WHERE skill_id = ?", (one,))
                     self._conn.execute(f"DELETE FROM {table} WHERE skill_id = ?", (one,))
                 gone += len(ids)
+            if site and not skill_id:
+                gone += self._conn.execute("DELETE FROM action_again WHERE site = ?", (site,)).rowcount
             self._conn.commit()
         return gone
+
+    def save_again(self, key: str, site: str, body: dict[str, Any]) -> None:
+        """How to repeat this very task while its pages stay as they are (see compass/again.py)."""
+        with self._lock:
+            self._conn.execute("INSERT INTO action_again (goal_key, site, body_json, saved_at) VALUES (?, ?, ?, ?) "
+                               "ON CONFLICT(goal_key) DO UPDATE SET body_json = excluded.body_json, saved_at = excluded.saved_at",
+                               (key, site, json.dumps(body, ensure_ascii=False), time.time()))
+            self._conn.commit()
+
+    def load_again(self, key: str) -> dict[str, Any] | None:
+        """None too for a task whose pages were others twice in a row: they never stay the same."""
+        with self._lock:
+            row = self._conn.execute("SELECT body_json FROM action_again WHERE goal_key = ? AND failures < 2", (key,)).fetchone()
+        return json.loads(row["body_json"]) if row else None
+
+    def mark_again(self, key: str, ok: bool) -> None:
+        with self._lock:
+            self._conn.execute("UPDATE action_again SET failures = CASE WHEN ? THEN 0 ELSE failures + 1 END WHERE goal_key = ?", (ok, key))
+            self._conn.commit()
 
     def action_skill_works(self, skill_id: str) -> bool:
         """Has this route worked before, and not failed twice in a row since?"""
