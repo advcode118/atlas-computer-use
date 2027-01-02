@@ -1,0 +1,405 @@
+{
+  "version": "v31",
+  "blind": [
+    {
+      "id": "n1_mactutor_01",
+      "family": "n1_mactutor",
+      "role": "learn",
+      "start_url": "https://mathshistory.st-andrews.ac.uk/",
+      "task": "Find the date of death listed in the Quick Info section for mathematician Charlotte Angas Scott on MacTutor. Give the date in \"Day Month Year\" format (for example, 15 April 1707).",
+      "expected": "10 November 1931"
+    },
+    {
+      "id": "n1_mactutor_02",
+      "family": "n1_mactutor",
+      "role": "exact",
+      "start_url": "https://mathshistory.st-andrews.ac.uk/",
+      "task": "Find the date of death listed in the Quick Info section for mathematician Charlotte Angas Scott on MacTutor. Give the date in \"Day Month Year\" format (for example, 15 April 1707).",
+      "expected": "10 November 1931"
+    },
+    {
+      "id": "n1_mactutor_03",
+      "family": "n1_mactutor",
+      "role": "sibling",
+      "start_url": "https://mathshistory.st-andrews.ac.uk/",
+      "task": "Find the date of death listed in the Quick Info section for mathematician Alicia Boole Stott on MacTutor. Give the date in \"Day Month Year\" format (for example, 15 April 1707).",
+      "expected": "17 December 1940"
+    },
+    {
+      "id": "n1_mactutor_04",
+      "family": "n1_mactutor",
+      "role": "reworded",
+      "start_url": "https://mathshistory.st-andrews.ac.uk/",
+      "task": "According to the Quick Info box on Helmut Hasse's MacTutor biography page, on what date did he die? Answer using \"Day Month Year\" format (for example, 15 April 1707).",
+      "expected": "26 December 1979"
+    },
+    {
+      "id": "n1_mactutor_05",
+      "family": "n1_mactutor",
+      "role": "casual",
+      "start_url": "https://mathshistory.st-andrews.ac.uk/",
+      "task": "jakob steiner death date on mactutor (Day Month Year)",
+      "expected": "1 April 1863"
+    },
+    {
+      "id": "n2_railwaycodes_01",
+      "family": "n2_railwaycodes",
+      "role": "learn",
+      "start_url": "https://www.railwaycodes.org.uk/",
+      "task": "Using the Railway Codes site, find the 5-digit STANOX code for Kendal station in the CRS, NLC, TIPLOC and STANOX tables. Give only the 5-digit code.",
+      "expected": "11007"
+    },
+    {
+      "id": "n2_railwaycodes_02",
+      "family": "n2_railwaycodes",
+      "role": "exact",
+      "start_url": "https://www.railwaycodes.org.uk/",
+      "task": "Using the Railway Codes site, find the 5-digit STANOX code for Kendal station in the CRS, NLC, TIPLOC and STANOX tables. Give only the 5-digit code.",
+      "expected": "11007"
+    },
+    {
+      "id": "n2_railwaycodes_03",
+      "family": "n2_railwaycodes",
+      "role": "sibling",
+      "start_url": "https://www.railwaycodes.org.uk/",
+      "task": "Using the Railway Codes site, find the 5-digit STANOX code for Morpeth station in the CRS, NLC, TIPLOC and STANOX tables. Give only the 5-digit code.",
+      "expected": "12132"
+    },
+    {
+      "id": "n2_railwaycodes_04",
+      "family": "n2_railwaycodes",
+      "role": "reworded",
+      "start_url": "https://www.railwaycodes.org.uk/",
+      "task": "What 5-digit STANOX code is recorded for the railway station Windermere in the Railway Codes CRS, NLC, TIPLOC and STANOX listing? Reply with just the 5-digit number.",
+      "expected": "11001"
+    },
+    {
+      "id": "n2_railwaycodes_05",
+      "family": "n2_railwaycodes",
+      "role": "casual",
+      "start_url": "https://www.railwaycodes.org.uk/",
+      "task": "alnmouth station stanox code (5 digits)",
+      "expected": "12112"
+    },
+    {
+      "id": "n3_supremecourt_01",
+      "family": "n3_supremecourt",
+      "role": "learn",
+      "start_url": "https://www.supremecourt.uk/",
+      "task": "On the UK Supreme Court website, find the Case ID for the decided case with neutral citation [2019] UKSC 25. Give the Case ID in UKSC/YYYY/NNNN format (for example, UKSC/2020/0001).",
+      "expected": "UKSC/2018/0012"
+    },
+    {
+      "id": "n3_supremecourt_02",
+      "family": "n3_supremecourt",
+      "role": "exact",
+      "start_url": "https://www.supremecourt.uk/",
+      "task": "On the UK Supreme Court website, find the Case ID for the decided case with neutral citation [2019] UKSC 25. Give the Case ID in UKSC/YYYY/NNNN format (for example, UKSC/2020/0001).",
+      "expected": "UKSC/2018/0012"
+    },
+    {
+      "id": "n3_supremecourt_03",
+      "family": "n3_supremecourt",
+      "role": "sibling",
+      "start_url": "https://www.supremecourt.uk/",
+      "task": "On the UK Supreme Court website, find the Case ID for the decided case with neutral citation [2018] UKSC 42. Give the Case ID in UKSC/YYYY/NNNN format (for example, UKSC/2020/0001).",
+      "expected": "UKSC/2018/0091"
+    },
+    {
+      "id": "n3_supremecourt_04",
+      "family": "n3_supremecourt",
+      "role": "reworded",
+      "start_url": "https://www.supremecourt.uk/",
+      "task": "Look up the UK Supreme Court judgment cited as [2020] UKSC 15 and report its official Case ID using the UKSC/YYYY/NNNN format.",
+      "expected": "UKSC/2018/0152"
+    },
+    {
+      "id": "n3_supremecourt_05",
+      "family": "n3_supremecourt",
+      "role": "casual",
+      "start_url": "https://www.supremecourt.uk/",
+      "task": "uk supreme court case id for [2021] UKSC 30 (UKSC/YYYY/NNNN)",
+      "expected": "UKSC/2019/0086"
+    },
+    {
+      "id": "n4_django51_01",
+      "family": "n4_django51",
+      "role": "learn",
+      "start_url": "https://docs.djangoproject.com/en/5.1/",
+      "task": "In the Django 5.1 documentation's System check framework reference, what is the check ID (for example, fields.E001) for the error saying that GenericIPAddressFields cannot have blank=True if null=False, as blank values are stored as nulls? Give only the check ID.",
+      "expected": "fields.E150"
+    },
+    {
+      "id": "n4_django51_02",
+      "family": "n4_django51",
+      "role": "exact",
+      "start_url": "https://docs.djangoproject.com/en/5.1/",
+      "task": "In the Django 5.1 documentation's System check framework reference, what is the check ID (for example, fields.E001) for the error saying that GenericIPAddressFields cannot have blank=True if null=False, as blank values are stored as nulls? Give only the check ID.",
+      "expected": "fields.E150"
+    },
+    {
+      "id": "n4_django51_03",
+      "family": "n4_django51",
+      "role": "sibling",
+      "start_url": "https://docs.djangoproject.com/en/5.1/",
+      "task": "In the Django 5.1 documentation's System check framework reference, what is the check ID (for example, fields.E001) for the error saying that the STATICFILES_DIRS setting should not contain the STATIC_ROOT setting? Give only the check ID.",
+      "expected": "staticfiles.E002"
+    },
+    {
+      "id": "n4_django51_04",
+      "family": "n4_django51",
+      "role": "reworded",
+      "start_url": "https://docs.djangoproject.com/en/5.1/",
+      "task": "Look up the Django 5.1 System check framework warning stating that CSRF_COOKIE_SECURE is not set to True. What is its check ID (in the form category.Code, such as fields.E001)?",
+      "expected": "security.W016"
+    },
+    {
+      "id": "n4_django51_05",
+      "family": "n4_django51",
+      "role": "casual",
+      "start_url": "https://docs.djangoproject.com/en/5.1/",
+      "task": "django 5.1 system check id for URL namespace isn't unique warning (format like urls.W001)",
+      "expected": "urls.W005"
+    },
+    {
+      "id": "n5_bgslexicon_01",
+      "family": "n5_bgslexicon",
+      "role": "learn",
+      "start_url": "https://webapps.bgs.ac.uk/lexicon/",
+      "task": "In the British Geological Survey Lexicon of Named Rock Units, find the Computer Code for the exact rock unit \"Kimmeridge Clay Formation\". Give only the uppercase code.",
+      "expected": "KC"
+    },
+    {
+      "id": "n5_bgslexicon_02",
+      "family": "n5_bgslexicon",
+      "role": "exact",
+      "start_url": "https://webapps.bgs.ac.uk/lexicon/",
+      "task": "In the British Geological Survey Lexicon of Named Rock Units, find the Computer Code for the exact rock unit \"Kimmeridge Clay Formation\". Give only the uppercase code.",
+      "expected": "KC"
+    },
+    {
+      "id": "n5_bgslexicon_03",
+      "family": "n5_bgslexicon",
+      "role": "sibling",
+      "start_url": "https://webapps.bgs.ac.uk/lexicon/",
+      "task": "In the British Geological Survey Lexicon of Named Rock Units, find the Computer Code for the exact rock unit \"Oxford Clay Formation\". Give only the uppercase code.",
+      "expected": "OXC"
+    },
+    {
+      "id": "n5_bgslexicon_04",
+      "family": "n5_bgslexicon",
+      "role": "reworded",
+      "start_url": "https://webapps.bgs.ac.uk/lexicon/",
+      "task": "Search the BGS Lexicon of Named Rock Units for the exact unit \"Blue Lias Formation\" and report its Computer Code (uppercase letters only).",
+      "expected": "BLI"
+    },
+    {
+      "id": "n5_bgslexicon_05",
+      "family": "n5_bgslexicon",
+      "role": "casual",
+      "start_url": "https://webapps.bgs.ac.uk/lexicon/",
+      "task": "bgs lexicon computer code for Mercia Mudstone Group (uppercase)",
+      "expected": "MMG"
+    },
+    {
+      "id": "n6_getty_01",
+      "family": "n6_getty",
+      "role": "learn",
+      "start_url": "https://www.getty.edu/art/collection/",
+      "task": "In the Getty Museum Collection, filter by artist \"Rembrandt Harmensz. van Rijn\" and object type \"Painting\", find the painting with the earliest creation date, and report its Object Number (for example, 71.PA.15 or 2013.60). Give only the Object Number.",
+      "expected": "2013.60"
+    },
+    {
+      "id": "n6_getty_02",
+      "family": "n6_getty",
+      "role": "exact",
+      "start_url": "https://www.getty.edu/art/collection/",
+      "task": "In the Getty Museum Collection, filter by artist \"Rembrandt Harmensz. van Rijn\" and object type \"Painting\", find the painting with the earliest creation date, and report its Object Number (for example, 71.PA.15 or 2013.60). Give only the Object Number.",
+      "expected": "2013.60"
+    },
+    {
+      "id": "n6_getty_03",
+      "family": "n6_getty",
+      "role": "sibling",
+      "start_url": "https://www.getty.edu/art/collection/",
+      "task": "In the Getty Museum Collection, filter by artist \"Claude Monet\" and object type \"Painting\", find the painting with the earliest creation date, and report its Object Number (for example, 71.PA.15 or 2013.60). Give only the Object Number.",
+      "expected": "83.PA.215"
+    },
+    {
+      "id": "n6_getty_04",
+      "family": "n6_getty",
+      "role": "reworded",
+      "start_url": "https://www.getty.edu/art/collection/",
+      "task": "Search the Getty Museum Collection for works with artist \"Paul Cézanne\" and object type \"Painting\", identify the earliest-dated painting among them, and give its exact Object Number.",
+      "expected": "85.PA.45"
+    },
+    {
+      "id": "n6_getty_05",
+      "family": "n6_getty",
+      "role": "casual",
+      "start_url": "https://www.getty.edu/art/collection/",
+      "task": "getty collection earliest painting by Edgar Degas — object number only",
+      "expected": "95.GG.43"
+    },
+    {
+      "id": "n7_w3ctr_01",
+      "family": "n7_w3ctr",
+      "role": "learn",
+      "start_url": "https://www.w3.org/TR/",
+      "task": "On the W3C standards and drafts page, open Advanced filter options, filter to Status \"Standards\" and Tag \"Graphics\", find the Standard with the earliest listed date, open its history page, and report the earliest (first) publication date in its publication history table. Give the date in \"Day Month Year\" format (for example, 14 January 2003).",
+      "expected": "30 October 2001"
+    },
+    {
+      "id": "n7_w3ctr_02",
+      "family": "n7_w3ctr",
+      "role": "exact",
+      "start_url": "https://www.w3.org/TR/",
+      "task": "On the W3C standards and drafts page, open Advanced filter options, filter to Status \"Standards\" and Tag \"Graphics\", find the Standard with the earliest listed date, open its history page, and report the earliest (first) publication date in its publication history table. Give the date in \"Day Month Year\" format (for example, 14 January 2003).",
+      "expected": "30 October 2001"
+    },
+    {
+      "id": "n7_w3ctr_03",
+      "family": "n7_w3ctr",
+      "role": "sibling",
+      "start_url": "https://www.w3.org/TR/",
+      "task": "On the W3C standards and drafts page, open Advanced filter options, filter to Status \"Standards\" and Tag \"i18n\", find the Standard with the earliest listed date, open its history page, and report the earliest (first) publication date in its publication history table. Give the date in \"Day Month Year\" format (for example, 14 January 2003).",
+      "expected": "21 December 1998"
+    },
+    {
+      "id": "n7_w3ctr_04",
+      "family": "n7_w3ctr",
+      "role": "reworded",
+      "start_url": "https://www.w3.org/TR/",
+      "task": "Filter the W3C Technical Reports catalog to Standards tagged \"DOM\", identify whichever matching Standard has the oldest date shown in the results, follow its history link, and give the date of its very first publication in \"Day Month Year\" format.",
+      "expected": "21 December 1999"
+    },
+    {
+      "id": "n7_w3ctr_05",
+      "family": "n7_w3ctr",
+      "role": "casual",
+      "start_url": "https://www.w3.org/TR/",
+      "task": "w3c tr Standards + Performance tag: oldest standard's first-ever history date (Day Month Year)",
+      "expected": "26 October 2010"
+    },
+    {
+      "id": "n8_historicships_01",
+      "family": "n8_historicships",
+      "role": "learn",
+      "start_url": "https://www.nationalhistoricships.org.uk/registers",
+      "task": "On the National Historic Ships UK website, open Find a Vessel, filter to vessels built from 1800 to 1890 with Status \"National Historic Fleet\" and Zone \"South West\", find the oldest (earliest-built) vessel among the matches, open its page, and report its Registration number. Give only the integer.",
+      "expected": "76"
+    },
+    {
+      "id": "n8_historicships_02",
+      "family": "n8_historicships",
+      "role": "exact",
+      "start_url": "https://www.nationalhistoricships.org.uk/registers",
+      "task": "On the National Historic Ships UK website, open Find a Vessel, filter to vessels built from 1800 to 1890 with Status \"National Historic Fleet\" and Zone \"South West\", find the oldest (earliest-built) vessel among the matches, open its page, and report its Registration number. Give only the integer.",
+      "expected": "76"
+    },
+    {
+      "id": "n8_historicships_03",
+      "family": "n8_historicships",
+      "role": "sibling",
+      "start_url": "https://www.nationalhistoricships.org.uk/registers",
+      "task": "On the National Historic Ships UK website, open Find a Vessel, filter to vessels built from 1800 to 1890 with Status \"National Historic Fleet\" and Zone \"Scotland\", find the oldest (earliest-built) vessel among the matches, open its page, and report its Registration number. Give only the integer.",
+      "expected": "498"
+    },
+    {
+      "id": "n8_historicships_04",
+      "family": "n8_historicships",
+      "role": "reworded",
+      "start_url": "https://www.nationalhistoricships.org.uk/registers",
+      "task": "Using the National Historic Ships UK vessel finder, narrow the register to National Historic Fleet vessels in the \"East\" zone built between 1800 and 1890 inclusive, identify the one with the earliest build year, and give its Registration number (digits only).",
+      "expected": "718"
+    },
+    {
+      "id": "n8_historicships_05",
+      "family": "n8_historicships",
+      "role": "casual",
+      "start_url": "https://www.nationalhistoricships.org.uk/registers",
+      "task": "national historic ships uk: National Historic Fleet, South East zone, built 1800-1890 — oldest ship's registration number only",
+      "expected": "131"
+    },
+    {
+      "id": "n9_grambank_01",
+      "family": "n9_grambank",
+      "role": "learn",
+      "start_url": "https://grambank.clld.org/",
+      "task": "On Grambank, open \"Languages and dialects\", filter to Macroarea \"Australia\" and Family \"Pama-Nyungan\", find the language with the second highest (most northern) Latitude, and report its Glottocode (the 8-character Id column, such as abad1241). Give only the Glottocode.",
+      "expected": "atam1239"
+    },
+    {
+      "id": "n9_grambank_02",
+      "family": "n9_grambank",
+      "role": "exact",
+      "start_url": "https://grambank.clld.org/",
+      "task": "On Grambank, open \"Languages and dialects\", filter to Macroarea \"Australia\" and Family \"Pama-Nyungan\", find the language with the second highest (most northern) Latitude, and report its Glottocode (the 8-character Id column, such as abad1241). Give only the Glottocode.",
+      "expected": "atam1239"
+    },
+    {
+      "id": "n9_grambank_03",
+      "family": "n9_grambank",
+      "role": "sibling",
+      "start_url": "https://grambank.clld.org/",
+      "task": "On Grambank, open \"Languages and dialects\", filter to Macroarea \"Eurasia\" and Family \"Uralic\", find the language with the second highest (most northern) Latitude, and report its Glottocode (the 8-character Id column, such as abad1241). Give only the Glottocode.",
+      "expected": "fore1265"
+    },
+    {
+      "id": "n9_grambank_04",
+      "family": "n9_grambank",
+      "role": "reworded",
+      "start_url": "https://grambank.clld.org/",
+      "task": "In the Grambank Languages and dialects table, restrict the list to the \"South America\" macroarea and the \"Tupian\" language family, identify whichever language has the second-highest Latitude value, and give its 8-character Glottocode Id.",
+      "expected": "coca1259"
+    },
+    {
+      "id": "n9_grambank_05",
+      "family": "n9_grambank",
+      "role": "casual",
+      "start_url": "https://grambank.clld.org/",
+      "task": "grambank languages: North America + Uto-Aztecan, 2nd highest latitude — glottocode id only",
+      "expected": "utes1238"
+    },
+    {
+      "id": "n10_paralympic_01",
+      "family": "n10_paralympic",
+      "role": "learn",
+      "start_url": "https://www.paralympic.org/paralympic-games",
+      "task": "On the International Paralympic Committee website, inspect the full medal standings for both the Beijing 2008 and London 2012 Paralympic Games. For each Games, find the country with the second-highest number of Silver medals, and report the sum of those two Silver medal counts. Give only the integer.",
+      "expected": "78"
+    },
+    {
+      "id": "n10_paralympic_02",
+      "family": "n10_paralympic",
+      "role": "exact",
+      "start_url": "https://www.paralympic.org/paralympic-games",
+      "task": "On the International Paralympic Committee website, inspect the full medal standings for both the Beijing 2008 and London 2012 Paralympic Games. For each Games, find the country with the second-highest number of Silver medals, and report the sum of those two Silver medal counts. Give only the integer.",
+      "expected": "78"
+    },
+    {
+      "id": "n10_paralympic_03",
+      "family": "n10_paralympic",
+      "role": "sibling",
+      "start_url": "https://www.paralympic.org/paralympic-games",
+      "task": "On the International Paralympic Committee website, inspect the full medal standings for both the London 2012 and Rio 2016 Paralympic Games. For each Games, find the country with the second-highest number of Silver medals, and report the sum of those two Silver medal counts. Give only the integer.",
+      "expected": "87"
+    },
+    {
+      "id": "n10_paralympic_04",
+      "family": "n10_paralympic",
+      "role": "reworded",
+      "start_url": "https://www.paralympic.org/paralympic-games",
+      "task": "Using the IPC Paralympic Games full medal tables for Rio 2016 and Sochi 2014, identify the nation with the second-largest Silver medal tally at each Games and add those two Silver totals together. Reply with just the resulting number.",
+      "expected": "53"
+    },
+    {
+      "id": "n10_paralympic_05",
+      "family": "n10_paralympic",
+      "role": "casual",
+      "start_url": "https://www.paralympic.org/paralympic-games",
+      "task": "paralympic.org full medal tables: Beijing 2008 + Sochi 2014, add the 2nd-most silver medals count from each games (integer only)",
+      "expected": "44"
+    }
+  ]
+}

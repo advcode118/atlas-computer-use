@@ -30,6 +30,45 @@ Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Brows
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
 
+## Set 31, on DeepSeek: 49 of 50 right against 47, but one answer was wrong and it cost more, so it failed
+
+[Preregistered](PREREGISTRATION_v31.md). 50 tasks on 10 new sites, half ordinary and half hard, run once per arm on 2 January 2027 with `main` at `7bf4371f` (`results/deepseek31_*`). Both tools used `deepseek-ai/DeepSeek-V4.1-Flash-1214`, so this set is in none of the totals either.
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure, as graded | 49 / 1 / 0 | 46 / 4 / 0 |
+| Right / wrong / unsure, read by hand | 49 / 1 / 0 | 47 / 3 / 0 |
+| First visit (10), mean / median / p90 | 19.8 s / 17.1 s / 37.2 s, $0.115 | 27.7 s / 20.2 s / 34.0 s, $0.049 |
+| Repeats (40), mean / median / p90 | 19.7 s / 11.4 s / 36.7 s, $0.321 | 29.7 s / 22.8 s / 65.1 s, $0.228 |
+| - exact (10) | 15.4 s | 35.5 s |
+| - same shape (10) | 21.7 s | 25.7 s |
+| - reworded (10) | 16.5 s | 30.3 s |
+| - casual (10) | 25.2 s | 27.3 s |
+| All, mean / median / p90 | 19.7 s / 12.7 s / 37.2 s, $0.436 | 29.3 s / 21.9 s / 65.1 s, $0.277 |
+
+| Bar | Result | |
+|---|---|---|
+| At least 95% as many right as Browser Use | 49 against 47 read by hand (104%) | met |
+| First visit at most 1.25x its time and 1.2x its cost | 0.71x its time, **2.34x its cost** | **missed** (cost) |
+| Repeats at least 3x faster | **1.51x** (95% range over the sites 1.06 to 2.45) | **missed** |
+| Repeats at least 3x cheaper | **0.71x**, so 1.4x dearer | **missed** |
+| Goal: no wrong answer in 50 | **1** | **missed** |
+
+| | Compass right | Browser Use right | Compass, mean | Browser Use, mean | Compass, cost | Browser Use, cost |
+|---|---:|---:|---:|---:|---:|---:|
+| ordinary (25) | 25 | 25 | 9.8 s | 16.4 s | $0.117 | $0.068 |
+| hard (25) | 24 | 22 | 29.6 s | 42.3 s | $0.319 | $0.209 |
+
+- **The first of the four DeepSeek sets in which Compass has at least as many right as Browser Use.** Hard tasks: 24 of 25, after 14, 19 and 19. Two answers' difference in 50 is within chance, and the sites differ, so this shows no lead over Browser Use; what it does show is that the unanswered hard tasks of sets 28 to 30 did not come back on these sites.
+- **No task was left without an answer**, after 10, 5 and 6 in the sets before.
+- **The one wrong answer:** the language with the second-highest latitude (Grambank, reworded task). Compass gave the highest, Nhengatu at 1.05, for Cocama-Cocamilla at -4.50. A saved route had opened the right table. The short model call that reads the result then named the first of the ranking and not the second, and after a saved route nothing checks that call; on a first visit every answer is checked. Tried again afterwards it went wrong once in three times.
+- **Eight of Compass's right answers are Browser Use's** (three on Railway Codes, four on the Paralympic medal tables, one on Django). On its own it has 41 of 50, against 38, 32 and 34.
+- **Only 6 of 40 repeats ran with no model** (15%, goal 60%), all exact ones. 11 were done anew from the start and 15 needed the model to finish a saved route.
+- **Most of the time and money is in three sites.** Getty (29% of the cost), National Historic Ships and the Paralympic tables saved no route on the first visit, so most of their repeats began anew. Browser Use was slow on Getty too.
+- **Browser Use's three wrong answers** are one site (W3C): asked for the earliest date of a table, it gave the first row, which is the latest. The fourth was graded wrong for the length of its text and has the right date. All of Compass's answers were kept as graded.
+- **No answer key had to be corrected.** The three W3C tables and the Grambank ranking were read again by hand.
+- **Conditions:** 12 calls were timed before each arm; the longest took 0.8 s and 1.0 s. The author of the tasks was not fully blind: its session started in the project's folder.
+
 ## Set 30, on DeepSeek: 44 of 50 right against 50 and no wrong answer, so it failed again
 
 [Preregistered](PREREGISTRATION_v30.md). 50 tasks on 10 new sites, half ordinary and half hard, run once per arm on 2 January 2027 with `main` at `b85d642d` (`results/deepseek30_*`). Both tools used `deepseek-ai/DeepSeek-V4.1-Flash-1214`, so this set is in none of the totals either. Between the preregistration and the run one line of the runner changed: its spending limit for DeepSeek, from $50 to the $75 approved on 2 January.

@@ -1,0 +1,14 @@
+all          n= 50 right= 46 wrong= 4 unsure= 0 mean= 29.31s med= 21.88s p90= 65.14s $0.2766 calls=572
+first visit  n= 10 right=  9 wrong= 1 unsure= 0 mean= 27.73s med= 20.24s p90= 34.02s $0.0489 calls=114
+repeats      n= 40 right= 37 wrong= 3 unsure= 0 mean= 29.70s med= 22.79s p90= 65.14s $0.2277 calls=458
+exact        n= 10 right=  9 wrong= 1 unsure= 0 mean= 35.47s med= 24.30s p90= 84.56s $0.0591 calls=122
+same shape   n= 10 right=  9 wrong= 1 unsure= 0 mean= 25.73s med= 15.61s p90= 47.08s $0.0450 calls=107
+reworded     n= 10 right=  9 wrong= 1 unsure= 0 mean= 30.33s med= 24.42s p90= 36.73s $0.0613 calls=115
+related      n=0
+first visit: mean 1.72s of loading pages (3.8 pages), 26.01s without it
+repeats: mean 1.69s of loading pages (4.3 pages), 28.01s without it
+failure categories: verification=4
+  n7_w3ctr_01 wrong browser_use class=- failure=- at=None '14 January 2003' | want 30 October 2001 | 
+  n7_w3ctr_02 wrong browser_use class=- failure=- at=None '14 January 2003\n\nDetails: On https://www.w3.org/TR/, filtering to S | want 30 October 2001 | 
+  n7_w3ctr_03 wrong browser_use class=- failure=- at=None '31 May 2001\n\nHow this was found (all via real interaction in the br | want 21 December 1998 | 
+  n7_w3ctr_04 wrong browser_use class=- failure=- at=None '21 December 1999\n\nThe filtered list (Standards + DOM tag) returned  | want 21 December 1999 | 
