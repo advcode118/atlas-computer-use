@@ -173,3 +173,12 @@ def test_a_fact_of_an_earlier_page_is_looked_up_there_again(tmp_path, site, cups
     else:
         assert r.answer == "4-3" and not r.learned and actor.checked and len(actor.seen) == 4, r.reason
     eng.close()
+
+
+def test_an_answer_found_by_going_back_counts_only_after_a_second_look(tmp_path, site, cups, monkeypatch):  # noqa: F811
+    link = lambda n: ("click", ("link", n), "")  # noqa: E731
+    eng, _ = _eng(tmp_path, [{"steps": [link("1986")]}, {"steps": [link("All cups")], "keep": ["penalties of 1986 = 4-3"]}, {"steps": [link("1990")]},
+                             {"done": True, "answer": "4-3", "evidence": "FRA - BRA 1:1 (1:1) p 4-3"}, {"impossible": "x"}, {"impossible": "x"}])
+    monkeypatch.setattr("compass.act_runner.CHECK_S", 10_000)  # there is no time for it
+    assert not _go(eng, site, "which quarter-final of 1986 and 1990 went to penalties, and how did they end?", "/cups").ok
+    eng.close()

@@ -2888,6 +2888,7 @@ class ActionRunner:
                     if gone:
                         tab.wait_until(lambda _u, t: _low(note["line"]) in _low(t), min(3.0, max(0.0, deadline - time.monotonic() - 8)))
                         ok, why = self._proven(tab, data := {**data, "evidence": note["line"]}, insist=is_nebius(self.eng.model))
+                        self._must_check = True
                 if not ok and is_nebius(self.eng.model) and (put := self._put_right(tab, data, why)):
                     data, ok, self._must_check = put, True, True
                 if ok and (feedback := doubted(data)):
