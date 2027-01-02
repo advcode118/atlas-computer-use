@@ -3906,7 +3906,8 @@ class ActionRunner:
         if not _shown(evidence, text, loose=False):
             hit_peek = next((p for p in reversed(tab.peeked) if _shown(evidence, p["text"], loose=False)), None) if allow_peek else None
             if hit_peek is None:
-                noted = [k for k in tab.noted if k["url"].partition("#")[0] != tab.state()[0].partition("#")[0] and _low(answer) == _low(k["answer"])]
+                noted = [k for k in tab.noted if k["url"].partition("#")[0] != tab.state()[0].partition("#")[0] and answer and (_low(answer) == _low(k["answer"]) or
+                         whole_at(answer, k["line"]) >= 0 and (_low(k["answer"]) in _low(evidence) or _low(evidence) in _low(k["line"])))]  # "66.9" of the noted "66.9 x 50.7 cm"
                 if noted:  # which fact of which page it is was a choice: no route gives it again
                     self._sent_back = True
                     return False, f"{answer!r} is what you noted on another page, where the line says {noted[-1]['line'][:120]!r}. `goto` {noted[-1]['url']} and give the answer there"

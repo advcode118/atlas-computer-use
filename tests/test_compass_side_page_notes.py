@@ -73,3 +73,17 @@ def test_several_facts_in_one_note_are_taken_one_by_one(tmp_path, site, monkeypa
     assert [x.partition(" (")[0] for x in got.split("\n") if x.startswith("- ")] == [f"- longest stage = {x}" for x in ("Stage 7: Turra - Vella", "28 km", "9 h 15 min")], got
     assert all(x in left for x in keep[1:]) and keep[0] not in left, left
     eng.close()
+
+
+def test_a_line_quoted_from_a_note_is_sent_to_its_page(tmp_path, site, monkeypatch):  # noqa: F811
+    """The answer is one part of a fact it noted: it is told where that line stands, not that there is no such line."""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/object", ("Object", "<h1>Old Man</h1><p>Dimensions</p><p>66.9 x 50.7 cm (26 5/16 x 19 15/16 in.)</p>"))
+    there, size = {"steps": [("goto", None, f"{site.url}/object")]}, "66.9 x 50.7 cm (26 5/16 x 19 15/16 in.)"
+    back = {"steps": [("goto", None, f"{site.url}/people")], "keep": [f"Dimensions of Old Man = {size}"]}
+    end = {"done": True, "answer": "66.9", "evidence": f"Dimensions = {size}"}
+    eng, actor = _eng(tmp_path, [there, back, {**end, "answer": "66"}, {**end, "answer": "70.1"}, end, there, {**end, "evidence": size}])
+    r = _go(eng, site, "how high is the Old Man, in cm? Give the first number.")
+    told = [x.rpartition("NOT DONE YET")[2] for x in actor.seen[3:6]]
+    assert ["noted on another page" in x and "/object" in x for x in told] == [False, False, True], told
+    assert r.answer == "66.9", r.reason
+    eng.close()
