@@ -255,6 +255,8 @@ A_FIRST = re.compile(r"\b(?:first|top|1st) (?:\w+ )?(?:results?|hits?|match|list
 
 
 # "Nigel Short", "Pixel 9", "S24 Ultra": one of them may be called nearly so. Not "RFC 793" nor "orchid-42", which are one thing
+_A_TIME = re.compile(r"\b(?:(?:jan|feb|febr|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun)|january|february|march|april|may|june|july|august|september|october|november|december|(?:mon|tues|wednes|thurs|fri|satur|sun)day|"
+                     r"spring|summer|autumn|fall|winter|quarter(?:ly)?|half|semester|week(?:ly|end)?|month(?:ly)?|today|yesterday|latest|current(?:ly)?|last|recent(?:ly)?|now)\b", re.I)
 A_FULL_NAME = re.compile(r"[^\W\d_]{2,}.*?[\W_][^\W\d_]{2,}|[a-z] \w*\d|\d\w* [^\W\d_]{2,}")
 
 
@@ -306,7 +308,8 @@ def _marks_for(lines: list[str], params: dict[str, str], secrets_: set[str], ans
     return list(dict.fromkeys(out))
 
 
-_NEITHER = re.compile(r"\b(?:without|no|not|omit(?:ting)?|exclud(?:e|ing)|leav(?:e|ing) out)(?: (?:the|an?|any))?(?: [^\s,.;:?!]+){1,3}?,? or\b", re.I)  # "no commas or units" leaves nothing to choose
+_NEITHER = re.compile(r"\b(?:without|no|not|omit(?:ting)?|exclud(?:e|ing)|leav(?:e|ing) out)(?: (?:the|an?|any))?(?: (?:units?|symbols?|signs?|commas?|points?|spaces?|currency|percent(?:age)?|uncertaint(?:y|ies)|brackets|footnotes?|"
+                      r"thousands?|separators?|punctuation|prefix(?:es)?|suffix(?:es)?|[^\w\s,.;]+)){1,3},? or\b", re.I)  # "no commas or units" leaves nothing to choose
 
 
 def straight_there(steps: list[dict], start_url: str) -> list[dict]:
@@ -334,7 +337,7 @@ NO_RESULT = re.compile(r"\bno (?:exact |matching |search )?(?:results?|match(?:e
 
 def found_none(text: str) -> bool:
     """Does the page say that there is no such thing? A report says "no change was found" somewhere in a long paragraph: that is no message."""
-    return any(len(x) <= 300 and NO_RESULT.search(x) for x in text.split("\n"))
+    return any(len(x) <= 300 or not m[0].lower().endswith(" found") for x in text.split("\n") for m in NO_RESULT.finditer(x))
 
 
 def says_number(text: str, value: str) -> bool:
@@ -2100,9 +2103,6 @@ class ActionRunner:
         tab.other_row = False
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
         most = time.monotonic() + COUNTS_S
-        # another question on a page that was opened for it: code has nothing to look for there, and waits only until the model has read it
-        unread = spec.get("kind") == "fact" and not spec.get("names") and bool(skill["steps"] and (skill["steps"][-1].get("after") or {}).get("url"))
-        read = lambda t: unread and bool(self._early) and self._early[-1][0][2][1] == t and self._early[-1][1].done()  # noqa: E731
         while True:
             moves = False  # a script is still writing the number
             text = tab.state()[1]
@@ -2141,7 +2141,7 @@ class ActionRunner:
             if exact and not tab.loading() and all((c["answer"].get("page") or here) != here for c in cands):
                 break  # nothing more is coming that makes it the page it was
             still = early and (lambda u, t: early(tab, self._repair_hint(skill, trace, "answer_missing", tab), u, t))
-            if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text or read(t), end - time.monotonic(), still=still) or read(text) and tab.state()[1] == text:  # noqa: B023
+            if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic(), still=still):  # noqa: B023
                 break
         if first:
             return first
@@ -2155,7 +2155,7 @@ class ActionRunner:
         (at, text, *_), head = tab.state(), tab.head()
         path = unquote(urlsplit(at).path)
         if any(re.fullmatch(r"\D*\d{3,}", str(values.get(n) or "").strip()) and not says_number(text, values[n]) for n in skill.get("says_number") or []) or (
-                skill.get("says_none") is False and found_none(text)) or tab.status() >= 400:
+                skill.get("says_none") is False and found_none(text)) or tab.status() >= 400 or any(not value_in(text, {"v": v}) for v in skill.get("says") or []):
             return False
         bare = lambda x: re.sub(r"[\W_]+", "", str(x)).casefold()  # noqa: E731
         for n, was in (skill.get("makes") or {}).items():  # "AA100" for "BA117": the page has to say all of it
@@ -2415,7 +2415,7 @@ class ActionRunner:
     def _read(tab: Tab, skill: dict, text: str, values: dict, by_position: bool, exact: bool,
               before: list[str] | None = None) -> tuple[str | None, str, str]:
         """The answer on the page now, the line it stands on and how it was found; nothing when there is any doubt."""
-        spec = {**(skill.get("answer") or {}), "said": {n.replace(",", "") for n in tab.said_numbers}}
+        spec = {**(skill.get("answer") or {}), "said": {n.replace(",", "") for n in tab.said_numbers}, "timed": bool(_A_TIME.search(_GAP.sub(" ", skill.get("summary") or "")))}
         if spec.get("unit"):  # "300 cubic units" is the whole line: the number is another one, what it counts is not
             got = ActionRunner._read(tab, {**skill, "answer": {k: v for k, v in spec.items() if k != "unit"}}, text, values, by_position, exact, before)
             return (got[0] + spec["unit"], *got[1:]) if got[0] and re.fullmatch(r"\d[\d.,]*", got[0]) else (None, "", "")
@@ -2478,6 +2478,8 @@ class ActionRunner:
             if any(n in headed and not any(its(fill_in(h, values)) & heads for h in headed[n]) for n in line):
                 return None, "", ""
         typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
+        if any("{" + n + ":end}" in typed and not tab.is_headed([str(v)]) for n, v in values.items()):
+            return None, "", ""  # "direct" was looked up for "d3.direct": that is the end of other names too
         card = {(st.get("target") or {}).get("within") for st in skill.get("steps") or [] if st.get("verb") in ("click", "press", "check")}
         links = {(st.get("target") or {}).get("name") for st in skill.get("steps") or [] if st.get("verb") == "click"
                  and (st.get("target") or {}).get("role") == "link" and not (st.get("target") or {}).get("lead")
@@ -4307,7 +4309,7 @@ class ActionRunner:
                     target["code"] = True  # "INV-0042", in the row of what the task names: another row has a code of its own
             if row["verb"] == "click" and target and target.get("role") == "link" and target.get("tag") == "a" and "{" not in target["name"] and len(
                     its := set(re.findall(r"\{\w+\}", target.get("near") or ""))) == 1 and min(its) in str(step["after"].get("url") or "").partition("?")[0] and not value_in(task, {"n": target["name"]}):
-                target["row"] = min(its)
+                target["row"], target["row_at"] = min(its), step["after"]["url"]
             placed |= set(re.findall(r"\{(\w+)(?::\w+)?\}", own))
             if row["verb"] == "goto" and _one_thing(value, list(params.values())):
                 step["one_thing"] = True
@@ -4386,9 +4388,10 @@ class ActionRunner:
             skill["shown"] = shown
             idle = {n: v for n, v in idle.items() if n not in shown}
         if idle and fixed is None and not secret & set(idle) and not any(_PRIVATE.search(n) for n in idle):
-            return self._learn(task, url, site, key, out, base_values=base_values, replaces=replaces, fixed=idle)
+            return self._learn(task, url, site, key, out, base_values=base_values, replaces=replaces, fixed={n: in_words.get(n) or v for n, v in idle.items()})
         if fixed:
-            skill["fixed"] = sorted(in_words.get(n) or v for n, v in fixed.items())
+            skill["fixed"] = sorted(fixed.values())
+            skill["says"] = [v for n, v in (out.get("params") or {}).items() if fixed.get(n, v) != v and value_in(str(out.get("final_text") or ""), {n: v})]  # "oral" is on the page too: another one's may say "intravenous"
         self.eng.store.save_action_skill(skill, replaces=replaces)
         spans = spans_for(task, params)
         if spans is not None:

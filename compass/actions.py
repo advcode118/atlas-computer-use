@@ -381,8 +381,9 @@ const findAny = (spec) => {
       return !!row && !!v && [...row.querySelectorAll('*')].some(x => x !== e && low(x.innerText) === v); };
     hit = all.filter(e => e.tagName === 'A' && /^\S*\d\S*$/.test(norm(nameOf(e))) && low(decodeURIComponent(e.href)).includes(low(nameOf(e))) && cell(e));
     if (oneAddress(hit)) return [hit.slice(0, 1), 'code']; }
-  if (spec.row) {  // "Heathrow Airport" in the row of EGLL, at /airports/EGLL-LHR: in the row of another code, the one link whose address has that code
-    const v = low(spec.row), has = a => { const at = low(decodeURIComponent(a.pathname)), i = at.indexOf(v); return i > 0 && !/[a-z0-9]/.test(at[i - 1] + (at[i + v.length] || '/')); };
+  if (spec.row && spec.row_at) {  // "Heathrow Airport" in the row of EGLL, at /airports/EGLL-LHR: in the row of another code, the one link to the same kind of address with that code
+    const v = low(spec.row), cut = p => low(decodeURIComponent(p)).replace(/\/+$/, '').split('/'), was = cut(spec.row_at.replace(/^(?:https?:\/\/)?[^/]*/i, '').split('?')[0]), at = was.findIndex(x => x.startsWith(v));
+    const has = a => { const now = cut(a.pathname); return a.host === location.host && at > 0 && now.length === was.length && now.every((x, n) => n === at ? x.startsWith(v) && !/[a-z0-9]/.test(x[v.length] || '/') : x === was[n]); };
     hit = all.filter(e => e.tagName === 'A' && roleOf(e) === spec.role && has(e) && [...((e.closest('tr') || {}).cells || [])].some(c => !c.contains(e) && low(c.innerText) === v));
     if (oneAddress(hit)) return [hit.slice(0, 1), 'row']; }
   // the value between a short code and a number of its own ("W Tungsten#74", "Os Osmium#76")
@@ -1229,8 +1230,8 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "initial": lambda v: v.strip()[:1],  # "S" in an index of letters, for "Sphynx"
     "last": lambda v: _strip_edge_punct((v.split() or [""])[-1]),
     "first": lambda v: _strip_edge_punct((v.split() or [""])[0]),
-    # "boschloo_exact" of "scipy.stats.boschloo_exact", "lstat" of "os/lstat": no site's address, no version
-    "end": lambda v: m[1] if (m := re.fullmatch(r"(?:[A-Za-z_][\w-]*(?:\.|::|/|#))+([A-Za-z_][\w-]{2,})", v.strip())) else "",
+    # "boschloo_exact" of "scipy.stats.boschloo_exact", "lstat" of "os/lstat": not the "com" or "pdf" of an address
+    "end": lambda v: m[1] if (m := re.fullmatch(r"(?:[A-Za-z_][\w-]*(?:\.|::|/|#))+([A-Za-z_][\w-]{3,})", v.strip())) else "",
     "count": counted,  # "82" for "82 kg"
     "joined": lambda v: v.replace(" ", "") if AMOUNT.fullmatch(v.strip()) else "",  # the "10km" of a list, for "10 km"
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
@@ -3848,10 +3849,11 @@ def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_fol
     return True
 
 
-def went_to(link: str, recorded: str, before_url: str, url: str, values: dict[str, str] | None = None) -> bool:
+def went_to(link: str, recorded: str, before_url: str, url: str, values: dict[str, str] | None = None, name: str = "") -> bool:
     """Did a click on ``link``, the one the task names, open the page it points to? Then the page is right whatever words
     its address is made of ("/mens-tee" for "Men's Tee"). It must be the same kind of address as the recorded one.
-    A link may send on to another page of its section (/leave/module to /leave/list), if a value names the section or the page."""
+    A link may send on to another page of its section (/leave/module to /leave/list), if a value names the section, and from a
+    number to the ``name`` that the link has (/compound/2519 to /compound/caffeine)."""
     if not link.startswith("http") or _path_key(url) == _path_key(before_url):
         return False
     to, now = urlsplit(link), urlsplit(url)
@@ -3859,13 +3861,16 @@ def went_to(link: str, recorded: str, before_url: str, url: str, values: dict[st
     if to.hostname != now.hostname or parts(now.path) != parts(recorded.partition("?")[0]):
         return False
     a, b = _decoded(to.path.rstrip("/")).split("/"), _decoded(now.path.rstrip("/")).split("/")
-    if a != b and a[:-1] == b[:-1] and {_slug(v) for v in (values or {}).values()} & set(b[1:]):  # or /compound/2519 to /compound/caffeine
+    if a != b and a[:-1] == b[:-1] and {_slug(v) for v in (values or {}).values()} & set(b[1:-1]):
+        return True
+    if a[:-1] == b[:-1] and a[-1].isdigit() and name and _slug(name) == b[-1]:
         return True
     if a == b and set(to.query.split("&")) - {""} <= set(now.query.split("&")):
         return True
     # a link that counts the click first and says itself where it leads: "/search/r?entry=/entries/sorites-paradox/&rank=0"
-    leads = (urlsplit(v) for _, v in parse_qsl(to.query) if v.startswith(("/", "http")))
-    return any(x.hostname in (None, now.hostname) and x.path.strip("/") and not x.query and _decoded(x.path.rstrip("/")).split("/") == b for x in leads)
+    leads = [(k, urlsplit(v)) for k, v in parse_qsl(to.query) if v.startswith(("/", "http"))]
+    return len(leads) == 1 and not re.search(r"from|back|ref|return|cancel|prev|fail|error", leads[0][0], re.I) and (x := leads[0][1]).hostname in (None, now.hostname) and bool(
+        x.path.strip("/")) and not x.query and _decoded(x.path.rstrip("/")).split("/") == b
 
 
 def _same_page(recorded: str, landed: tuple[str, str] | None, url: str) -> bool:
@@ -4170,7 +4175,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         tab.ready()  # a link needs no script to work
     # "Filters" was learned by the pictures that came up at the time: what the click is for is the box that the next step needs
     opens = fill_in(nxt["target"], values) if check and verb == "click" and not chosen_by_task(step) and set(step.get("after") or {}) == {"appear"} and nxt and nxt.get("target") and not (
-        step.get("sends") or step.get("commits")) else None
+        step.get("sends") or step.get("commits")) and not any(w in _low(" ".join(step["after"]["appear"])) for w in {*tab.words, *re.findall(r"[^\W_]{3,}", _low(step["target"].get("name")))}) else None
     if opens and tab.resolve(opens).get("n"):
         opens = None
     stands = check and bool(step.get("after")) and not step["after"].get("url") and verb in ("click", "choose", "check") and tab.stands(sel, verb, str(value))
@@ -4224,7 +4229,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             if check_after(step, u, t, values, ids_follow, before_text):
                 hit.append(-1)
                 return True
-            if link and went_to(link, step["after"]["url"], before_url, u, values) and tab.status() < 400:
+            if link and went_to(link, step["after"]["url"], before_url, u, values, str(spec.get("name") or "")) and tab.status() < 400:
                 info["landed"] = (step["after"]["url"], u)
                 return True
             for j, b in enumerate(alts):
@@ -4661,7 +4666,7 @@ _MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?"
 _A_DAY = re.compile(rf"(?:\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\.?,? )?\b(?:{_MONTH} \d{{1,2}}|\d{{1,2}} {_MONTH}),? \d{{4}}\b")
 
 
-_A_CODE = re.compile(r"(?<![\w{:])(?=[A-Z\d-]*[A-Z])(?=[A-Z\d-]*\d)[A-Z\d][A-Z\d-]{3,}(?![\w}])")
+_A_CODE = re.compile(r"(?<![\w{:-])(?-i:(?=[A-Z]*\d)(?!\w*(?:19|20)\d\d)[A-Z][A-Z\d]{4,})(?![\w}-])")  # "M03BX02", no "Q1-2025"
 
 
 def _another_one(spec: dict[str, Any], lines: list[str], values: dict[str, str]) -> tuple[str, str] | None:
@@ -4670,6 +4675,8 @@ def _another_one(spec: dict[str, Any], lines: list[str], values: dict[str, str])
     says itself, and only a line with words of its own that is the one of its kind: a list has a day in every row."""
     sides = {k: _NOTES.sub("", spec.get(k) or "") if k == "post" else spec.get(k) or "" for k in ("pre", "post")}
     both, said = sides["pre"] + " " + sides["post"], set(spec.get("said") or ())
+    if spec.get("timed"):
+        return None  # "the March price": not the one of another day
     for its, sure in ((_A_DAY, len(re.findall(r"[^\W\d_]{3,}", _A_DAY.sub(" ", both))) > 1), (_A_CODE, bool(_PLACE.search(both)))):
         own = its.findall(both)
         if len(own) != 1 or not sure or spec.get("row") and its is _A_DAY or set(re.findall(r"\d+", own[0])) & said:
@@ -4789,6 +4796,8 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
     if spec.get("above") or spec.get("under"):  # the lines right under (or over) the label the task asks for; two that differ say nothing
         every, label = _lines(text), _low(fill_in(spec.get("above") or spec["under"], values))
         lines = [b if spec.get("above") else a for a, b in zip(every, every[1:]) if _low(a if spec.get("above") else b) == label]
+        if spec.get("above") and any(_low(x) in old for x in lines):
+            return None, ""  # it stood there before anything was looked up
         if len({_low(x) for x in lines}) != 1:
             return None, ""
     if spec.get("kind") == "pattern":
