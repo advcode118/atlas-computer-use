@@ -422,9 +422,11 @@ OBSERVE_JS = "([start, words, mark = true]) => {" + _PRELUDE + r"""
     add(box, most);
     add(opts, 40);
     add(pool.filter(e => ['SELECT', 'TEXTAREA', 'INPUT'].includes(e.tagName)), 50);
-    const told = new Map(); const said = new Map(words.map(w => [w, 0]));
-    for (const e of pool) { const t = (e.innerText || e.getAttribute('aria-label') || e.getAttribute('title') ||
+    const told = new Map(); const said = new Map(words.map(w => [w, 0])); const own = new Map();
+    for (const e of pool) { const t = low(e.innerText); own.set(t, (own.get(t) || 0) + 1); }
+    for (const e of pool) { let t = (e.innerText || e.getAttribute('aria-label') || e.getAttribute('title') ||
         [...(e.labels || [])].map(l => l.innerText).join(' ')).slice(0, 120);  // the words of a checkbox stand beside it
+      const row = own.get(low(e.innerText)) > 5 && e.closest('tr,li,[role=row]'); if (row) t += ' ' + (row.innerText || '').slice(0, 120);  // "Web file" in every row: only the row says of what
       const ws = words.filter(w => has(t, w)); if (ws.length) { told.set(e, ws); ws.forEach(w => said.set(w, said.get(w) + 1)); } }
     const worth = e => told.get(e).reduce((n, w) => n + 1 / said.get(w), 0);
     add([...told.keys()].sort((x, y) => worth(y) - worth(x) || at.get(x) - at.get(y)), 40);
@@ -3681,7 +3683,7 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
     min_text_room = min(len(text_body), max(1000, max_total // 2))
     el_budget = max(2000, max_total - head_len - min_text_room)
     el_lines: list[str] = ["ELEMENTS (use the number in `el`):"]
-    used_el = len(el_lines[0]) + 1
+    used_el, speaks = len(el_lines[0]) + 1, [True]
     omitted = 0
     if any(e.get("in_dialog") for e in els):
         els = [e for e in els if e.get("in_dialog")] + [e for e in els if not e.get("in_dialog")]
@@ -3734,11 +3736,15 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
         if e.get("frame"):
             bits.append(f"in frame {says(e['frame'])}")
         line = " ".join(bits)[:2000]
-        if used_el + len(line) + 1 > el_budget and idx_pos > 0:
-            omitted = len(els) - idx_pos
-            break
         el_lines.append(line)
         used_el += len(line) + 1
+        speaks.append(bool(e.get("in_dialog")) or any(w in _low(f"{name} {near}") for w in words))
+    for spare in (True, False):  # too many: the last ones go, and of those that speak of the task only what then is still too much
+        for n in range(len(el_lines) - 1, 1, -1):
+            if used_el > el_budget and not (spare and speaks[n]):
+                used_el -= len(el_lines.pop(n)) + 1
+                speaks.pop(n)
+                omitted += 1
     if omitted:
         el_lines.append(f"…({omitted} more element(s) omitted for prompt budget)")
     out = [*head, *el_lines, "PAGE TEXT:"]
