@@ -2620,6 +2620,7 @@ class ActionRunner:
         history: list[str] = []
         unnoted: list[str] = []  # of the last turn
         refused: Counter = Counter()  # how often each answer was given and could not be proven
+        anew = False  # the last turn gave an answer that was refused for the first time: now it may be put right
         remarks: list[tuple[str, str]] = []  # what an open model said at each turn, and of which page: shown to itself, never to whoever checks or reads
 
         def fresh_start() -> bool:
@@ -2784,7 +2785,8 @@ class ActionRunner:
             tab.looks.append((len(recorded), tab.state()[1], page_face(obs)))
             look = hash((obs.get("url"), read_on(obs_text, TEXT_CHARS, obs.get("reading") or ("", 0)), tuple(obs.get("screen") or []), _mask(obs.get("text")) if trace.turns and trace.turns[-1].get("waited") else obs.get("text")))
             entered = any(r["verb"] in ("fill", "choose", "check", "uncheck", "upload", "keep", "peek") for r in recorded[before:])
-            idle = 0 if entered or look not in seen else idle + 1
+            idle = 0 if entered or look not in seen else idle + (not anew)
+            anew = False
             seen.add(look)
             before = len(recorded)
             if idle >= STUCK_TURNS:  # it cannot find the way: hand over now, not after every turn is used up
@@ -2887,6 +2889,7 @@ class ActionRunner:
                 if not data.get("table") and len(tab.noted) > 1 and re.search(r"\d", data["answer"]):
                     why += "; a difference or total that no line shows goes in `worked`, with `of` the noted values themselves"
                 refused[claim := (_low(data["answer"]), why)] += 1
+                anew = refused[claim] == 1
                 if refused[claim] >= MOST_REFUSALS:  # it has nothing else to say
                     trace.failure = "stuck"
                     break

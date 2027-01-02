@@ -54,7 +54,7 @@ TEXT_CHARS = 5000
 MORE_CHARS = 2500  # of a longer page: the lines further down that speak of the task, and what a scroll brought on the screen
 READ_ON_CHARS = 5000  # what each further scroll shows of a page, or of a file, that is longer than that
 # Where a link leads within its own page: the first words there, and the how-manieth place that says them.
-SECTION_JS = r"""e => { const a = e.closest('a[href*="#"]'), d = e.ownerDocument; if (!a) return null; const u = new URL(a.href, d.baseURI), l = d.location;
+SECTION_JS = r"""e => { const d = e.ownerDocument, l = d.location, a = e === d.documentElement ? l : e.closest('a[href*="#"]'); if (!a) return null; const u = new URL(a.href, d.baseURI);
   if (u.hash.length < 2 || u.origin + u.pathname + u.search !== l.origin + l.pathname + l.search) return null;
   const id = decodeURIComponent(u.hash.slice(1)), t = d.getElementById(id) || d.getElementsByName(id)[0]; if (!t) return null;
   const w = d.createTreeWalker(d.body, NodeFilter.SHOW_TEXT), seen = n => { const p = n.parentElement; return p && p.getClientRects().length && getComputedStyle(p).visibility !== 'hidden'; };
@@ -2264,6 +2264,9 @@ class Tab:
                 {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines")}
                 for d in self.downloads[-5:]
             ]
+        if mark and self._read_to == ("", 0) and "#" in tab.url:  # opened at a section: it is read from there
+            with contextlib.suppress(Exception):
+                self._read_to = tuple(tab.locator("html").evaluate(SECTION_JS) or ("", 0))
         obs["reading"] = self._read_to
         pages = self._pages(tab)
         if len(pages) > 1:

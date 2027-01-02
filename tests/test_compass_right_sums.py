@@ -77,3 +77,12 @@ def test_a_scroll_goes_to_the_words_that_can_be_seen(tmp_path, site, monkeypatch
     r = _go(eng, site, "when is the train in Palo Alto?", "/stops")
     assert r.answer == "7:59a" and not any(x.get("error") for x in r.metadata["trace"]["steps"]), r.metadata["trace"]["steps"]
     eng.close()
+
+
+def test_an_address_with_a_section_is_read_from_there(tmp_path, site, monkeypatch):  # noqa: F811
+    lines = "\n".join(f"Line {i} of the match report" for i in range(900))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/cup", ("Cup", f"<pre>{lines}\n<a name=quarter></a>Round of eight\n{ENG}\n{lines}</pre>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("goto", None, f"{site.url}/cup#quarter")]}, {"done": True, "answer": "3:2", "evidence": ENG}])
+    r = _go(eng, site, "what was the score in the round of eight that was not a draw?", "/cups2")
+    assert r.answer == "3:2" and ENG in actor.seen[1], r.reason
+    eng.close()
