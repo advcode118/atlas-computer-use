@@ -484,6 +484,30 @@ def _searches(row: dict) -> bool:
         re.search(r"(?i)search|find|look ?up|suche|recherch|busca|buscar|cerca|zoek|s\u00f8g|s\u00f6k", f"{box.get('name') or ''}"))
 
 
+def _lines(text: str) -> Counter:
+    return Counter(x for x in map(squash, text.split("\n")) if x)
+
+
+MONTH = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?: (?:19|20)\d\d)?"
+
+
+def _of_kind(kind: str, text: str) -> list[str]:
+    return fields.dates_in(text) if kind == "day" else re.findall(r"(?<![\w.,])(?:19|20)\d\d(?![\w.,])" if kind == "year" else rf"\b{MONTH}\b", text, re.I)
+
+
+def _kind(target: dict | None) -> str:
+    """What kind of value the name of a pressed button is ("2024" and "2016", "4TH MARCH" and "7TH NOVEMBER"), or "" for any other name."""
+    name = squash(str((target or {}).get("name") or ""))
+    return next((k for k in ("year", "month", "day") if len(name) < 30 and _of_kind(k, name) == [name]), "")
+
+
+def _names(name: str, picked: str) -> bool:
+    """Does the name of a fact say what was picked: "Georgia, 4 March 2024" for "4TH MARCH"?"""
+    days = [d for x in fields.dates_in(name) if (d := fields.when(x))]
+    said = _words(re.sub(r"(\d)(?:st|nd|rd|th)\b", r"\1", f"{name} " + " ".join(f"{d.day} {d:%B} {d:%b} {d.year}" for d in days), flags=re.I))
+    return _words(re.sub(r"(\d)(?:st|nd|rd|th)\b", r"\1", picked, flags=re.I)) <= said
+
+
 def _words(text: str) -> set[str]:
     return set(re.findall(r"[^\W_]+", unquote_plus(text).lower()))
 
@@ -3526,7 +3550,7 @@ class ActionRunner:
             after_url, after_text = tab.state()
             after = observed_change(before_url, before_text, after_url, after_text) if verb not in ("fill", "choose") else {}
             row.update(ok=True, before=_path_key(before_url), after=after, url_before=before_url, url_after=after_url,
-                       _text_after=after_text, _from=same_text(before_text), sends=tab.sent[sent_before:], asks=tab.only_asks,
+                       _text_after=after_text, _from=same_text(before_text), _added="" if _lines(before_text) - _lines(after_text) else "\n".join(_lines(after_text) - _lines(before_text)), sends=tab.sent[sent_before:], asks=tab.only_asks,
                        commits=tab.committed or ("what was confirmed" if tab.cleared and not (was and verb in ("wait", "scroll")) else ""))
         except NeedsApproval as exc:
             row.update(ok=False, approval=True, error=str(exc)[:200], confirm=getattr(exc, "about", None))
@@ -3666,6 +3690,9 @@ class ActionRunner:
         if spot(row.get("url_after")) != here:  # what was typed only led on, as in the search box that every page has: that page was never changed
             tab.noted = [k for k in aside if (k["name"], k["url"]) not in {(x["name"], x["url"]) for x in tab.noted}] + tab.noted
             return
+        kind, picked = _kind(row.get("target")) if row["verb"] == "click" else "", {}  # a year or a day, each picked with a button: "2016" after "2024"
+        if kind and not row.get("sends") and len(_of_kind(kind, row.get("_added") or "")) > 1:  # the menu opened with the others to pick from: all that was noted still stands there
+            return
         before = [r for r in recorded if r is not row and r.get("ok")]
         fills = [(i, own(r), str(r.get("value") or "")) for i, r in enumerate(before) if r.get("verb") in ("fill", "choose")]
         typed, its = row["verb"] in ("fill", "choose"), [v for _, o, v in fills if o == own(row)]
@@ -3676,7 +3703,12 @@ class ActionRunner:
         put = its if typed else [v for i, o, v in fills if any(i < p < j for p in pressed for j, o2, _ in fills if o2 == o)]  # "Go", pressed for that value too
         still = {squash(x) for x in str(row.get("_text_after") or "").split("\n")}
         tab.aside = [dict(k) for k in aside or tab.noted if spot(k["url"]) == here and k["line"] in still] if typed and _searches(row) else []
-        tab.noted = [k for k in tab.noted if spot(k["url"]) != here or any(len(v) > 2 and whole_at(v, k["name"]) >= 0 for v in put)]
+        for r in before:
+            if kind and r["verb"] == "click" and spot(r.get("url_before")) == here and (its_kind := _kind(r.get("target"))):
+                picked.setdefault(its_kind, []).append(r["target"]["name"])
+        # what was picked when it was noted has to be in its name, all of it: "Georgia, 4 March 2024" stays true in 2016
+        told = lambda k: kind in picked and (any(_names(k["name"], v) for v in picked[kind]) if k.get("old") else all(_names(k["name"], v[-1]) for v in picked.values()))  # noqa: E731
+        tab.noted = [k for k in tab.noted if spot(k["url"]) != here or any(len(v) > 2 and whole_at(v, k["name"]) >= 0 for v in put) or told(k)]
         for k in tab.noted:
             k["old"] = k.get("old") or spot(k["url"]) == here
 
