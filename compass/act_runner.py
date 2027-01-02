@@ -2709,7 +2709,7 @@ class ActionRunner:
             return True
 
         def so_far(done: list[str] | None = None, but: str = "", mine: str = "") -> str:
-            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + (f" ({k['under']})" if k.get("under") else "" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else f" (noted at {q[:100]})" if (q := urlsplit(k["url"]).query) else "") for k in tab.noted if k["url"] != but or k.get("old")))
+            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + (f" ({k['under']})" if k.get("under") else "" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else f" (noted at {q[:100]})" if (q := urlsplit(k["url"]).query) else "") + (f" (from the page behind {k['of'][:90]!r})" if k.get("of") else "") for k in tab.noted if k["url"] != but or k.get("old")))
             told = [x for at, x in remarks if at != mine][-6:] if mine else []  # of the page it has before it, the page itself speaks
             return "DONE SO FAR:\n" + "\n".join((history if done is None else done)[-12:]) + (
                 "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-60:]) if noted else "") + (
@@ -3720,20 +3720,19 @@ class ActionRunner:
         for said in notes[:40]:  # a list of dates, one for each bill: what is cut off here would be lost without a word
             name, _, got = (x.strip() for x in squash(str(said)).partition("=" if "=" in str(said) else ":"))
             got, its = self._of_note(name, got, text)
-            at = url
+            at, of = url, ""
             if not its and got:  # of a page it only looked into: the one that the note names ("S-207 first reading"), or else the only one with it
                 named = [p for p in tab.peeked if p["name"] and whole_at(p["name"], name) >= 0]
-                own = _words(name) & {w.lower() for w in re.findall(r"[^\W_]+", self._task) if w != w.lower() or re.search(r"\d", w)}
-                others = lambda p: any(own & _words(q["text"]) - _words(p["text"]) for q in tab.peeked)  # noqa: E731 - "Alpha price", on the page of Beta
-                there = [(p["url"], x) for p in named or tab.peeked if (x := self._of_note(name, got, p["text"])[1]) and (named or not others(p))]
+                there = [(p["url"], x) for p in named or tab.peeked if (x := self._of_note(name, got, p["text"])[1])]
                 at, its = there[0] if len(there) == 1 else (url, [])
+                of = next((f"{p['name']}: {p.get('title') or at}" for p in tab.peeked if its and p["url"] == at), "")
             if not its:
                 left += [] if any(_low(name) == _low(k["name"]) and _low(got) in (_low(k["answer"]), _low(k["said"])) for k in tab.noted) else [said]  # noted before, on its page
                 continue
             tab.noted = [k for k in tab.noted if not (k.get("old") and k["url"] == at and _low(k["name"]) == _low(name))]  # what it is now
             for fact, line in its:
                 if not any((_low(k["name"]), _low(k["answer"]), k["url"]) == (_low(name), _low(fact), at) for k in tab.noted):
-                    tab.noted.append({"name": name, "answer": fact, "line": line, "url": at, "said": got, "under": tab.noted_under(name, fact, line) if at == url else ""})
+                    tab.noted.append({"name": name, "answer": fact, "line": line, "url": at, "said": got, "of": of, "under": tab.noted_under(name, fact, line) if at == url else ""})
         return left
 
     def _of_note(self, name: str, got: str, text: str) -> tuple[str, list[tuple[str, str]]]:
@@ -3779,8 +3778,8 @@ class ActionRunner:
         answer = squash(str(data.get("answer") or ""))
         apart = why.startswith("the line ") and "is not on the page" in why  # the lines of two pages given as one: only a sum of what was noted there
         cut = why.startswith("that is only part of a number")  # the gap "1" of two years, with the line of one of them: "Born: 13 July 1934"
-        if cut and re.search(rf"(?<!\d)(?:{re.escape(answer)}[.,]\d|\d+[.,]{re.escape(answer)}(?!\d))", str(data.get("evidence") or "")):
-            return None  # the 56 of "56.8%" was cut off: two facts that happen to be 56 apart say nothing
+        if cut and (not re.fullmatch(r"\d", answer) or re.search(rf"\b{answer}[.,]\d|\d[.,]{answer}\b", str(data.get("evidence") or ""))):
+            return None  # the 56 of "56.8%" or "568" was cut off: two facts that happen to be 56 apart say nothing
         if data.get("table") or not answer or not (apart or cut or why.startswith(("the answer is not in the evidence line", "no evidence line given"))):
             return None
         line, noted = squash(str(data.get("evidence") or "")), {_low(k["answer"]) for k in tab.noted}
@@ -3790,10 +3789,10 @@ class ActionRunner:
         if re.fullmatch(r"[\d.,]+(?: \w+)?", answer):
             facts, sums = list(dict.fromkeys(k["answer"] for k in tab.noted if re.search(r"\d", k["answer"]))), {}
             if apart:  # only the two lines that it gave, each with the one fact in it
-                its, known = [], [tab.state()[1], *(p["text"] for p in tab.peeked), *(k["line"] for k in tab.noted)]
-                known = [y for t in known for x in t.split("\n") if (y := squash(x))]
+                its, known = [], [tab.state()[1], *(t for _, t, _ in tab.looks), *(p["text"] for p in tab.peeked), *(k["line"] for k in tab.noted)]
+                known = {_low(x) for t in known for x in map(squash, t.split("\n"))}
                 for x in filter(None, map(squash, str(data.get("evidence") or "").split("\n"))):
-                    if not any(whole_at(x, y) >= 0 for y in known):  # it made this line up, or changed it
+                    if _low(x) not in known:  # it made this line up, or changed it
                         its.append("")
                         continue
                     days = [d for d in dates_in(x) if re.search(r"\d{4}", d)]  # of a page that was only looked into, nothing is noted
