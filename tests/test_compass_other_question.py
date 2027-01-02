@@ -70,4 +70,5 @@ def test_the_same_question_in_other_words_is_read_as_before(learned):
     actor.same = True
     actor.turns += [{"read": {"answer": "34,464", "evidence": "Votes in 2017: 34,464"}}]
     r = go("votes of the 2017 winner in the seat that the Reds held by the least in 2010?")
-    assert r.answer == "34,464" and actor.checked == 0, (r.reason, r.metadata)
+    assert r.answer == "34,464" and actor.checked == 1, (r.reason, r.metadata)  # only since "the least" asks for one of a ranking
+    assert "saved for another task" not in actor.claim

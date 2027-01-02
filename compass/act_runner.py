@@ -362,8 +362,8 @@ def same_text(text: str) -> str:
 A_BEST = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|largest|biggest|longest|shortest|tallest|hottest|coldest|warmest|coolest|wettest|driest|sunniest|windiest|busiest|fastest|slowest|richest|poorest|strongest|weakest|heaviest|lightest|deepest|steepest|oldest|youngest|(?<!at )(?:most|least) (?!recent)\w+|min(?:imum)?|max(?:imum)?)\b", re.I)
 # Exclude ordinary words ending in -est locally: "lowest interest" is still a pick.
 A_PICK = re.compile(
-    r"\b(?:most|least|best|worst|top|(?!(?:interest|request|forest|harvest|digest|contest|invest|suggest)\b)\w{3,}est|"
-    r"(?<!the )\w+er\b[^.?]* than)\b", re.I)
+    r"\b(?:most|least|best|worst|top|max(?:imum)?|min(?:imum)?|runner-up|ranked|(?!(?:interest|request|forest|harvest|digest|contest|invest|suggest|(?:north|south)-?west)\b)\w{3,}est|"
+    r"(?<!the )(?!(?:oth|rath)er\b)\w+er\b[^.?]* than)\b", re.I)
 
 
 def best_by_place(skill: dict, again: bool = False) -> bool:
@@ -378,7 +378,7 @@ def best_by_place(skill: dict, again: bool = False) -> bool:
         return False
     if again:
         return not el.get("asked") and not re.search(r"(?<![a-z])(?:sort|rank|order(?:ed)?(?=[ _-]?by|=(?!\d))|(?:low|high|cheap)est(?![a-z])|(?:low|high)\W+(?:to\W+)?(?:low|high)(?![a-z])|(?:a|de)sc(?:ending)?(?![a-z]))", json.dumps([ways, urlsplit(skill["start_url"]).query]), re.I)
-    return bool(any(int(n) > 1 for n in re.findall(r"(?:^|[ >])(?:li|tr|article|section|div|a)\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or "")))
+    return bool(any(int(n) > 0 for n in re.findall(r"(?:^|[ >])(?:li|tr|article|section|div|a)\b[^ >]*:nth-child\((\d+)\)", str(el.get("sel") or "")))
                 and not (el.get("label") and (el.get("asked") is not False or str((spec.get("beside") or {}).get("rel")).startswith("td"))) and not el.get("lead")  # "Jul 27.3", where no month was asked for
                 and not re.search(r"sort|order|rank|low|high|cheap|price|asc\b|desc\b", json.dumps(ways + [skill["start_url"]]), re.I))
 
@@ -2734,10 +2734,11 @@ class ActionRunner:
         if read_first:  # every saved step was done, only the result is in doubt: that takes a look at the text, no more
             got = self._look(tab, task, hint, trace, meter, deadline)
             if got and other_asked and is_nebius(self.eng.model):  # the way was another question's: it may end on the page of another thing
-                self._must_check = True
                 way = f'{hint}\nThat route was saved for another task: "{other_asked}" What it picked on the way (an entry of a list, a person, a place) it picked for that task, not for this one.'
-                feedback = (fault := self._second_look(tab, task, got, way, trace, meter, deadline, 1)) and NOT_SO.format(fault)
-            if feedback and fresh_start(elsewhere=True):
+                feedback = self._misread(tab, task, got, way, trace, meter, deadline, must=True)
+            elif got and A_PICK.search(task):
+                feedback = self._misread(tab, task, got, hint, trace, meter, deadline)
+            if feedback and fresh_start(elsewhere=bool(other_asked)):
                 feedback = ""
             elif got and not feedback:
                 return self._finish(tab, task, {**got, "params": []}, recorded, prefix, values)
@@ -2749,11 +2750,15 @@ class ActionRunner:
         plan = (like or {}).get("plan", [])  # saved steps, changed for this task
 
         def go_on() -> dict[str, Any] | None:
+            nonlocal feedback
             done, stop = self._go_on(tab, plan, trace, recorded, history)
             if done and like["whole"]:
-                if got := self._look(tab, task, so_far(), trace, meter, deadline):
+                got = self._look(tab, task, so_far(), trace, meter, deadline)
+                feedback = self._misread(tab, task, got, so_far(), trace, meter, deadline) if got and A_PICK.search(task) else ""
+                if got and not feedback:
                     return self._finish(tab, task, {**got, "params": [{"name": k, "value": v} for k, v in named.items()]}, recorded, prefix, values)
                 if fresh_start():
+                    feedback = ""
                     named.clear()
             return stop
 
@@ -3171,7 +3176,7 @@ class ActionRunner:
                 trace.turns[-1]["expect"] = "none given"
             if last and batch_ok and tab.wait_until(lambda u, t: (u, t) != (before_url, before_text), 2.0):  # noqa: B023
                 got = self._look(tab, task, so_far(), trace, meter, deadline)
-                if got:
+                if got and not (A_PICK.search(task) and (feedback := doubted({**data, **got}))):
                     return self._finish(tab, task, {**data, **got}, recorded, prefix, values)
         else:
             trace.failure = trace.failure or "turn_limit"
@@ -3228,6 +3233,15 @@ class ActionRunner:
         faults = faults or [endless or ("it could not be checked." if self._must_check else "")]
         trace.turn(check=True, s=round(time.monotonic() - t0, 2), doubted=any(faults))
         return next(filter(None, faults), "")
+
+    def _misread(self, tab: Tab, task: str, got: dict, done: str, trace: Trace, meter, deadline: float, must: bool = False) -> str:
+        """What a second look finds wrong with what ``_look`` read, as feedback for the next turn. The small call that reads names the
+        highest where the second highest was asked for. Like the other answers, only those of an open model are looked at again."""
+        if not is_nebius(self.eng.model):
+            return ""
+        self._must_check = must
+        fault = self._second_look(tab, task, got, done, trace, meter, deadline, 1)
+        return fault and NOT_SO.format(fault)
 
     def _look(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float) -> dict[str, Any] | None:
         """``_look_once``, and once more if it was not sure and the page has changed since (it was still at work)."""
