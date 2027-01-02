@@ -19,7 +19,8 @@ EXTRA = {
     "route": """
 `why` comes first, at most 12 words: what the new task wants, and what the nearest route gives.
 A route with `params` whose steps lead to the page the new task needs is a `route`, also when the new task asks for something else on that page. `same` is true only when the very same thing is reported (the same field, role, unit and period), else false.
-Another item, year, amount or filter for a route without `params`, or for a step without a {gap}, is a `like`: change those steps. null only when no route even begins the way.""",
+Another item, year, amount or filter for a route without `params`, or for a step without a {gap}, is a `like`: change those steps. null only when no route even begins the way.
+An entry of `steps` is the new text alone ("Canadian Dollar", "1995"), never the whole step: "" when it stays the same, for a {gap} the value of the new task, "?" for a thing found out on the way (the highest, the earliest).""",
     "pick": """
 `why` comes first, at most 12 words: which choice is that thing, or why none is.""",
     "read": """

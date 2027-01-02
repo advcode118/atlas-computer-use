@@ -232,6 +232,13 @@ PICKS = 100  # how many things a route remembers the link of
 ROUTE_SCHEMA = _obj(use={"anyOf": [{"type": "null"}, _obj(route=_TEXT, values=_TEXTS), _obj(
     like=_TEXT, steps=_TEXTS, params=_TEXTS, whole={"type": "boolean"})]})
 
+
+def _only_routes(whole: list[str]) -> dict[str, Any]:
+    """An open model that may name any route names one that is good for its own task alone: it can choose from ``whole``, else say what has to change."""
+    none, route, like = ROUTE_SCHEMA["properties"]["use"]["anyOf"]
+    return _obj(use={"anyOf": [none, *([_obj(route={"type": "string", "enum": whole}, values=_TEXTS)] if whole else []), like]})
+
+
 _GAP = re.compile(r"\{\w+(?::\w+)?\}")
 _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 
@@ -496,6 +503,16 @@ def _beside(step: dict, before: dict) -> str:
     """What stood beside a button or a box: which thing it was for."""
     near = str((step.get("target") or {}).get("near") or "")
     return f' near "{near[:40]}"' if near and step["target"].get("role") in ("button", "textbox", "spinbutton", "combobox", "checkbox", "radio") and not _forms_own(step, before) else ""
+
+
+def _new_text(step: dict, said: str, given: dict[str, str]) -> str:
+    """What an open model changes in a saved step. It may write out the step ('click link "Canadian Dollar"'), or leave a gap empty whose value it gives beside it."""
+    typed = step["verb"] in ("fill", "choose", "goto")
+    old = str(step.get("value") or "") if typed else str((step.get("target") or {}).get("name") or "")
+    if said.startswith(step["verb"] + " ") and (parts := re.findall(r'"((?:[^"\\]|\\.)*)"', said.partition(" near ")[0])):
+        said = "" if parts[-1 if typed else 0] == old else parts[-1 if typed else 0]
+    gaps = re.findall(r"\{(\w+)(?::\w+)?\}", old)
+    return str(fill_in(old, given)) if not said and gaps and set(gaps) <= set(given) else said
 
 
 def _did(step: dict, url: str, after: dict) -> str:
@@ -1360,7 +1377,8 @@ class ActionRunner:
                     "steps": [_describe(x) + _beside(x, b) for x, b in zip(s["steps"], [{}, *s["steps"]])][:14]} for n, s in enumerate(skills, 1)]
         try:
             reply = self.eng._call_llm(meter, system=ROUTE_SYSTEM, max_out=600, effort="low", tag="act_route",
-                                       deadline=deadline, most_s=SHORT_S, json_schema=ROUTE_SCHEMA, schema_name="route",
+                                       deadline=deadline, most_s=SHORT_S, schema_name="route",
+                                       json_schema=_only_routes([x["route"] for x in listing if "params" in x]) if is_nebius(self.eng.model) else ROUTE_SCHEMA,
                                        messages=[{"role": "user", "content": json.dumps({
                                            "new_task": task, "start_url": url, "routes": listing})}])
         except (TimeoutError, BudgetExceeded):
@@ -1382,7 +1400,11 @@ class ActionRunner:
             like = self._plan(fitted(pick), texts, task)
             return ({**like, "whole": like["whole"] and all_of_it, "said": said}, {}, "like") if like else (None, {}, "")
         if pick is not None and "like" in data:
-            return as_like(data.get("steps") or [], data.get("params") or [], bool(data.get("whole")))
+            new, named = list(data.get("steps") or []), data.get("params") or []
+            if is_nebius(self.eng.model):
+                given = {n: v for n, _, v in (str(x).partition("=") for x in named) if v and v in task}
+                new = [_new_text(x, squash(str(y)), fields.whole_days(task, given)) for x, y in zip(pick["steps"], new)]
+            return as_like(new, named, bool(data.get("whole")))
         if pick is None or pick not in whole:
             return None, {}, ""
         params, said = pick.get("params") or [], [str(v) for v in data.get("values") or []]
