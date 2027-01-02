@@ -66,7 +66,8 @@ def test_a_total_is_worked_out_again_from_the_pages(tmp_path, branches):  # noqa
     eng.close()
 
 
-@pytest.mark.parametrize("say", ["What is the smaller stock today, Bristol's or Oxford's?", "What is the smaller stock since Monday, Bristol's or Oxford's?"])
+@pytest.mark.parametrize("say", ["What is the smaller stock today, Bristol's or Oxford's?", "What is the smaller stock since Monday, Bristol's or Oxford's?",
+                                 "What is the smaller stock on 14 March, Bristol's or Oxford's?", "Was ist heute der kleinere Bestand, Bristol oder Oxford?"])
 def test_a_task_that_depends_on_the_day_is_not_kept(tmp_path, branches, say):  # noqa: F811
     eng = _eng(tmp_path, Actor(_smaller()))
     assert _go(eng, branches, say).answer == "7" and not _saved(eng)
@@ -80,12 +81,112 @@ def test_an_answer_that_no_page_shows_is_not_kept(tmp_path, branches):  # noqa: 
     eng.close()
 
 
-def test_nothing_is_kept_once_something_was_sent(tmp_path, branches, monkeypatch):  # noqa: F811
-    monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/bristol", ("Bristol", "<h1>Bristol</h1><p>Stock: 12</p><button onclick=\"fetch('/p',{method:'POST',body:'x'})\">Hold one</button><a href=/branches>All branches</a>"))
+@pytest.mark.parametrize("does", ["<button onclick=\"fetch('/p',{method:'POST',body:'x'})\">Hold one</button>", "<button onclick=\"fetch('/p')\">Vote</button>"])
+def test_steps_that_may_do_something_are_not_kept(tmp_path, branches, monkeypatch, does):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/bristol", ("Bristol", f"<h1>Bristol</h1><p>Stock: 12</p>{does}<a href=/branches>All branches</a>"))
     turns = _smaller()
-    turns[1]["steps"].insert(0, CLICK("Hold one", "button"))
+    turns[1]["steps"].insert(0, CLICK("Hold one" if "Hold" in does else "Vote", "button"))
     eng = _eng(tmp_path, Actor(turns))
-    assert _go(eng, branches, SAY).answer == "7" and len(branches.writes) == 1 and not _saved(eng)
+    assert _go(eng, branches, SAY).answer == "7" and not _saved(eng)
+    eng.close()
+
+
+def test_a_repeat_sends_nothing_even_if_the_site_has_changed(tmp_path, branches, monkeypatch):  # noqa: F811
+    eng = _eng(tmp_path, actor := Actor(_smaller()))
+    assert _go(eng, branches, SAY).answer == "7" and len(_saved(eng)) == 1
+    was = fixture.EXTRA_PAGES["/branches"]
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/branches", (was[0], was[1] + "<script>addEventListener('click',()=>fetch('/p',{method:'POST',body:'x',keepalive:true}),true)</script>"))
+    actor.turns = [{"impossible": "x"}] * 2
+    r = _go(eng, branches, SAY)
+    assert r.answer == "7" and r.model_calls == 0 and not branches.writes, r.metadata
+    eng.close()
+
+
+STATES = {
+    "a tick": ("<label><input type=checkbox{}> Express</label>", "", " checked"),
+    "a choice": ("<label>Status <select><option>Open</option><option{}>Closed</option></select></label>", "", " selected"),
+    "a date": ("<label>Restock <input type=date value={}></label>", "2027-01-05", "2027-02-20"),
+    "a grey button": ("<button{}>Reserve</button>", "", " disabled"),
+}
+
+
+@pytest.mark.parametrize("what", [*STATES, "the title"])
+def test_what_stands_beside_the_text_counts_too(tmp_path, branches, monkeypatch, what):  # noqa: F811
+    def bristol(now):
+        html, *its = STATES.get(what) or ("", "", "")
+        monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/bristol", ("Bristol" + " - closed" * (now and not html), f"<h1>Bristol</h1><p>Stock: 12</p>{html.format(its[now])}<a href=/branches>All branches</a>"))
+    bristol(0)
+    eng = _eng(tmp_path, actor := Actor(_smaller()))
+    assert _go(eng, branches, SAY).answer == "7"
+    assert _go(eng, branches, SAY).model_calls == 0
+    bristol(1)
+    actor.turns = _smaller()
+    assert _go(eng, branches, SAY).model_calls == 4
+    eng.close()
+
+
+def test_the_page_the_answer_came_from_counts_though_the_model_never_saw_it(tmp_path, branches, monkeypatch):  # noqa: F811
+    """"The last step brings the answer": it is taken from the page that opens, without another look. The first page has a 7 too."""
+    was = fixture.EXTRA_PAGES["/branches"]
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/branches", (was[0], was[1] + "<p>Open 7 days</p>"))
+    turns = [*_smaller()[:2], {"steps": [CLICK("Oxford")], "expect": "Stock: {answer}"}]
+    eng = _eng(tmp_path, actor := Actor(turns))
+    assert _go(eng, branches, SAY).answer == "7" and len(actor.seen) == 3
+    assert _go(eng, branches, SAY).model_calls == 0
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/oxford", ("Oxford", "<h1>Oxford</h1><p>Stock: 99</p><a href=/branches>All branches</a>"))
+    actor.turns = [{"impossible": "x"}] * 3
+    assert _go(eng, branches, SAY).answer != "7"
+    eng.close()
+
+
+def test_no_code_to_get_in_and_no_answer_is_kept(tmp_path, branches, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/branches", ("Branches", "<h1>All branches</h1><a href='/b/bristol?token=sk_secret_9876543210abc'>Bristol</a> <a href=/b/oxford>Oxford</a>"))
+    eng = _eng(tmp_path, actor := Actor(_smaller()))
+    assert _go(eng, branches, SAY).answer == "7"
+    assert "sk_secret" not in "".join(_saved(eng))
+    branches.rebuild()
+    actor.turns = [*_smaller()[:3], {"done": True, "answer": "Oxford", "evidence": "Oxford"}]
+    _go(eng, branches, "Which branch has the smallest stock?")
+    assert not any("Oxford" in x for x in _saved(eng)[1:])
+    eng.close()
+
+
+def test_one_of_several_buttons_of_the_same_name(tmp_path, branches, monkeypatch):  # noqa: F811
+    for n, other in enumerate(("bristol", "oxford")):
+        was = fixture.EXTRA_PAGES[f"/b/{other}"]
+        monkeypatch.setitem(fixture.EXTRA_PAGES, f"/b/{other}", (was[0], was[1] + "<div id=o></div>" + "".join(f"<button onclick=\"o.innerText='Shelf {k}'\">Show</button>" for k in range(3))))
+    turns = _smaller()
+    turns[1]["steps"].insert(0, CLICK("Show", "button"))
+    eng = _eng(tmp_path, Actor(turns))
+    assert _go(eng, branches, SAY).answer == "7"
+    r = _go(eng, branches, SAY)
+    assert not _saved(eng) or r.answer == "7" and r.model_calls == 0, r.metadata
+    eng.close()
+
+
+def test_several_facts_that_a_model_had_to_read(tmp_path, branches, monkeypatch):  # noqa: F811
+    """A route is saved here, but its answer is a choice of lines: without this it takes a model each time."""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/falls", ("Falls", "<h1>Falls</h1><p>Ask for the list.</p><button onclick=\"o.innerText='Vinnu 2,870 feet Norway\\nTugela 3,110 feet South Africa\\nBalai 2,772 feet Norway'\">Show</button><p id=o></p>"))
+    say = "Give the total height in feet of the two highest falls in Norway."
+    eng = _eng(tmp_path, Actor([{"steps": [CLICK("Show", "button")]}, {"done": True, "worked": "5642", "how": "total", "of": ["2,870 feet", "2,772 feet"], "evidence": "Vinnu 2,870 feet Norway\nBalai 2,772 feet Norway"}]))
+    assert _go(eng, branches, say, "/falls").answer == "5642"
+    r = _go(eng, branches, say, "/falls")
+    assert r.answer == "5642" and r.model_calls == 0, (r.reason, r.metadata)
+    eng.close()
+
+
+def test_pages_that_were_peeked_at_count_too(tmp_path, branches):  # noqa: F811
+    def turns(answer):
+        return [{"steps": [("peek", None, ("link", "Bristol"))]}, {"steps": [CLICK("Oxford")]}, {"done": True, "answer": answer, "evidence": f"Stock: {answer}"}]
+    eng = _eng(tmp_path, actor := Actor(turns("7")))
+    first = _go(eng, branches, SAY)
+    assert first.answer == "7" and not first.learned and len(_saved(eng)) == 1, first.reason
+    assert _go(eng, branches, SAY).model_calls == 0
+    branches.stock["Bristol"] = 11  # only peeked at
+    branches.rebuild()
+    actor.turns = turns("7")
+    r = _go(eng, branches, SAY)
+    assert r.answer == "7" and r.model_calls == 3, r.metadata
     eng.close()
 
 
@@ -93,7 +194,7 @@ def test_pages_that_never_stay_the_same_are_given_up_and_a_site_is_forgotten(tmp
     eng = _eng(tmp_path, Actor(_smaller()))
     _go(eng, branches, SAY)
     (key, site), = eng.store._conn.execute("SELECT goal_key, site FROM action_again").fetchall()
-    for _ in range(3):
+    for _ in range(2):
         assert eng.store.load_again(key)
         eng.store.mark_again(key, False)
     assert not eng.store.load_again(key)

@@ -220,6 +220,13 @@ def worked(how: str, texts: list[str], answer: str) -> dict[str, Any]:
         f", it is {out:g}; if the task asks how far apart they are, give {texts[1]} first" if how == "difference" and out < 0 else ""))
 
 
+def plainly(work: dict[str, Any], texts: list[str]) -> str:
+    """The same sum for the same values, written without marks between thousands: "5642" of "2,870 feet" and "2,772 feet"."""
+    out, _, places, _ = _sum(work["how"], texts)
+    said = f"{abs(out) / work['scale']:.{max(places, 2)}f}"
+    return work["said"].replace("{}", said.rstrip("0").rstrip("."), 1)
+
+
 def worked_again(work: dict[str, Any], texts: list[str]) -> str | None:
     """The same sum for other values. None when they are of another kind, or when it comes out the other way round."""
     try:

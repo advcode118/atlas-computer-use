@@ -572,9 +572,9 @@ class CompassStore:
             self._conn.commit()
 
     def load_again(self, key: str) -> dict[str, Any] | None:
-        """None too for a task whose pages were others three times in a row: they never stay the same."""
+        """None too for a task whose pages were others twice in a row: they never stay the same."""
         with self._lock:
-            row = self._conn.execute("SELECT body_json FROM action_again WHERE goal_key = ? AND failures < 3", (key,)).fetchone()
+            row = self._conn.execute("SELECT body_json FROM action_again WHERE goal_key = ? AND failures < 2", (key,)).fetchone()
         return json.loads(row["body_json"]) if row else None
 
     def mark_again(self, key: str, ok: bool) -> None:
