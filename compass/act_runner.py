@@ -217,6 +217,7 @@ MOST_DOUBTS = 3  # answers of one run that a second look found wrong
 TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
 TABLE_S = 45.0  # one that writes out a list takes longer
 SHORT_S = 8.0  # the same for the router and for reading a result: 98 of 100 of those take less than 6 s
+ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth")
 READ_CHARS = 8000  # of the page's text
 COUNTS_S = 4.0  # and a number that runs up to its value, to get there
 ANSWER_WAIT_S = 1.5  # how long a replay gives the page to show the answer after the last step
@@ -2438,7 +2439,8 @@ class ActionRunner:
     def _read(tab: Tab, skill: dict, text: str, values: dict, by_position: bool, exact: bool,
               before: list[str] | None = None) -> tuple[str | None, str, str]:
         """The answer on the page now, the line it stands on and how it was found; nothing when there is any doubt."""
-        spec = {**(skill.get("answer") or {}), "said": {n.replace(",", "") for n in tab.said_numbers}}
+        asked = {str(ORDINALS.index(w.lower()) + 1) for w in re.findall(r"[a-z]+", str(skill.get("summary") or ""), re.I) if w.lower() in ORDINALS}
+        spec = {**(skill.get("answer") or {}), "said": {n.replace(",", "") for n in tab.said_numbers} | asked}  # "the first quarter" is not in the line of "Q4"
         if spec.get("unit"):  # "300 cubic units" is the whole line: the number is another one, what it counts is not
             got = ActionRunner._read(tab, {**skill, "answer": {k: v for k, v in spec.items() if k != "unit"}}, text, values, by_position, exact, before)
             return (got[0] + spec["unit"], *got[1:]) if got[0] and re.fullmatch(r"\d[\d.,]*", got[0]) else (None, "", "")
