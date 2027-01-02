@@ -423,7 +423,8 @@ OBSERVE_JS = "([start, words, mark = true]) => {" + _PRELUDE + r"""
     add(opts, 40);
     add(pool.filter(e => ['SELECT', 'TEXTAREA', 'INPUT'].includes(e.tagName)), 50);
     const told = new Map(); const said = new Map(words.map(w => [w, 0]));
-    for (const e of pool) { const t = (e.innerText || e.getAttribute('aria-label') || e.getAttribute('title') || '').slice(0, 120);
+    for (const e of pool) { const t = (e.innerText || e.getAttribute('aria-label') || e.getAttribute('title') ||
+        [...(e.labels || [])].map(l => l.innerText).join(' ')).slice(0, 120);  // the words of a checkbox stand beside it
       const ws = words.filter(w => has(t, w)); if (ws.length) { told.set(e, ws); ws.forEach(w => said.set(w, said.get(w) + 1)); } }
     const worth = e => told.get(e).reduce((n, w) => n + 1 / said.get(w), 0);
     add([...told.keys()].sort((x, y) => worth(y) - worth(x) || at.get(x) - at.get(y)), 40);
