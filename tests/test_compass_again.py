@@ -200,6 +200,24 @@ def test_a_task_with_a_date_is_repeated_on_the_same_day_only(tmp_path, branches,
     eng.close()
 
 
+def test_a_start_page_that_does_not_open_is_tried_the_usual_way(tmp_path, branches, monkeypatch):  # noqa: F811
+    from compass.act_runner import ActionRunner
+    eng = _eng(tmp_path, actor := Actor(_smaller()))
+    assert _go(eng, branches, SAY).answer == "7"
+    opens, tries = ActionRunner._open, []
+
+    def once_shut(self, web, url, **kw):
+        tries.append(web)
+        if len(tries) == 1:
+            raise RuntimeError("net::ERR_CONNECTION_RESET")
+        return opens(self, web, url, **kw)
+    monkeypatch.setattr(ActionRunner, "_open", once_shut)
+    actor.turns = _smaller()
+    r = _go(eng, branches, SAY)
+    assert r.answer == "7" and r.model_calls == 4 and "replay_failed" in r.metadata, r.reason
+    eng.close()
+
+
 def test_pages_that_never_stay_the_same_are_given_up_and_a_site_is_forgotten(tmp_path, branches):  # noqa: F811
     eng = _eng(tmp_path, Actor(_smaller()))
     _go(eng, branches, SAY)

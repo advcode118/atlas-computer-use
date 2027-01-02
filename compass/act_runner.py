@@ -1092,7 +1092,7 @@ class ActionRunner:
                 trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, planned_steps=len(saved["steps"]), private=False, began=t_route)
                 self._task, got = task, None
                 web._approved, web._sends_nothing, web.held = False, True, []  # whatever the site has become, this only reads
-                with contextlib.suppress(PageError, BrowserStuck):
+                with contextlib.suppress(Exception):  # whatever goes wrong, the task is solved as if nothing was saved
                     tab = self._open(web, url)
                     got = again.repeat(tab, saved, task, trace, deadline)
                 self.eng.store.mark_again(key, bool(got))
