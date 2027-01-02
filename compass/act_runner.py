@@ -1011,7 +1011,6 @@ class ActionRunner:
         self._from_note: dict[str, Any] | None = None  # a fact of an earlier page that the answer takes
         self._must_check = False  # the answer counts only with a second look at it
         self._sent_back = False  # to the page where the answer was noted
-        self._noted_at: tuple[str, str] | None = None  # that page, and the line there
         self._given: dict[str, str] = {}  # those the caller named
         self._named: dict[str, str] = {}  # the task's values, as named so far
         self._ahead: Future | None = None  # the start page, being opened while the model looks for a route
@@ -2905,32 +2904,25 @@ class ActionRunner:
                 trace.failure, trace.outcome = "gave_up", "impossible"
                 return {"ok": False, "why": f"impossible: {data['impossible']}"[:300]}
             if data.get("done") and not data.get("steps"):
-                self._noted_at = None
                 ok, why = self._proven(tab, data, insist=is_nebius(self.eng.model))
-                back = self._noted_at
-                if back and not all(r["verb"] in ("goto", "back", "scroll", "wait", "hover", "peek", "keep") or (r.get("target") or {}).get("role") == "link" for r in [
-                        *(prefix or []), *(r for r in recorded if r.get("url_before") == back[0])]):
-                    back = None  # something was pressed or chosen on that page: opened anew, it is not what it was then
                 if not ok and is_nebius(self.eng.model) and (put := self._put_right(tab, data, why)):
                     data, ok, self._must_check = put, True, True
                 if ok and (feedback := doubted(data)):
                     continue
                 if ok:
                     return self._finish(tab, task, data, recorded, prefix, values)
-                if not back:
-                    if " stands under " in why:  # it has been told: the second time counts
-                        self._said_twice.add(_low(data["answer"]))
-                    if not data.get("table") and len(tab.noted) > 1 and re.search(r"\d", data["answer"]):
-                        why += "; a difference or total that no line shows goes in `worked`, with `of` the noted values themselves"
-                    refused[claim := (_low(data["answer"]), why)] += 1
-                    anew = refused.total() == 1
-                    if refused[claim] >= MOST_REFUSALS:  # it has nothing else to say
-                        trace.failure = "stuck"
-                        break
-                    feedback = f"NOT DONE YET: {why}." + ("" if why.endswith(ONE_BY_ONE) else " Look at PAGE TEXT again; only claim done with a line copied from it.")
-                    continue
-                # its page and its line are known: go there and hold the answer against it, as if that had been its last step
-                data = {"answer": data["answer"], "params": data.get("params") or [], "steps": [{"verb": "goto", "el": -1, "value": back[0]}], "last": True, "expect": back[1]}
+                if " stands under " in why:  # it has been told: the second time counts
+                    self._said_twice.add(_low(data["answer"]))
+                if not data.get("table") and len(tab.noted) > 1 and re.search(r"\d", data["answer"]):
+                    why += "; a difference or total that no line shows goes in `worked`, with `of` the noted values themselves"
+                refused[claim := (_low(data["answer"]), why)] += 1
+                anew = refused.total() == 1
+                idle = -1 if "what you noted on another page" in why else idle  # it is sent to a page it has seen: that is no going in circles
+                if refused[claim] >= MOST_REFUSALS:  # it has nothing else to say
+                    trace.failure = "stuck"
+                    break
+                feedback = f"NOT DONE YET: {why}." + ("" if why.endswith(ONE_BY_ONE) else " Look at PAGE TEXT again; only claim done with a line copied from it.")
+                continue
             gap = "{answer}" in str(data.get("expect") or "")
             last = bool(data.get("last") or data.get("expect")) and bool(data.get("steps"))
             step_before_url, step_before_text = (obs_url, obs_text) if obs_complete and not last else tab.state()  # what an expected line is held against is read whole
@@ -3917,9 +3909,6 @@ class ActionRunner:
                 noted = [k for k in tab.noted if k["url"].partition("#")[0] != tab.state()[0].partition("#")[0] and _low(answer) == _low(k["answer"])]
                 if noted:  # which fact of which page it is was a choice: no route gives it again
                     self._sent_back = True
-                    spots = {(k["url"], k["line"]) for k in noted}
-                    spots = {x for x in spots if _low(x[1]) in _low(evidence)} or spots
-                    self._noted_at = next(iter(spots)) if len(spots) == 1 else None
                     return False, f"{answer!r} is what you noted on another page, where the line says {noted[-1]['line'][:120]!r}. `goto` {noted[-1]['url']} and give the answer there"
                 several_lines = "\n" in str(data.get("evidence") or "").strip()  # of two pages, as a rule
                 return False, f"the line {evidence[:80]!r} is not on the page" + ("; for facts from several lines give `table`, for a difference or total `worked`, each with the values as noted" if several_lines else "")
