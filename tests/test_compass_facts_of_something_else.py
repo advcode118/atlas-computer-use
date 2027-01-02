@@ -27,33 +27,35 @@ def test_what_a_box_that_is_no_search_box_was_about_is_not_kept(tmp_path, site, 
     eng.close()
 
 
-@pytest.mark.parametrize("part", ["56", "8"])
-def test_part_of_a_number_is_no_difference_of_two_facts(tmp_path, site, monkeypatch, part):  # noqa: F811
-    _page(monkeypatch, "/a", "A", f"<p>Adjustment: {'0.8' if part == '56' else '48.8'}</p><a href=/b>Next</a>")
-    _page(monkeypatch, "/b", "B", "<p>Score: 56.8%</p>")
+@pytest.mark.parametrize("part, score, other", [("56", "56.8", "0.8"), ("8", "56.8", "48.8"), ("6.8", "56.8", "50"), ("56.8", "56.82", "0.02"), ("56", "568", "512")])
+def test_part_of_a_number_is_no_difference_of_two_facts(tmp_path, site, monkeypatch, part, score, other):  # noqa: F811
+    _page(monkeypatch, "/a", "A", f"<p>Adjustment: {other}</p><a href=/b>Next</a>")
+    _page(monkeypatch, "/b", "B", f"<p>Score: {score}%</p>")
     eng, _ = _eng(tmp_path, [
-        {"steps": [("click", ("link", "Next"), "")], "keep": [f"adjustment = {'0.8' if part == '56' else '48.8'}"]},
-        {"done": True, "answer": part, "evidence": "Score: 56.8%", "keep": ["score = 56.8"]}, OUT])
+        {"steps": [("click", ("link", "Next"), "")], "keep": [f"adjustment = {other}"]},
+        {"done": True, "answer": part, "evidence": f"Score: {score}%", "keep": [f"score = {score}"]}, OUT])
     r = _go(eng, site, "what is the score on page B?", "/a")
     assert not r.ok, r.answer
     eng.close()
 
 
-@pytest.mark.parametrize("name, price, ok", [("Alpha price", "$25", False), ("alpha price", "$25", False), ("Alpha price", "$10", True), ("price", "$25", True)])
-def test_a_fact_of_another_page_it_looked_into_is_not_noted(tmp_path, site, monkeypatch, name, price, ok):  # noqa: F811
-    """The links say only "Item 1" and "Item 2": the pages behind them say whose price it is."""
+def test_a_fact_of_a_page_it_looked_into_says_of_which(tmp_path, site, monkeypatch):  # noqa: F811
+    """The links say only "Item 1" and "Item 2". Whose price it is cannot be told from words, so the next turn and the second look see where it is from."""
     _page(monkeypatch, "/items", "Items", "<a href=/a>Item 1</a> <a href=/b>Item 2</a><p>Fee: $5</p>")
     _page(monkeypatch, "/a", "Alpha", "<p>Price: $10</p>")
     _page(monkeypatch, "/b", "Beta", "<p>Price: $25</p>")
     eng, actor = _eng(tmp_path, [
         {"steps": [("peek", None, ("link", "Item 1")), ("peek", None, ("link", "Item 2"))]},
-        {"steps": [("wait", None, "0.2")], "keep": [f"{name} = {price}"]}, OUT])
-    _go(eng, site, "what is the total of Alpha's price and the fee?", "/items")
-    assert ("NOT NOTED" not in actor.seen[2]) == ok and f"- {name} = {price}" in actor.seen[2], actor.seen[2][:600]
+        {"steps": [("wait", None, "0.2")], "keep": ["Alpha price = $25"]},
+        {"done": True, "worked": "$30", "how": "total", "of": ["$25", "$5"], "evidence": ""}, OUT])
+    actor.faults = ("that is the price of Beta", ) * 3
+    r = _go(eng, site, "what is the total of Alpha's price and the fee?", "/items")
+    said = "- Alpha price = $25 (the line there: Price: $25) (from the page behind 'Item 2: Beta')"
+    assert not r.ok and said in actor.seen[2] and said in actor.claim, actor.claim[:900]
     eng.close()
 
 
-@pytest.mark.parametrize("last, answer, ok", [("Royal assent: May 15, 2020", "14", False), ("Royal assent: June 10, 2020", "40", True)])
+@pytest.mark.parametrize("last, answer, ok", [("Royal assent: May 15, 2020", "14", False), ("May 15, 2020", "14", False), ("Royal assent: June 10, 2020", "40", True)])
 def test_lines_that_stand_nowhere_prove_no_difference(tmp_path, site, monkeypatch, last, answer, ok):  # noqa: F811
     """The second reading, called the royal assent, would make it 14 days."""
     _page(monkeypatch, "/bills", "Bills", "<a href=/b1>Bill 1</a> <a href=/b2>Bill 2</a>")
