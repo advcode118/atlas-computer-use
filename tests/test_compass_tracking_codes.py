@@ -7,7 +7,7 @@ from tests.test_compass_keep_facts import _eng, _go, site  # noqa: F401
 
 LINK = """<h1>Games</h1><a id=a href='/medals'>Medals</a><script>a.addEventListener('click', () => {
     a.href = '/medals?' + %r + '_gl=1*' + Math.random().toString(36).slice(2) + '*_up*MQ..*_ga*' + Date.now(); });</script>"""
-ASK = "how many silver medals did Norway win?"
+ASK = "how many medals did Norway win in Sochi and Rio together?"
 
 
 @pytest.mark.parametrize("address, want", [
@@ -25,11 +25,13 @@ def test_addresses_are_the_same_without_it():
 
 @pytest.mark.parametrize("more", ["", "g=rio&"])
 def test_a_repeat_knows_the_page_again(tmp_path, site, monkeypatch, more):  # noqa: F811
-    monkeypatch.setitem(fixture.EXTRA_PAGES, "/games", ("Games", LINK % more))
-    monkeypatch.setitem(fixture.EXTRA_PAGES, "/medals", ("Medals", "<h1>Medals</h1><p>Norway: 16 gold, 8 silver</p><p>Sweden: 7 gold, 6 silver</p>"))
-    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Medals"), "")], "keep": []}, {"done": True, "answer": "8", "evidence": "Norway: 16 gold, 8 silver"}])
+    """A sum over two pages is no route: only the pages that still say the same settle it without a model."""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/games", ("Games", "<p>Norway in Sochi: 11</p>" + LINK % more))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/medals", ("Medals", "<h1>Medals</h1><p>Norway in Rio: 14</p>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Medals"), "")], "keep": ["Norway in Sochi = 11"]},
+                                 {"done": True, "worked": "25", "how": "total", "of": ["11", "14"], "evidence": ""}])
     r = _go(eng, site, ASK, "/games")
-    assert r.answer == "8" and "_gl" not in "\n".join(actor.seen), r.reason
+    assert r.answer == "25" and not r.learned and "_gl" not in "\n".join(actor.seen), r.reason
     r = _go(eng, site, ASK, "/games")
-    assert (r.answer, r.model_calls) == ("8", 0), r.metadata.get("replay_failed")
+    assert (r.answer, r.model_calls, r.metadata.get("replay_failed")) == ("25", 0, None)
     eng.close()
