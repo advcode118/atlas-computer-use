@@ -44,7 +44,7 @@ def test_the_lines_may_come_in_any_order_and_count_once(tmp_path, site):  # noqa
     tab = SimpleNamespace(noted=[{"url": "u1", "line": ARG}, {"url": "u1", "line": "Profit: -50, Bonus: 100, Plane B52"}])
     gives = lambda of, *lines: ActionRunner._numbers_of_lines(tab, {"table": {"rows": [of]}, "evidence": "\n".join(lines)}, "u2", ENG)  # noqa: E731
     assert gives(["3", "2", "2", "1"], ENG, ARG) == [("u2", ENG), ("u1", ARG)]
-    assert not gives(["2", "1", "2", "1"], ARG, ARG) and not gives(["50", "100"], "Profit: -50, Bonus: 100, Plane B52") and not gives(["100", "52"], "Profit: -50, Bonus: 100, Plane B52")
+    assert not gives(["2", "1", "2", "1"], ARG, ARG.lower()) and not gives(["50", "100"], "Profit: -50, Bonus: 100, Plane B52") and not gives(["100", "52"], "Profit: -50, Bonus: 100, Plane B52")
 
 
 def test_a_total_of_one_row_is_still_a_route(tmp_path, site, monkeypatch):  # noqa: F811
@@ -132,4 +132,20 @@ def test_a_remark_of_its_own_is_never_noted(tmp_path, site, cups):  # noqa: F811
     turns[1]["keep"] = [f"best of 1986 = {ARG} = 3 goals"]
     eng, actor = _eng(tmp_path, turns)
     assert not _go(eng, site, "how many goals did the best quarter-final of 1986 have?", "/cups").ok and f"best of 1986 = {ARG}\n" in actor.seen[2] + "\n"
+    eng.close()
+
+
+def test_after_a_click_the_section_gives_way_to_the_screen(tmp_path, site, monkeypatch):  # noqa: F811
+    lines = "".join(f"<p>Line {i} of the report</p>" for i in range(500))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/sec", ("Sec", f"{lines}<button onclick=\"o.textContent='Pages in all: 777'\">Count</button><p id=o></p>{lines}<h2 id=end>The very end</h2>{lines}"))
+    eng, actor = _eng(tmp_path, [{"steps": [("goto", None, f"{site.url}/sec#end")]}, {"steps": [("click", ("button", "Count"), "")]}, {"done": True, "answer": "777", "evidence": "Pages in all: 777"}])
+    r = _go(eng, site, "what does the counter say?", "/cups3")
+    assert r.answer == "777" and "The very end" in actor.seen[1] and "777" in actor.seen[2], r.reason
+    eng.close()
+
+
+def test_ever_other_guesses_end_the_run_as_before(tmp_path, site, cups):  # noqa: F811
+    eng, actor = _eng(tmp_path, [{"done": True, "answer": str(n), "evidence": f"Goals: {n}"} for n in range(60, 80)])
+    r = _go(eng, site, "how many goals were there?", "/cups")
+    assert not r.ok and len(actor.seen) <= 5, len(actor.seen)
     eng.close()

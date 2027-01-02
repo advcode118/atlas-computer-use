@@ -1809,6 +1809,11 @@ _COUNTS_FOR_OTHERS = re.compile(r"(?:^|\.)(?:nr-data\.net|google-analytics\.com|
 _LOOKS_UP = re.compile(r"/(?:_?msearch|search-?(?:results?|refiners?|facets?|hits)|autocomplete|typeahead)/?$", re.I)
 
 
+def _without_section(url: str) -> str:
+    """An address without the place on its page; "#/reports" is a page of its own."""
+    return re.sub(r"#(?![!/]).*", "", url)
+
+
 def no_deed(request: Any) -> bool:
     """Is what a page sends here certainly only a question or a count, so that the same may be sent again? In doubt it is not."""
     if request.method.upper() != "POST" or request.resource_type == "document":
@@ -1874,6 +1879,7 @@ class Tab:
             self._download_dir.mkdir(parents=True, exist_ok=True)
         self.nav_log: list[str] = [url] if url else []
         self._typed = ""  # what was filled in last
+        self._at_section = ""  # the address whose section was last gone to
         self._read_to: tuple = ("", 0)  # how far down the text the scrolls of this page went: see ``read_on``
         self._entered: set[str] = set()  # what this run typed: a box that still holds it shows no result
         self.begins: list[str] | None = None  # [] while an agent drives: an option that only begins with the words will do
@@ -1981,7 +1987,7 @@ class Tab:
     def _capture_download(self, dl: Any) -> None:
         """Save a browser-triggered download into a private temp folder and record its verified metadata/preview."""
         raw_name = str(getattr(dl, "suggested_filename", "") or "download.bin")
-        page = str(getattr(getattr(dl, "page", None), "url", "") or "").partition("#")[0]
+        page = _without_section(str(getattr(getattr(dl, "page", None), "url", "") or ""))
         self._coming.append(raw_name)
         try:
             safe_name = re.sub(r"[^\w. ()+-]+", "_", Path(raw_name).name).strip("._ ")[-120:] or "download.bin"
@@ -2096,7 +2102,7 @@ class Tab:
 
     def _just_fetched(self, tab: Any) -> tuple[list[str], list[str]]:
         """The lines of the last file if this is the page that gave it, and those of the other files."""
-        just = bool(self.downloads) and self.downloads[-1].get("page") == tab.url.partition("#")[0] and not self._coming and not self._lost
+        just = bool(self.downloads) and self.downloads[-1].get("page") == _without_section(tab.url) and not self._coming and not self._lost
         return (self._download_lines(None, self.downloads[-1:]), self._download_lines(None, self.downloads[-5:-1])) if just else ([], self._download_lines())
 
     def _download_lines(self, most: int | None = None, files: list[dict[str, Any]] | None = None) -> list[str]:
@@ -2270,7 +2276,8 @@ class Tab:
                 {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines")}
                 for d in self.downloads[-5:]
             ]
-        if mark and self._read_to == ("", 0) and "#" in tab.url:  # opened at a section: it is read from there
+        if mark and self._read_to == ("", 0) and "#" in tab.url and tab.url != self._at_section:  # just opened at a section: it is read from there
+            self._at_section = tab.url
             with contextlib.suppress(Exception):
                 self._read_to = tuple(tab.locator("html").evaluate(SECTION_JS) or ("", 0))
         obs["reading"] = self._read_to
@@ -2685,6 +2692,8 @@ class Tab:
                 self._read_to = (to, max(0, (n if was == to else 0) + by))
         elif verb not in ("wait", "hover"):
             self._read_to = ("", 0)
+            if verb == "goto":
+                self._at_section = ""
             if verb == "click" and sel and not self.brisk:  # a link to a section of the same page: it is read from there
                 with contextlib.suppress(Exception):
                     self._read_to = tuple(self.on(lambda tab: self._of(self._in(tab, sel).locator(sel).first, SECTION_JS)) or ("", 0))

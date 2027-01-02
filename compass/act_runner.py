@@ -2622,7 +2622,7 @@ class ActionRunner:
         history: list[str] = []
         unnoted: list[str] = []  # of the last turn
         refused: Counter = Counter()  # how often each answer was given and could not be proven
-        anew = False  # the last turn gave an answer that was refused for the first time: now it may be put right
+        anew = False  # the last turn gave an answer for the first time, and it was refused: now it may be put right
         remarks: list[tuple[str, str]] = []  # what an open model said at each turn, and of which page: shown to itself, never to whoever checks or reads
 
         def fresh_start() -> bool:
@@ -2891,7 +2891,7 @@ class ActionRunner:
                 if not data.get("table") and len(tab.noted) > 1 and re.search(r"\d", data["answer"]):
                     why += "; a difference or total that no line shows goes in `worked`, with `of` the noted values themselves"
                 refused[claim := (_low(data["answer"]), why)] += 1
-                anew = refused[claim] == 1
+                anew = refused.total() == 1
                 if refused[claim] >= MOST_REFUSALS:  # it has nothing else to say
                     trace.failure = "stuck"
                     break
@@ -3648,7 +3648,7 @@ class ActionRunner:
     def _numbers_of_lines(tab: Tab, data: dict, url: str, text: str) -> list[tuple[str, str]]:
         """(page, line) of each quoted line, if the numbers to add up are several of a line: every one has a place of its own in those lines,
         and each line is on the page or was noted. [] when not. Which of a line's numbers count was a choice: no route."""
-        said = [x for x in dict.fromkeys(map(squash, str(data.get("evidence") or "").split("\n"))) if x]
+        said = [x for x in {_low(x): squash(x) for x in str(data.get("evidence") or "").split("\n")}.values() if x]
         known = [*((url, squash(x)) for x in text.split("\n")), *((k["url"], k["line"]) for k in tab.noted)]
         facts = [next(((u, x) for u, x in known if x and _low(x) == _low(line)), None) for line in said]
         left = Counter(n for line in said for n in re.findall(r"(?<![\w.,+\u2212-])\d+(?:[.,]\d+)*(?![\w])", line))
