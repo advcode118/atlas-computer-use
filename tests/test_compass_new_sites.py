@@ -324,3 +324,23 @@ def test_a_section_after_a_long_paragraph_and_hidden_words_is_read_from_its_head
 
 def test_every_comma_goes_from_a_number_however_it_is_grouped():
     assert without("14,00,000", ["1,000"]) == "1400000" and without("1,234,567.50", ["1,000"]) == "1234567.50" and without("3,5", ["1,000"]) == "3,5"
+
+
+def test_a_click_on_an_arrow_without_a_name_says_what_it_did(tmp_path, site, monkeypatch):  # noqa: F811
+    """`click link "" -> ok`, over and over, told the model neither which branch of a tree it was nor that the second click closed it again."""
+    row = lambda n: f"<li><a href='#' onclick=\"k{n}.hidden=!k{n}.hidden;return false\"><svg width=9 height=9></svg></a> <a href='/c/{n}'>Block {n}</a><ul id=k{n} hidden><li>Part {n}.0</li><li>Part {n}.1</li></ul></li>"  # noqa: E731
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/tree", ("Tree", f"<h1>Tree</h1><ul>{row(1)}{row(2)}</ul>"))
+    arrow = {"steps": [("click", ("link", ""), "")]}
+    eng, actor = _eng(tmp_path, [arrow, arrow, {"impossible": "x"}, {"impossible": "x"}])
+    _go(eng, site, "how many parts has Block 1?", "/tree")
+    assert '- click link "" near "Block 1" -> ok; now there: "Part 1.0", "Part 1.1"' in actor.seen[1], actor.seen[1][:900]
+    assert '- click link "" near "Block 1" -> ok; no longer there: "Part 1.0", "Part 1.1"' in actor.seen[2], actor.seen[2][:900]
+    eng.close()
+
+
+@pytest.mark.parametrize("part, line, there", [("9", "S60.9 Contusion", False), ("9", "0.9 m", False), ("12", "$12.50", False), ("12", "12.50, or 12 each", True), ("0.9", "0.9 m", True),
+                                               ("2005", "27.5.2005", True), ("27", "27.5.2005", True), ("1", "1. Oslo", True), ("9", "There are 9.", True), ("500", "Rs.500", True)])
+def test_a_piece_of_a_decimal_proves_nothing(part, line, there):
+    """A count of 9 that the model had made itself passed as read, for the page said "S60.9"."""
+    from compass.actions import whole_at
+    assert (whole_at(part, line) >= 0) == there

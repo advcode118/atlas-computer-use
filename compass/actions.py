@@ -4224,14 +4224,16 @@ _PINNED = re.compile(r"/\d+/[^/?]*\{\w+(?::\w+)?\}[^/?]*/?(?:[?#]|$)|/\d+[-_.]\{
 
 
 def whole_at(part: str, line: str) -> int:
-    """Where ``part`` stands in ``line`` without cutting a number short ("1" is not in "Ammo: 16"), or -1."""
+    """Where ``part`` stands in ``line`` without cutting a number short ("1" is not in "Ammo: 16", nor "9" in "0.9 m"), or -1."""
     part, line = _low(part), _low(line)
     group = bool(re.match(r"\d{3}(?!\d)", part))  # "849" in "8,849"
     at = line.find(part) if part else -1
     while at >= 0:
         before, after = line[:at], line[at + len(part):]
         if not (part[0].isdigit() and re.search(r"\d,?$" if group else r"\d$", before)) and \
-                not (part[-1].isdigit() and re.match(r"\d|,\d{3}(?!\d)", after)):
+                not (part[-1].isdigit() and re.match(r"\d|,\d{3}(?!\d)", after)) and \
+                not (part.isdigit() and (re.search(r"(?<![\d.])\d+\.$", before) and not re.match(r"\.\d", after) or  # "9" in "0.9 m" or "S60.9", not in "27.9.2005"
+                                         re.match(r"\.\d+(?!\.?\d)", after) and not re.search(r"\d\.$", before))):
             return at
         at = line.find(part, at + 1)
     return -1

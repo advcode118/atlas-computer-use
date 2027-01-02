@@ -498,6 +498,15 @@ def _beside(step: dict, before: dict) -> str:
     return f' near "{near[:40]}"' if near and step["target"].get("role") in ("button", "textbox", "spinbutton", "combobox", "checkbox", "radio") and not _forms_own(step, before) else ""
 
 
+def _did(step: dict, url: str, after: dict) -> str:
+    """A step that was done, for the model that did it. An arrow in a tree has no name: what stood beside it, and what came or went, tell it from the others."""
+    t = step.get("target") or {}
+    bare = step["verb"] == "click" and t and not t.get("name")
+    near = f' near "{t["near"][:60]}"' if bare and t.get("near") else ""
+    came = next((f"; {said}: " + ", ".join(f'"{x[:60]}"' for x in after[k][:3]) for k, said in (("appear", "now there"), ("gone", "no longer there")) if bare and after.get(k)), "")
+    return f"- {_describe(step)}{near} -> ok" + (f"; now at {url}" if url and url != step.get("url_before") else "") + came
+
+
 def _describe(step: dict) -> str:
     t = step.get("target") or {}
     # what follows the code in a suggestion ("59718 Bozeman, MT") belongs to that one code, and so does what follows a
@@ -2953,11 +2962,8 @@ class ActionRunner:
                     pred_hist = list(history)  # already appended to history (e.g. post-fill settle)
                 else:
                     snap_url = str(snap.get("url") or "")
-                    pred_line = (
-                        f"- {_describe(pred_row)} -> ok"
-                        + (f"; now at {snap_url}" if snap_url and snap_url != url_before else "")
-                    )
-                    pred_hist = [*history, pred_line]
+                    changed = observed_change(url_before, pred_row["_was"], snap_url or url_before, str(snap.get("text") or ""))
+                    pred_hist = [*history, _did({**pred_row, "url_before": url_before}, snap_url, changed)]
                 pred_msg = [
                     f"TASK: {task}",
                     f"START: {url}",
@@ -3330,8 +3336,7 @@ class ActionRunner:
                                 break
                             row = self._do(tab, verb, el, idx, value, trace, el2=el2)
                 self._outdate(tab, row, recorded)
-                history.append(f"- {_describe(row)} -> " + ("ok" if row.get("ok") else f"FAILED: {row.get('error', '')}")
-                               + (f"; now at {row['url_after']}" if row.get("url_after") and row.get("url_after") != row.get("url_before") else ""))
+                history.append(_did(row, row["url_after"], row["after"]) if row.get("ok") else f"- {_describe(row)} -> FAILED: {row.get('error', '')}")
                 if row.get("approval"):
                     trace.failure, trace.outcome = "approval", "approval_required"
                     trace.sent = list(tab.sent)
@@ -3449,7 +3454,7 @@ class ActionRunner:
                     seen = tab.in_calendar(sel)
                     row.update({"day": fields.date(*seen["day"]).isoformat()} if seen.get("day") else {"turn": True} if seen.get("turn") else {})
             sent_before, was = len(tab.sent), tab.cleared
-            tab.begins = []
+            tab.begins, row["_was"] = [], before_text
             still_cb = (lambda snap: on_still(snap, row, before_url)) if on_still is not None else None
             try:
                 tab.act(verb, sel, value, sel2, on_still=still_cb)
@@ -3464,6 +3469,7 @@ class ActionRunner:
                 row["verb"], row["value"] = verb, value = "click", ""  # it did open something: a repeat has to open it too
             finally:
                 chosen, tab.begins = tab.begins, None
+                del row["_was"]
             if chosen:
                 row["value"] = value = chosen[-1]
             if verb == "choose" and (el or {}).get("tag") == "select":
