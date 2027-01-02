@@ -1105,9 +1105,9 @@ _PLAIN = frozenset("the and for with from that this its tell what which into pag
 
 
 def task_words(task: str) -> list[str]:
-    """The words that say what a task is about, without its addresses and the words every task has."""
+    """The words that say what a task is about, without its addresses and the words every task has. What a long task asks for often stands at its end."""
     words = re.findall(r"[^\W_]{3,}", _low(re.sub(r"https?://\S+", " ", task)))
-    return [w for w in dict.fromkeys(words) if w not in _PLAIN][:20]
+    return [w for w in dict.fromkeys(words) if w not in _PLAIN][:60]
 
 
 def _path_key(url: str) -> str:
