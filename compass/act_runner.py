@@ -503,6 +503,11 @@ def _words(text: str) -> set[str]:
     return set(re.findall(r"[^\W_]+", unquote_plus(text).lower()))
 
 
+def _shares(name: str, value: str, line: str) -> int:
+    """How many words of a note's ``name``, its value and numbers left out, stand in ``line``."""
+    return sum(len(w) > 2 and not w.isdigit() and whole_at(w, line) >= 0 and not cuts_a_word(w, line) for w in _words(name) - _words(value))
+
+
 def _planned(done: list[str], asked: list[tuple[dict, str]]) -> int:
     """How many of the steps ``asked`` for were done, one for each; 0 when it was something else. One turn notes all there is to note on a page."""
     kinds = [[v if v in ("fill", "keep", "scroll", "wait", "hover") else "click" for v in vs] for vs in (done, [s["verb"] for s, _ in asked])]
@@ -2723,7 +2728,7 @@ class ActionRunner:
             return True
 
         def so_far(done: list[str] | None = None, but: str = "", mine: str = "") -> str:
-            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + (f" ({k['under']})" if k.get("under") else "" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else f" (noted at {q[:100]})" if (q := urlsplit(k["url"]).query) else "") + (f" (from the page behind {k['of'][:90]!r})" if k.get("of") else "") for k in tab.noted if k["url"] != but or k.get("old")))
+            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + (f" ({k['under']})" if k.get("under") else " (in several lines there)" if k.get("loose") else "" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else f" (noted at {q[:100]})" if (q := urlsplit(k["url"]).query) else "") + (f" (from the page behind {k['of'][:90]!r})" if k.get("of") else "") for k in tab.noted if k["url"] != but or k.get("old")))
             told = [x for at, x in remarks if at != mine][-6:] if mine else []  # of the page it has before it, the page itself speaks
             return "DONE SO FAR:\n" + "\n".join((history if done is None else done)[-12:]) + (
                 "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-60:]) if noted else "") + (
@@ -3752,7 +3757,8 @@ class ActionRunner:
             tab.noted = [k for k in tab.noted if not (k.get("old") and k["url"] == at and _low(k["name"]) == _low(name))]  # what it is now
             for fact, line in its:
                 if not any((_low(k["name"]), _low(k["answer"]), k["url"]) == (_low(name), _low(fact), at) for k in tab.noted):
-                    tab.noted.append({"name": name, "answer": fact, "line": line, "url": at, "said": got, "of": of, "under": tab.noted_under(name, fact, line) if at == url else ""})
+                    tab.noted.append({"name": name, "answer": fact, "line": line, "url": at, "said": got, "of": of, "under": tab.noted_under(name, fact, line) if at == url else "",
+                                      "loose": got == fact and at == url and not _shares(name, fact, line) and len({x for x in map(squash, text.split("\n")) if whole_at(fact, x) >= 0}) > 1})
         return left
 
     def _of_note(self, name: str, got: str, text: str) -> tuple[str, list[tuple[str, str]]]:
@@ -3760,20 +3766,32 @@ class ActionRunner:
         if any(c in _words(self._task) and whole_at(c, text) < 0 for c in _words(name) if re.fullmatch(r"[^\W\d_]+\d\w*", c)):
             return got, []  # "length of B177 = 30" noted where no B177 stands: it is a fact of something else
         for it in dict.fromkeys((got, got.rpartition(" = ")[0])):  # "ENG - CAM 3:2 (1:0) = 5 goals": what it made of it does not stand there, the fact does
-            if it and (its := self._on_page(it, text)):
+            if it and (its := self._on_page(it, text, name)):
                 return it, its
+        if its := self._with_its_line(got, text):
+            return its[0], [its]
         # "Stage 7: Turra - Vella, 28 km, 9 h 15 min, ends Vella": several facts in one. Those that stand on the page, each as it does
         parts = [] if dates_in(got) else [x for x in re.split(r"[,;] |\. ", got) if re.search(r"[^\W\d_]{2}|\d{3}|\d[.,:]\d|\d .*[^\W\d_]", x)]
         its = [y for x in parts for y in self._on_page(x.strip(), text)] if 1 < len(parts) <= 6 else []
         return got, its if len(its) > 1 else []
 
     @staticmethod
-    def _on_page(got: str, text: str) -> list[tuple[str, str]]:
-        """What of a note stands on the page, with its line: all of it, or the number of "50 ft" in a line "Length (ft): 50"."""
+    def _with_its_line(got: str, text: str) -> tuple[str, str] | None:
+        """"9 (UKR 6 9 12 27)": a value and, in brackets, the line of the page that it is from, as the notes are shown to it."""
+        m = re.fullmatch(r"([^()]+?) \((?:(?:the )?line(?: there)?: )?(.+)\)", got)
+        if not m or _low(m[1]) == _low(m[2]) or whole_at(m[1], m[2]) < 0:
+            return None
+        its = [x for x in map(squash, text.split("\n")) if whole_at(m[2], x) >= 0 and not cuts_a_word(m[2], x)]
+        return (m[1], its[0]) if len(set(its)) == 1 else None
+
+    @staticmethod
+    def _on_page(got: str, text: str, name: str = "") -> list[tuple[str, str]]:
+        """What of a note stands on the page, with its line: all of it, or the number of "50 ft" in a line "Length (ft): 50".
+        Of several lines with it the one that shares the most words with the note's ``name``: "silver RUS = 23" is not from "AUS 23 29 27"."""
         lines = [x for x in (squash(x) for x in text.split("\n")) if x]
         code = r"(?<![^\W_])[^\W\d_]\d[\w.]*" if re.fullmatch(r"\d+", got) else r"(?!)"  # the 12 of "I12.0" is no number: a count the model made is not noted by it
         if whole := [x for x in lines if whole_at(got, re.sub(code, " ", x)) >= 0]:
-            return [(got, min(whole, key=len))]
+            return [(got, min(whole, key=lambda x: (-_shares(name, got, x), len(x))))]
         if unit := re.fullmatch(r"([-+]?\d[\d.,:'\u2019]*) ([^\W\d_]+)\.?", got):  # the unit stands right before the number, as in a heading
             its = [x for x in lines if re.search(rf"(?<![^\W\d_]){re.escape(unit[2])}[\s.:)\]|]{{1,6}}{re.escape(unit[1])}(?![\d.,:]*\d)", x, re.I)]
             return [(unit[1], min(its, key=len))] if its else []
@@ -3834,6 +3852,8 @@ class ActionRunner:
                     choose.worked(how, list(two), answer)
                     sums.setdefault((how, frozenset(two)), {"names": ["value 1", "value 2"], "rows": [list(two)], "how": how})
             ways += list(sums.values()) if len(sums) == 1 else []
+            if len(sums) > 1 and line:  # 39 + 9 and 30 + 18: the line that it gave has the 9
+                ways += its if len(its := [t for t in sums.values() if any(whole_at(v, line) >= 0 for v in t["rows"][0])]) == 1 else []
             if not sums and not cut:  # the longer sides of "98 x 28 mm" and "100 x 90 mm": one number of each
                 two = {(x, y, a, b) for a, b in itertools.combinations(facts, 2) if _one_side_each(a, b) and (apart or not line or whole_at(a, line) >= 0 or whole_at(b, line) >= 0)
                        for x, y in itertools.product(_numbers_in(a), _numbers_in(b)) if self._adds_up([x, y], answer)}

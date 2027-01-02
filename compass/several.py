@@ -37,7 +37,7 @@ HELP = (
     "`rows`: a list has one row for each thing, in page order, all that the task asks for and no others; several facts about one thing are one row. Each value "
     "exactly as the page shows it, \"\" when the thing has none. `evidence` is then \"\" for a list, or for several facts about one thing "
     "the whole line of each, one per line, in the order of `names`. Values noted with keep go in too: a comparison has one row for each thing compared. " + LONG_HELP + """
-- `worked`: instead of `answer`, only when the task asks for a difference or a total that no line of the page shows: what comes out, as one number in the unit that the task asks for ("162", "$12.50"). `how`: which of the two. `of`: the values it is made of, each exactly as its page shows it (also those noted with keep), for a difference the one that is taken away last. `evidence`: the whole line of each, one per line, in that order. It is worked out again from them.""")
+- `worked`: instead of `answer`, only when the task asks for a difference or a total that no line of the page shows: what comes out, as one number in the unit that the task asks for ("162", "$12.50"). `how`: "total" when they are added up, "difference" when one is taken away from the other. `of`: the values it is made of, each exactly as its page shows it (also those noted with keep), for a difference the one that is taken away last. `evidence`: the whole line of each, one per line, in that order. It is worked out again from them.""")
 WORKED: dict[str, Any] = {"worked": {"type": "string"}, "how": {"type": "string", "enum": ["difference", "total"]}, "of": {"type": "array", "items": {"type": "string"}}}
 
 
