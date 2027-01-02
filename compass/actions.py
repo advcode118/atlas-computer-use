@@ -3851,7 +3851,7 @@ def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_fol
 def went_to(link: str, recorded: str, before_url: str, url: str, values: dict[str, str] | None = None) -> bool:
     """Did a click on ``link``, the one the task names, open the page it points to? Then the page is right whatever words
     its address is made of ("/mens-tee" for "Men's Tee"). It must be the same kind of address as the recorded one.
-    A link may send on to another page of its section (/leave/module to /leave/list), if a value names the section."""
+    A link may send on to another page of its section (/leave/module to /leave/list), if a value names the section or the page."""
     if not link.startswith("http") or _path_key(url) == _path_key(before_url):
         return False
     to, now = urlsplit(link), urlsplit(url)
@@ -3859,7 +3859,7 @@ def went_to(link: str, recorded: str, before_url: str, url: str, values: dict[st
     if to.hostname != now.hostname or parts(now.path) != parts(recorded.partition("?")[0]):
         return False
     a, b = _decoded(to.path.rstrip("/")).split("/"), _decoded(now.path.rstrip("/")).split("/")
-    if a != b and a[:-1] == b[:-1] and {_slug(v) for v in (values or {}).values()} & set(b[1:-1]):
+    if a != b and a[:-1] == b[:-1] and {_slug(v) for v in (values or {}).values()} & set(b[1:]):  # or /compound/2519 to /compound/caffeine
         return True
     if a == b and set(to.query.split("&")) - {""} <= set(now.query.split("&")):
         return True
@@ -4661,18 +4661,25 @@ _MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?"
 _A_DAY = re.compile(rf"(?:\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\.?,? )?\b(?:{_MONTH} \d{{1,2}}|\d{{1,2}} {_MONTH}),? \d{{4}}\b")
 
 
-def _another_day(spec: dict[str, Any], lines: list[str], values: dict[str, str]) -> tuple[str, str] | None:
-    """The learned line with another day beside the answer: "First published Fri Jan 17, 1997; substantive revision Tue Aug 26, 2025".
-    Not a day that the task names, and only a line with words of its own that is the one of its kind: a list has a day in every row."""
+_A_CODE = re.compile(r"(?<![\w{:])(?=[A-Z\d-]*[A-Z])(?=[A-Z\d-]*\d)[A-Z\d][A-Z\d-]{3,}(?![\w}])")
+
+
+def _another_one(spec: dict[str, Any], lines: list[str], values: dict[str, str]) -> tuple[str, str] | None:
+    """The learned line with what belongs to another one beside the answer: another day ("First published Fri Jan 17, 1997; substantive
+    revision Tue Aug 26, 2025"), or another code before the name that the task gives ("M03BX02 tizanidine 12 mg O"). Nothing that the task
+    says itself, and only a line with words of its own that is the one of its kind: a list has a day in every row."""
     sides = {k: _NOTES.sub("", spec.get(k) or "") if k == "post" else spec.get(k) or "" for k in ("pre", "post")}
-    days = [d for x in sides.values() for d in _A_DAY.findall(x)]
-    if len(days) != 1 or set(re.findall(r"\d+", days[0])) & set(spec.get("said") or ()) or spec.get("row") or len(
-            re.findall(r"[^\W\d_]{3,}", _A_DAY.sub(" ", sides["pre"] + " " + sides["post"]))) < 2:
-        return None
-    rx = re.compile("^" + r"\s*(\S.*?)\s*".join(_context_rx(_A_DAY.sub("\ue000", sides[k]), values, vary=False, side=k) for k in ("pre", "post"))
-                    .replace("\ue000", _A_DAY.pattern) + "$", re.I)
-    got = {line: m[1].strip() for line in lines if (m := rx.match(line))}
-    return next((v, x) for x, v in got.items()) if len(got) == 1 else None
+    both, said = sides["pre"] + " " + sides["post"], set(spec.get("said") or ())
+    for its, sure in ((_A_DAY, len(re.findall(r"[^\W\d_]{3,}", _A_DAY.sub(" ", both))) > 1), (_A_CODE, bool(_PLACE.search(both)))):
+        own = its.findall(both)
+        if len(own) != 1 or not sure or spec.get("row") and its is _A_DAY or set(re.findall(r"\d+", own[0])) & said:
+            continue
+        rx = re.compile("^" + r"\s*(\S.*?)\s*".join(_context_rx(its.sub("\ue000", sides[k]), values, vary=False, side=k) for k in ("pre", "post"))
+                        .replace("\ue000", its.pattern) + "$", re.I)
+        got = {line: m[1].strip() for line in lines if (m := rx.match(line))}
+        if len(got) == 1:
+            return next((v, x) for x, v in got.items())
+    return None
 
 
 _FACT_START = r"(?:(?<![^\W_])|(?<=[a-z\d])(?=[A-Z]))"  # a new word, or the capital in "465gCalories"
@@ -4797,7 +4804,7 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
                 if every_one is not None:
                     every_one += [x for x, _ in every]
                 return every[0]
-        if got := _another_day(spec, lines, values):
+        if got := _another_one(spec, lines, values):
             return got
         if spec.get("inline"):  # one fact in a run of them ("Serving:465gCalories:441cal (22%)Protein:24g"), said once
             rx = re.compile(_FACT_START + re.escape(spec["inline"][0]) + r":\s*(\d[\d.,]*\s*" + re.escape(spec["inline"][1]) + r")(?![a-z\d])")

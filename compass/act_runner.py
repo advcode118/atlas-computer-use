@@ -332,6 +332,11 @@ NO_RESULT = re.compile(r"\bno (?:exact |matching |search )?(?:results?|match(?:e
                        r"\b(?:we|sorry,?) could(?: not|n['\u2019]t) find\b|\bpage (?:was )?not found\b", re.I)
 
 
+def found_none(text: str) -> bool:
+    """Does the page say that there is no such thing? A report says "no change was found" somewhere in a long paragraph: that is no message."""
+    return any(len(x) <= 300 and NO_RESULT.search(x) for x in text.split("\n"))
+
+
 def says_number(text: str, value: str) -> bool:
     """Does the page say the number of a code or id ("2616" of "RFC 2616")? One of two digits may stand anywhere."""
     n = _PARTS["digits"](str(value))
@@ -2150,7 +2155,7 @@ class ActionRunner:
         (at, text, *_), head = tab.state(), tab.head()
         path = unquote(urlsplit(at).path)
         if any(re.fullmatch(r"\D*\d{3,}", str(values.get(n) or "").strip()) and not says_number(text, values[n]) for n in skill.get("says_number") or []) or (
-                skill.get("says_none") is False and NO_RESULT.search(text)) or tab.status() >= 400:
+                skill.get("says_none") is False and found_none(text)) or tab.status() >= 400:
             return False
         bare = lambda x: re.sub(r"[\W_]+", "", str(x)).casefold()  # noqa: E731
         for n, was in (skill.get("makes") or {}).items():  # "AA100" for "BA117": the page has to say all of it
@@ -4354,7 +4359,7 @@ class ActionRunner:
         # the number that chose the page, where the page says it: another one's has that one's number
         by_address = json.dumps([[s.get("value") if s["verb"] == "goto" else "", s.get("leads"), (s.get("after") or {}).get("url")] for s in steps] + [skill["start_url"]])
         skill["says_number"] = [n for n in skill["makes"] if "{" + n in by_address and says_number(text, params[n])]
-        skill["says_none"] = bool(NO_RESULT.search(text))
+        skill["says_none"] = found_none(text)
         skill |= {k: True for k in ("seen", "struck") if out.get(k)}
         if not moved and not any((s.get("after") or {}).get("url") for s in steps):
             skill["start_url"] = by_number(skill["start_url"], {n: v for n, v in params.items() if n not in secret}, "\n".join(x for k, x in out.get("heads") or [] if k == "H1"))
@@ -4487,6 +4492,9 @@ class ActionRunner:
                 answer_spec[k] = re.sub(r"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?=, )", lambda m: m[0] if _low(m[0]) in _low(task) else "{*:day}", answer_spec[k])
         if not under and not answer_spec.get("section") and (over := named_over(got["evidence"], out.get("final_text") or "", task, params)):
             answer_spec["over"] = over
+            if answer_spec["kind"] == "literal" and over[1] == 1 and re.fullmatch(r"\d[\d.,]*", got["answer"]) and (
+                    unit := re.fullmatch(re.escape(got["answer"]) + r"(\s*[^\d\n]{1,12})", str(answer_spec.get("line") or ""))):
+                answer_spec.update(kind="pattern", pre="", post=unit[1], above=over[0])  # "37.3 Å²" right under "Topological Polar Surface Area", which the task asks for
         return answer_spec, under
 
     def _several(self, out: dict, task: str, params: dict[str, str]) -> dict[str, Any]:

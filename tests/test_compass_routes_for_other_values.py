@@ -70,6 +70,8 @@ def test_a_link_says_itself_where_it_leads():
                                ("/r?entry=/entries/sorites/&rank=0", "/entries/heaps/", False), ("/r?to=https%3A%2F%2Ft.test%2Fentries%2Fsorites", "/entries/sorites", False),
                                ("/r?entry=/entries/sorites/&rank=0", "/login", False), ("/r?q=sorites&rank=0", "/entries/sorites", False)):
         assert went_to("https://s.test" + link, was, before, "https://s.test" + there) is right, (link, there)
+    for there, right in (("/compound/caffeine", True), ("/compound/theobromine", False), ("/login", False)):
+        assert went_to("https://s.test/compound/2519", "/compound/3672", before, "https://s.test" + there, {"compound": "Caffeine"}) is right, there
 
 
 def test_another_day_beside_the_answer_is_another_day_only_where_one_line_says_so():
@@ -80,6 +82,34 @@ def test_another_day_beside_the_answer_is_another_day_only_where_one_line_says_s
     assert read_answer({**spec, "said": {"23", "2024"}}, line, {}) == (None, "")  # that day is in the task
     row = {"kind": "pattern", "pre": "Oct 23, 2024 ", "post": "", "answer": "7.5"}  # a row of a list: each has its own day
     assert read_answer(row, "May 2, 2025 9.1", {}) == (None, "")
+
+
+def test_another_code_before_the_name_that_the_task_gives():
+    spec, want = {"kind": "pattern", "pre": "G04BD09 {drug} ", "post": " O", "answer": "40 mg"}, {"drug": "tizanidine"}
+    line = "M03BX02 tizanidine 12 mg O"
+    assert read_answer(spec, line + "\nM03BX03 pridinol 8 mg O", want) == ("12 mg", line)
+    assert read_answer(spec, line + "\nM03BX52 tizanidine 20 mg O", want) == (None, "")  # two of them: nothing says which
+    assert read_answer(spec, "M03BX02 tizanidine 12 mg P", want) == (None, "") == read_answer(spec, "M03BX03 pridinol 8 mg O", want)
+    assert read_answer({**spec, "pre": "G04BD09 "}, line, want) == (None, "")  # no name in the line to hold on to
+
+
+@pytest.mark.parametrize("label, right", [("Polar Area", True), ("Exact Mass", False)])
+def test_the_value_under_the_label_that_the_task_asks_for(tmp_path, site, label, right):  # noqa: F811
+    of = {"Ibuprofen": ("37.3", "206.1"), "Caffeine": ("58.4", "194.1")}
+    url = site(lambda path, q: FORM if path == "/" else f"<h1>{q['q']}</h1><dl><dt>{label if q['q'] != 'Ibuprofen' else 'Polar Area'}</dt><dd>{of[q['q']][0]} \u00c5\u00b2</dd><dt>Mass</dt><dd>{of[q['q']][1]} Da</dd></dl>")
+    actor = Actor([{"steps": [("fill", ("textbox", "Find"), "Ibuprofen"), ("click", ("button", "Search"), "")], "params": {"compound": "Ibuprofen"}},
+                   {"done": True, "answer": "37.3", "evidence": "37.3 \u00c5\u00b2"}])
+    eng, ask = _eng(tmp_path, actor), "What is the polar area of {}, number only?"
+    assert eng.act(ask.format("Ibuprofen"), f"{url}/", fallback=False).learned
+    r = eng.act(ask.format("Caffeine"), f"{url}/", fallback=False)
+    assert ((r.answer, r.model_calls) == ("58.4", 0)) is right, (r.reason, r.metadata)
+
+
+def test_a_finding_in_a_long_text_is_no_empty_result():
+    found = "Body weight was reduced by 8% in both groups. No change was found in organ weights. " * 5
+    assert not act_runner.found_none("Caffeine\n" + found)
+    for none in ("No results found", "Your search for caffeine did not match any documents.", "0 results"):
+        assert act_runner.found_none("Search\n" + none + "\n" + found), none
 
 
 def test_the_last_part_of_a_dotted_name():
