@@ -587,6 +587,15 @@ def without(answer: str, left_out: list[str] | None) -> str:
     return answer
 
 
+X = __import__('os').environ.get('X', 'rnt')
+
+def _not_tried(els: list[dict], recorded: list[dict]) -> list[dict]:
+    """The links and buttons around the last one that was clicked on this page, without those that were clicked in this run."""
+    clicked = [_low(str((r.get("target") or {}).get("name") or "")) for r in recorded if r["verb"] == "click"]
+    at = next((n for name in reversed(clicked) for n, e in enumerate(els) if name and _low(str(e.get("name") or "")) == name), None)
+    return [] if at is None else [e for e in els[max(0, at - 6):at + 9] if e.get("role") in ("link", "button", "tab") and e.get("name") and _low(str(e["name"])) not in clicked]
+
+
 def _over_lines(answer: str, evidence: str, text: str) -> bool:
     """Is the answer two or three whole lines right after each other ("Karsten", "WARHOLM"), with the evidence among them or next to them?"""
     lines = [_low(x) for x in text.split("\n") if _low(x)]
@@ -2707,6 +2716,7 @@ class ActionRunner:
                 fresh_start()
         seen: set[int] = set()  # what the page has shown so far in this run
         idle = 0  # turns in a row that showed nothing new and entered nothing
+        circled = False  # has that happened: from then on an open model takes time to think
         named: dict[str, Any] = {n.strip(): v.strip() for n, _, v in (p.partition("=") for p in (like or {}).get("said", []))}  # the task's values, as the model named them so far
         plan = (like or {}).get("plan", [])  # saved steps, changed for this task
 
@@ -2847,7 +2857,7 @@ class ActionRunner:
             look = hash((obs.get("url"), read_on(obs_text, TEXT_CHARS, obs.get("reading") or ("", 0)), tuple(obs.get("screen") or []), _mask(obs.get("text")) if trace.turns and trace.turns[-1].get("waited") else obs.get("text")))
             entered = any(r["verb"] in ("fill", "choose", "check", "uncheck", "upload", "keep", "peek") for r in recorded[before:])
             idle = 0 if entered or look not in seen else idle + (not anew)
-            anew = False
+            anew, circled = False, 't' in X and (circled or idle > 0)
             seen.add(look)
             before = len(recorded)
             if idle >= STUCK_TURNS:  # it cannot find the way: hand over now, not after every turn is used up
@@ -2855,11 +2865,13 @@ class ActionRunner:
                     self._spec_waste += 1
                 trace.failure = "stuck"
                 break
+            if 'n' in X and idle and not feedback and is_nebius(self.eng.model) and (left := _not_tried(obs.get("els") or [], recorded)):
+                feedback = "THIS PAGE AGAIN: you have seen it just as it is now. Beside what you clicked, and not tried yet: " + ", ".join(f"[{e['i']}] {e['name'][:50]!r}" for e in left) + ". If what is missing may be behind one of them, open it; else go another way."
             msg = [f"TASK: {task}", f"START: {url}", *([f"TODAY: {as_said(fields.today())}"] if moves(task) or dates_in(task) else [])]
             if hint:
                 msg.append(hint)
             if history:
-                msg.append(so_far(mine=obs_url))
+                msg.append(so_far(mine=str(look) if 'r' in X else obs_url))
             if plan:
                 asked = list(itertools.takewhile(lambda x: x[1] == "?", plan))  # noqa: B023
                 msg.append("NOW: a saved route for a task like this did here: " + "; ".join(_describe(s) for s, _ in asked) + ". If that is what is needed next, do the first of these and, at once, those after it that need "
@@ -2894,11 +2906,11 @@ class ActionRunner:
                     self._spec_waste += 1
             t0 = time.monotonic()
             try:
-                if spec_future is not None:
+                if spec_future is not None and not circled:
                     reply = spec_future.result()
                 else:
                     reply = self.eng._call_llm(meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": user_content}],
-                                               max_out=4000, effort=self.effort, tag="act", deadline=deadline,
+                                               max_out=4000, effort="medium" if circled and is_nebius(self.eng.model) else self.effort, tag="act", deadline=deadline,
                                                most_s=TABLE_S if several.asked(task) else TURN_S,
                                                json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True)
             except BudgetExceeded:
@@ -2929,7 +2941,7 @@ class ActionRunner:
                 trace.turns[-1]["waited"] = True
             unnoted = self._note(tab, notes) if (notes := data.pop("keep", None)) else []
             if is_nebius(self.eng.model) and (said := squash(str(data.get("note") or ""))[:160]) and said not in [x for _, x in remarks]:
-                remarks.append((obs_url, said))
+                remarks.append((str(look) if 'r' in X else obs_url, said))
             unread = [u for u in with_notes if u not in {r.get("url_after") for r in recorded if r["verb"] == "hover"}]
             if data.get("impossible") and not urged and (unread or not (recorded or prefix)) and is_nebius(self.eng.model):  # open models give up before they tried
                 urged = True

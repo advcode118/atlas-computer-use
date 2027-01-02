@@ -59,7 +59,7 @@ def asked(name: str, system: str, schema: dict[str, Any], effort: str, most_s: f
             kind = "closing" if "last" in fields else "result" if "evidence" in fields and "answer" in fields else next(iter(fields))
             one.update(_first(one, kind={"type": "string", "enum": [kind]}))
     fields = {"route": {"why": _TEXT}, "pick": {"why": _TEXT}, "read": {"seen": _TEXT, "proven": _BOOL}, "act": {"keep": {"type": "array", "items": _TEXT}}}[name]
-    return system + EXTRA[name], _first(schema, "note" if name == "act" else "", **fields), "none", most_s if most_s > LONG_S else min(most_s, QUICK_S[name])
+    return system + EXTRA[name], _first(schema, "note" if name == "act" else "", **fields), "none" if effort == "low" else "low", most_s if most_s > LONG_S or effort != "low" else min(most_s, QUICK_S[name])
 
 
 def understood(name: str, reply: dict[str, Any]) -> dict[str, Any]:
