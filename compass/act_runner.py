@@ -1050,6 +1050,7 @@ class ActionRunner:
         self._from_note: dict[str, Any] | None = None  # a fact of an earlier page that the answer takes
         self._must_check = False  # the answer counts only with a second look at it
         self._sent_back = False  # to the page where the answer was noted
+        self._sent_before = False  # by a repeat that came to nothing, before the task was solved anew
         self._given: dict[str, str] = {}  # those the caller named
         self._named: dict[str, str] = {}  # the task's values, as named so far
         self._ahead: Future | None = None  # the start page, being opened while the model looks for a route
@@ -1142,17 +1143,18 @@ class ActionRunner:
             web.pictures = bool(self.picture)
             return web
         web = a_web()
-        self._waited = 0.0
+        self._waited, self._sent_before = 0.0, False
         self._ahead, pool = None, ThreadPoolExecutor(1)
         ask = web.confirm = self._asks(confirm, web)
         try:
             # 0. this very task, and every page it took still says the same
             t_route = time.monotonic()
             alone = login is None and not basic and ask is None and not self.enable_vision
-            if alone and not self._reads_itself(key) and (saved := self.eng.store.load_again(key)) and saved["day"] in ("", again.today()):
+            if alone and not self._reads_itself(task, url, site, key) and (saved := self.eng.store.load_again(key)) and saved["day"] in ("", again.today()):
                 trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, planned_steps=len(saved["steps"]), private=False, began=t_route)
                 self._task, got = task, None
-                web._approved, web._sends_nothing, web.held = False, True, []  # whatever the site has become, this only reads
+                if not saved.get("asks"):  # for a task that only asks, what it may send is what solving it anew may send
+                    web._approved, web._sends_nothing, web.held = False, True, []  # whatever the site has become, this only reads
                 with contextlib.suppress(Exception):  # whatever goes wrong, the task is solved as if nothing was saved
                     tab = self._open(web, url)
                     got = again.repeat(tab, saved, task, trace, deadline)
@@ -1161,6 +1163,8 @@ class ActionRunner:
                     trace.outcome, notes["route"] = "done", "exact"
                     ev = [PageEvidence(url=self._url(tab), title="", status=200, opened_with="replay", snippet=got[1][:240], captured_at=time.time())]
                     return result("verified", "action_exact_replay", answer=got[0], trace=trace, evidence=ev, reused=True)
+                if tab is not None and (tab.did or not set(trace.sent) <= set(tab.sent)):  # nobody else starts the task a third time
+                    self._sent_before, fallback, notes["no_fallback"] = True, False, "a repeat had already sent data" + (f": {tab.did[0]}" if tab.did else "")
                 notes["replay_failed"] = {"at": sum(x["verb"] != "look" for x in trace.steps), "why": trace.steps[-1]["check"] if trace.steps else "page_changed"}
                 if tab is not None:
                     tab.close()
@@ -1299,7 +1303,7 @@ class ActionRunner:
                 notes["open_error"] = str(exc)[:300]
                 trace.turn(turn=-1, error=str(exc)[:200])
                 return self._fallback_or_fail(task, url, trace, fallback, fallback_runner, meter, deadline, notes, result,
-                                              reason=f"could not open the start page: {not_opened(exc)}")
+                                              reason=f"could not open the start page{' after sending data' if self._sent_before else ''}: {not_opened(exc)}")
             if gone := ended():
                 return gone
             out = self._cold(tab, task, url, trace, meter, deadline, like=like)
@@ -1308,8 +1312,10 @@ class ActionRunner:
                 if learn and alone and (last := (len(out.get("recorded") or []), tab.state()[1], page_face(tab.observe_readonly()))) not in tab.looks[-1:]:
                     tab.looks.append(last)  # the page that the answer was taken from
                 learned = learn and self._learn(task, url, site, key, out)
-                if learn and alone and not self._reads_itself(key) and (saved := again.remember(task, url, out, tab)):
-                    self.eng.store.save_again(key, site, saved)
+                if learn and alone and not self._reads_itself(task, url, site, key) and (saved := again.remember(task, url, out, tab)):
+                    plain = again.plainly_reads(task, url, out, tab)
+                    if plain or self._only_a_question(task, trace, meter, deadline):
+                        self.eng.store.save_again(key, site, {**saved, "asks": not plain})
                 if learn:
                     trace.record_phase("learn", time.monotonic() - t_learn)
                 trace.outcome = "done"
@@ -1335,11 +1341,10 @@ class ActionRunner:
             except Exception:  # noqa: BLE001
                 pass
 
-    def _reads_itself(self, key: str) -> bool:
+    def _reads_itself(self, task: str, url: str, site: str, key: str) -> bool:
         """Is there a saved route for this very task that finds the answer without a model?"""
-        ptr = self.eng.store.load_action_pointer(key)
-        skill = self.eng.store.load_action_skill(ptr["skill_id"]) if ptr else None
-        return bool(skill) and not by_model(skill.get("answer") or {})
+        skill, _, how = self._find_route(task, url, site, key, None, 0.0, {}, allow_model=False)
+        return how in ("exact", "template") and not by_model(skill.get("answer") or {})
 
     def _take_waited(self) -> float:
         waited, self._waited = self._waited, 0.0
@@ -2935,7 +2940,7 @@ class ActionRunner:
             except BudgetExceeded:
                 raise
             except Exception as exc:  # noqa: BLE001
-                if isinstance(exc, AuthenticationError) and not tab.sent:  # else the result has to say that something was sent
+                if isinstance(exc, AuthenticationError) and not tab.sent and not self._sent_before:  # else the result has to say that something was sent
                     raise
                 trace.record_phase("model", time.monotonic() - t0)
                 trace.failure = "timeout" if isinstance(exc, TimeoutError) else "model_error"
@@ -4617,7 +4622,7 @@ class ActionRunner:
             notes.update({"confirm": out["confirm"]} if out.get("confirm") else {})
             return result("approval_required", "approval_required", reason=f"APPROVAL_REQUIRED: {out.get('why')}", trace=trace)
         trace.outcome = trace.outcome or "failed"
-        if (tab is None and trace.sent or tab is not None and (tab.did or not set(trace.sent) <= set(tab.sent))) and not (
+        if (self._sent_before or tab is None and trace.sent or tab is not None and (tab.did or not set(trace.sent) <= set(tab.sent))) and not (
                 fallback and not in_session and self._only_a_question(task, trace, meter, deadline)):
             # something may have been done: starting again elsewhere could do it twice, unless the task asks for no deed at all. In a session
             # the question may be about what was done before ("what is the total now?"), and another browser knows nothing of that

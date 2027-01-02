@@ -5,7 +5,9 @@ alone prove nothing later: another one may win then. But if every page the model
 choice is the same too. So the steps are saved with a hash of all that the model saw of each page (its text, its title, how
 its boxes and buttons stood), and where the answer stood. A repeat does the steps, compares every page, and reads the
 answer from the live pages at those places. One letter changed anywhere, and the model solves the task anew.
-Only steps that read are saved, and no step of a repeat can send anything. Neither the answer nor the task's text is stored.
+Saved are steps that only read, and such a repeat can send nothing. If a page sent something on the way (a search, a counter), they
+are saved only for a task that asks for an answer and for no deed; that repeat may send what solving the task anew would send.
+Neither the answer nor the task's text is stored.
 """
 from __future__ import annotations
 
@@ -19,7 +21,7 @@ from atlas.compass.pageweb import PageError, squash
 from compass import choose, fields, several
 from compass.actions import task_words, without_tokens
 from compass.fields import dates_in, moves
-from compass.guards import only_reads
+from compass.guards import named_commit, only_reads
 
 MOST_STEPS = 20  # past that it was a search for the way, and doing it all again takes longer than solving the task anew
 LOOK_S = 6.0  # a page has this long to say again what it said
@@ -44,14 +46,21 @@ def face(obs: dict[str, Any]) -> str:
     return json.dumps(shown, ensure_ascii=False, sort_keys=True)
 
 
+def plainly_reads(task: str, url: str, out: dict[str, Any], tab: Any) -> bool:
+    """Was nothing sent, and does no address or box sound like a deed? If not, ``remember`` is for a task that only asks: a page might say
+    "Added" though a repeat sends nothing."""
+    return not tab.did and only_reads({"summary": task, "start_url": url, "steps": [
+        {**s, "sends": None, "after": {"url": s.get("url_after")}} for s in out.get("recorded") or []]})
+
+
 def remember(task: str, url: str, out: dict[str, Any], tab: Any) -> dict[str, Any] | None:
     """What a repeat needs, or None when the pages alone do not settle the answer. ``tab.looks``: how many steps were done
     before each look at a page, its text and its ``face``; the page that the answer was taken from is the last of them."""
     steps, looks = out.get("recorded") or [], tab.looks
     if (not looks or looks[-1][0] != len(steps) or out.get("prefix") or out.get("left_out") or out.get("verdict") or len(steps) > MOST_STEPS
             or moves(task) or _BY_TODAY.search(task)
-            or tab.did or tab.strayed or any(not d.get("text") for d in tab.downloads) or any(s["verb"] not in VERBS or (s.get("target") or {}).get("weak") for s in steps)
-            or not only_reads({"summary": task, "start_url": url, "steps": [{**s, "sends": None, "after": {"url": s.get("url_after")}} for s in steps]})):  # what was sent is in ``tab.did``, without the visitor counters
+            or tab.strayed or any(not d.get("text") for d in tab.downloads) or any(s["verb"] not in VERBS or (s.get("target") or {}).get("weak") for s in steps)
+            or any(s.get("commits") for s in steps) or any(named_commit(str(t.get("name") or "")) if s["verb"] in ("click", "press") else t.get("type") in ("password", "email", "tel") for s in steps if (t := s.get("target")))):
         return None
     texts, words = [squash(t) for _, t, _ in looks], squash(task)
     table = out.get("table") or out.get("noted_table") or {}

@@ -2,10 +2,14 @@
 from __future__ import annotations
 
 import json
+from unittest import mock
 
 import pytest
 
 from benchmarks.actions_v1 import fixture
+from compass.act_runner import ActionRunner
+from compass.browser_use import FallbackOutcome
+from compass.spend import AuthenticationError, BudgetExceeded
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_compared_answers import _go, branches  # noqa: F401
 
@@ -228,3 +232,200 @@ def test_pages_that_never_stay_the_same_are_given_up_and_a_site_is_forgotten(tmp
     assert not eng.store.load_again(key)
     assert eng.store.forget(site=site) >= 1 and not _saved(eng)
     eng.close()
+
+
+def _bristol(monkeypatch, html, step, asks_for="answer"):
+    """Bristol's stock is there only after ``step``, which the page does with ``html``."""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/bristol", ("Bristol", f"<h1>Bristol</h1>{html}<p id=o>-</p><a href=/branches>All branches</a>"))
+    turns = _smaller()
+    turns.insert(1, {"steps": [step]})
+    actor = Actor(turns)
+    actor.asks_for = asks_for
+    return actor
+
+
+LOOKS_UP = "fetch('/p',{method:'POST',body:'x'}).then(()=>o.textContent='Stock: 12')"
+
+
+def test_a_search_that_posts_is_sent_again_for_a_task_that_only_asks(tmp_path, branches, monkeypatch):  # noqa: F811
+    eng = _eng(tmp_path, actor := _bristol(monkeypatch, f"<button onclick=\"{LOOKS_UP}\">Show</button>", CLICK("Show", "button")))
+    assert _go(eng, branches, SAY).answer == "7" and len(branches.writes) == len(_saved(eng)) == 1
+    r = _go(eng, branches, SAY)
+    assert r.answer == "7" and r.model_calls == 0 and len(branches.writes) == 2, r.metadata
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/oxford", ("Oxford", "<h1>Oxford</h1><p>Stock: 8</p>"))
+    actor.turns = [{"impossible": "x"}] * 3
+    assert _go(eng, branches, SAY).answer is None, "one letter changed: the model looks anew"
+    eng.close()
+
+
+@pytest.mark.parametrize("html, step, asks_for", [
+    (f"<button onclick=\"{LOOKS_UP}\">Show</button>", CLICK("Show", "button"), "deed"),
+    (f"<button onclick=\"{LOOKS_UP}\">Show</button>", CLICK("Show", "button"), None),
+    (f"<button onclick=\"{LOOKS_UP}\">Buy now</button>", CLICK("Buy now", "button"), "answer"),
+    (f"<input type=email aria-label=Mail oninput=\"{LOOKS_UP}\">", ("fill", ("textbox", "Mail"), "a@b.org"), "answer"),
+], ids=["a deed", "no reply", "a button that buys", "a mail address"])
+def test_what_sent_something_is_not_kept_in_doubt(tmp_path, branches, monkeypatch, html, step, asks_for):  # noqa: F811
+    eng = _eng(tmp_path, _bristol(monkeypatch, html, step, asks_for))
+    assert _go(eng, branches, SAY).answer == "7" and branches.writes and not _saved(eng)
+    eng.close()
+
+
+@pytest.mark.parametrize("asks_for", ["answer", "deed"])
+def test_an_address_that_sounds_like_a_deed_is_opened_again(tmp_path, branches, monkeypatch, asks_for):  # noqa: F811
+    """"/pay-leave/2024" with "2024 pay tables" is a page about salaries."""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/pay-leave/2024", ("Pay", "<h1>Pay</h1><p>Stock: 12</p><a href=/branches>All branches</a>"))
+    actor = _bristol(monkeypatch, "<a href=/pay-leave/2024>2024 pay tables</a>", CLICK("2024 pay tables"), asks_for)
+    eng = _eng(tmp_path, actor)
+    assert _go(eng, branches, SAY).answer == "7" and len(_saved(eng)) == (asks_for == "answer")
+    actor.turns = [{"impossible": "x"}] * 3
+    r = _go(eng, branches, SAY)
+    assert (r.answer == "7" and r.model_calls == 0) == (asks_for == "answer"), r.metadata
+    eng.close()
+
+
+@pytest.mark.parametrize("exc", [BudgetExceeded("cap reached"), AuthenticationError("OpenAI HTTP 401")], ids=["budget", "auth"])
+def test_error_in_save_again_act_deed_does_not_destroy_verified_answer(tmp_path, branches, monkeypatch, exc):  # noqa: F811
+    actor = _bristol(monkeypatch, f"<button onclick=\"{LOOKS_UP}\">Show</button>", CLICK("Show", "button"))
+    play = actor.__call__
+
+    def complete(**kw):
+        if kw.get("tag") == "act_deed":
+            raise exc
+        return play(**kw)
+
+    eng = _eng(tmp_path, complete)
+    try:
+        r = _go(eng, branches, SAY)
+    finally:
+        eng.close()
+    assert r.status == "verified" and r.answer == "7", f"verified answer destroyed: status={r.status!r}, answer={r.answer!r}, reason={r.reason!r}"
+
+
+@pytest.mark.parametrize("html, step", [
+    (
+        f"<div role=dialog><p>Order total: $50. Are you sure?</p><button onclick=\"{LOOKS_UP}\">Confirm</button></div>",
+        CLICK("Confirm", "button"),
+    ),
+    (
+        f"<textarea aria-label=Message onkeydown=\"if(event.key==='Enter'){{{LOOKS_UP};}}\"></textarea>",
+        ("press", ("textbox", "Message"), "Enter"),
+    ),
+], ids=["confirm_in_grave_dialog", "enter_in_message_box"])
+def test_committing_steps_are_not_saved_and_replayed(tmp_path, branches, monkeypatch, html, step):  # noqa: F811
+    eng = _eng(tmp_path, _bristol(monkeypatch, html, step, asks_for="answer"))
+    try:
+        r1 = _go(eng, branches, SAY)
+        assert r1.answer == "7" and len(branches.writes) == 1
+        saved = _saved(eng)
+        r2 = _go(eng, branches, SAY) if saved else None
+    finally:
+        eng.close()
+    assert not saved, (
+        f"committing step was saved in action_again and replayed without a model: "
+        f"writes={len(branches.writes)}, r2_model_calls={r2.model_calls if r2 else None}"
+    )
+
+
+def test_failed_asks_repeat_does_not_hide_sent_data_or_bypass_deed_gate(tmp_path, branches, monkeypatch):  # noqa: F811
+    actor = _bristol(monkeypatch, f"<button onclick=\"{LOOKS_UP}\">Show</button>", CLICK("Show", "button"), asks_for="answer")
+    eng = _eng(tmp_path, actor)
+    try:
+        assert _go(eng, branches, SAY).answer == "7" and len(branches.writes) == 1 and len(_saved(eng)) == 1
+        # Page 2 changes so again.repeat fails AFTER sending POST /p on Bristol.
+        monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/oxford", ("Oxford", "<h1>Oxford</h1><p>Stock: 8</p>"))
+        actor.turns = [{"impossible": "x"}] * 3
+        actor.asks_for = "deed"
+        handed = []
+        r = eng.act(
+            f"On {branches.url}/branches {SAY}",
+            f"{branches.url}/branches",
+            commit_approved=True,
+            fallback=True,
+            fallback_runner=lambda task, url, **k: (
+                handed.append(task),
+                FallbackOutcome(ok=True, answer="wrong", visited_urls=[], final_url=url, elapsed_s=0.1, model_calls=1, usd=0.0),
+            )[1],
+        )
+    finally:
+        eng.close()
+    assert len(branches.writes) == 2, "again.repeat did send POST /p"
+    assert not handed and "after sending data" in (r.reason or ""), (
+        f"POST was sent during failed again.repeat, yet handed={handed!r}, status={r.status!r}, answer={r.answer!r}, reason={r.reason!r}"
+    )
+
+
+def _setup_bristol(monkeypatch):
+    monkeypatch.setitem(
+        fixture.EXTRA_PAGES,
+        "/b/bristol",
+        ("Bristol", f"<h1>Bristol</h1><button onclick=\"{LOOKS_UP}\">Show</button><p id=o>-</p><a href=/branches>All branches</a>"),
+    )
+    turns = _smaller()
+    turns.insert(1, {"steps": [CLICK("Show", "button")]})
+    actor = Actor(turns)
+    actor.asks_for = "answer"
+    return actor
+
+
+def test_auth_error_on_cold_turn0_after_failed_asks_repeat_still_says_data_was_sent(tmp_path, branches, monkeypatch):  # noqa: F811
+    actor = _setup_bristol(monkeypatch)
+    fail_auth = False
+    play = actor.__call__
+
+    def complete(**kw):
+        if fail_auth:
+            raise AuthenticationError("OpenAI HTTP 401: key revoked")
+        return play(**kw)
+
+    eng = _eng(tmp_path, complete)
+    try:
+        assert _go(eng, branches, SAY).answer == "7" and len(branches.writes) == 1
+        monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/oxford", ("Oxford", "<h1>Oxford</h1><p>Stock: 8</p>"))
+        fail_auth = True
+        writes_before = len(branches.writes)
+        r = _go(eng, branches, SAY)
+    finally:
+        eng.close()
+    sent_on_visit2 = len(branches.writes) - writes_before
+    if sent_on_visit2:
+        assert r.status == "unsure" and "after sending data" in (r.reason or ""), (
+            f"visit 2 sent {sent_on_visit2} POST(s), yet returned status={r.status!r}, reason={r.reason!r}"
+        )
+
+
+def test_open_error_after_failed_asks_repeat_does_not_bypass_sent_before_gate(tmp_path, branches, monkeypatch):  # noqa: F811
+    actor = _setup_bristol(monkeypatch)
+    eng = _eng(tmp_path, actor)
+    try:
+        assert _go(eng, branches, SAY).answer == "7" and len(branches.writes) == 1
+        monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/oxford", ("Oxford", "<h1>Oxford</h1><p>Stock: 8</p>"))
+        actor.asks_for = "deed"
+        writes_before = len(branches.writes)
+        handed = []
+        real_open = ActionRunner._open
+        calls = [0]
+
+        def flaky_open(self, web, url):
+            calls[0] += 1
+            if calls[0] == 2:
+                raise RuntimeError("connection reset on reopen")
+            return real_open(self, web, url)
+
+        with mock.patch.object(ActionRunner, "_open", flaky_open):
+            r = eng.act(
+                f"On {branches.url}/branches {SAY}",
+                f"{branches.url}/branches",
+                commit_approved=True,
+                fallback=True,
+                fallback_runner=lambda task, url, **k: (
+                    handed.append(task),
+                    FallbackOutcome(ok=True, answer="wrong", visited_urls=[], final_url=url, elapsed_s=0.1, model_calls=1, usd=0.0),
+                )[1],
+            )
+    finally:
+        eng.close()
+    sent_on_visit2 = len(branches.writes) - writes_before
+    if sent_on_visit2:
+        assert not handed and "after sending data" in (r.reason or ""), (
+            f"visit 2 sent {sent_on_visit2} POST(s), yet bypassed _sent_before: handed={handed!r}, status={r.status!r}, reason={r.reason!r}"
+        )
