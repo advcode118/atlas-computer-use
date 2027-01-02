@@ -422,14 +422,19 @@ OBSERVE_JS = "([start, words, mark = true]) => {" + _PRELUDE + r"""
     add(box, most);
     add(opts, 40);
     add(pool.filter(e => ['SELECT', 'TEXTAREA', 'INPUT'].includes(e.tagName)), 50);
-    const told = new Map(); const said = new Map(words.map(w => [w, 0])); const own = new Map();
-    for (const e of pool) { const t = low(e.innerText); own.set(t, (own.get(t) || 0) + 1); }
-    for (const e of pool) { let t = (e.innerText || e.getAttribute('aria-label') || e.getAttribute('title') ||
+    const told = new Map(); const said = new Map(words.map(w => [w, 0]));
+    for (const e of pool) { const t = (e.innerText || e.getAttribute('aria-label') || e.getAttribute('title') ||
         [...(e.labels || [])].map(l => l.innerText).join(' ')).slice(0, 120);  // the words of a checkbox stand beside it
-      const row = own.get(low(e.innerText)) > 5 && e.closest('tr,li,[role=row]'); if (row) t += ' ' + (row.innerText || '').slice(0, 120);  // "Web file" in every row: only the row says of what
       const ws = words.filter(w => has(t, w)); if (ws.length) { told.set(e, ws); ws.forEach(w => said.set(w, said.get(w) + 1)); } }
     const worth = e => told.get(e).reduce((n, w) => n + 1 / said.get(w), 0);
     add([...told.keys()].sort((x, y) => worth(y) - worth(x) || at.get(x) - at.get(y)), 40);
+    // "Web file" in every row of a table: only the row says of what. The rows that the task names best, by the same rule
+    const own = new Map(); for (const e of pool) { const t = e.tagName === 'A' && low(e.innerText); if (t) own.set(t, [...(own.get(t) || []), e]); }
+    const rows = new Map(); for (const e of [...own.values()].filter(x => x.length > 5).flat()) { const row = e.closest('tr,li,[role=row]'); if (row) rows.set(row, [...(rows.get(row) || []), e]); }
+    const says = new Map([...rows.keys()].map(r => { const t = (r.innerText || '').slice(0, 200); return [r, words.filter(w => has(t, w))]; }));
+    const many = new Map(words.map(w => [w, [...says.values()].filter(ws => ws.includes(w)).length]));
+    const fits = r => says.get(r).reduce((n, w) => n + 1 / many.get(w), 0);
+    add([...rows.keys()].filter(r => says.get(r).length).sort((x, y) => fits(y) - fits(x)).flatMap(r => rows.get(r)), 20);
     add(pool.filter(e => e.tagName === 'BUTTON'), 30);
     add(pool.filter(e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }), most);
     add(pool, most);
@@ -3738,8 +3743,8 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
         line = " ".join(bits)[:2000]
         el_lines.append(line)
         used_el += len(line) + 1
-        speaks.append(bool(e.get("in_dialog")) or any(w in _low(f"{name} {near}") for w in words))
-    for spare in (True, False):  # too many: the last ones go, and of those that speak of the task only what then is still too much
+        speaks.append(e["role"] != "link" or bool(e.get("in_dialog")) or any(w in _low(f"{name} {near}") for w in words))
+    for spare in (True, False):  # too many: the last links go, and of controls and what speaks of the task only what then is still too much
         for n in range(len(el_lines) - 1, 1, -1):
             if used_el > el_budget and not (spare and speaks[n]):
                 used_el -= len(el_lines.pop(n)) + 1
