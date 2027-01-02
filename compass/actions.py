@@ -4052,17 +4052,20 @@ def listed_for_another(steps: list[dict], i: int) -> bool:
     was opened)? For another value it never shows again; then the next step says whether this one worked."""
     step, after = steps[i], steps[i].get("after") or {}
     nxt = steps[i + 1] if i + 1 < len(steps) else {}
-    return step["verb"] in ("click", "press") and bool(after.get("appear")) and not after.get("url") and not any("{" in x for x in after["appear"]) and \
-        any("{" in str(s.get("value") or "") for s in steps[:i] if s["verb"] in ("fill", "choose")) and \
+    return step["verb"] in ("click", "press") and bool(after.get("appear")) and not after.get("url") and \
+        any(s["verb"] in ("fill", "choose") for s in steps[:i]) and \
         nxt.get("verb") in ("click", "check", "choose", "fill") and bool((nxt.get("target") or {}).get("name")) and \
         not any(s.get(k) for s in (step, nxt) for k in ("sends", "commits", "asks"))
 
 
-def brings(tab: Tab, step: dict, values: dict[str, str], before_text: str, text: str) -> bool:
-    """Is the thing that ``step`` needs on the page now, and was it not there before?"""
-    name = _low(fill_in(step["target"]["name"], values))
+def brings(tab: Tab, step: dict, then: dict, values: dict[str, str], before_text: str, text: str) -> bool:
+    """Is what the next step needs on the page now, and was it not there before? If the saved list named a value of the task,
+    something new must name it as well: every product's page has an "Add to cart"."""
+    name = _low(fill_in(then["target"]["name"], values))
     new = {_low(x) for x in _lines(text)} - {_low(x) for x in _lines(before_text)}
-    return bool(name) and name in new and bool(tab.resolve(fill_in(step["target"], values)).get("ok"))
+    named = {n: str(values.get(n) or "") for n in re.findall(r"\{(\w+)(?::\w+)?\}", " ".join(step["after"]["appear"]))}
+    return bool(name) and name in new and all(v and any(value_in(x, {n: v}) for x in new if not x.startswith('box "')) for n, v in named.items()) and \
+        bool(tab.resolve(fill_in(then["target"], values)).get("ok"))
 
 
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
@@ -4222,7 +4225,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                 if check_after(b, u, t, values, ids_follow, before_text):
                     hit.append(j)
                     return True
-            if then and brings(tab, then, values, before_text, t):
+            if then and brings(tab, step, then, values, before_text, t):
                 info["how"] = "brought what the next step needs"
                 return True
             # a banner is dealt with once its button is gone: what shows then may be another advert each time

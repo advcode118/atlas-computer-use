@@ -53,7 +53,7 @@ def _steps(**more):
 def test_only_where_the_list_may_be_about_the_first_value():
     assert listed_for_another(_steps(), 1)
     assert not listed_for_another(_steps(sends=True), 1)  # never on the way to something that is sent
-    assert not listed_for_another([{**_steps()[0], "value": "Rembrandt"}, *_steps()[1:]], 1)  # nothing of the task was typed
+    assert not listed_for_another([{**_steps()[0], "verb": "click"}, *_steps()[1:]], 1)  # nothing was typed
     assert not listed_for_another(_steps()[:2], 1)  # no next step to tell
-    for after in ({"appear": ["{artist} (14)"]}, {"url": "/results"}, {"gone": ["The Three Trees"]}):
+    for after in ({"url": "/results"}, {"gone": ["The Three Trees"]}):
         assert not listed_for_another([_steps()[0], {**_steps()[1], "after": after}, _steps()[2]], 1)
