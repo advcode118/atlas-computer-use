@@ -33,7 +33,7 @@ from compass.spend import SpendLedger, is_nebius  # noqa: E402
 
 LEDGER = Path.home() / ".cu-optimisation" / "openai-spend-compass-v1.json"
 NEBIUS_LEDGER = Path.home() / ".cu-optimisation" / "nebius-spend.json"  # its own money: never counted against the OpenAI cap
-NEBIUS_CAP_USD = 50.0  # Alex, 31 Dec 2026: $50 in all, $8.53 of it already spent
+NEBIUS_CAP_USD = 75.0  # Alex, 2 Jan 2027: $75 in all, $66.41 of it already spent
 LEDGER_CAP = 142.1  # USD; Alex, 31 Dec 2026
 TASKS = Path(__file__).with_name("tasks.json")
 LOCK = threading.Lock()

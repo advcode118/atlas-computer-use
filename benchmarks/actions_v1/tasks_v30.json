@@ -1,0 +1,405 @@
+{
+ "version": "v30",
+ "blind": [
+  {
+   "id": "m1_sep_01",
+   "family": "m1_sep",
+   "role": "learn",
+   "start_url": "https://plato.stanford.edu/",
+   "task": "On the Stanford Encyclopedia of Philosophy, what is the first published date of the entry titled \"The Chinese Room Argument\"? Give the date exactly as shown on the entry page, including the three-letter weekday (for example, Mon Jan 1, 2001).",
+   "expected": "Fri Mar 19, 2004"
+  },
+  {
+   "id": "m1_sep_02",
+   "family": "m1_sep",
+   "role": "exact",
+   "start_url": "https://plato.stanford.edu/",
+   "task": "On the Stanford Encyclopedia of Philosophy, what is the first published date of the entry titled \"The Chinese Room Argument\"? Give the date exactly as shown on the entry page, including the three-letter weekday (for example, Mon Jan 1, 2001).",
+   "expected": "Fri Mar 19, 2004"
+  },
+  {
+   "id": "m1_sep_03",
+   "family": "m1_sep",
+   "role": "sibling",
+   "start_url": "https://plato.stanford.edu/",
+   "task": "On the Stanford Encyclopedia of Philosophy, what is the first published date of the entry titled \"Sorites Paradox\"? Give the date exactly as shown on the entry page, including the three-letter weekday (for example, Mon Jan 1, 2001).",
+   "expected": "Fri Jan 17, 1997"
+  },
+  {
+   "id": "m1_sep_04",
+   "family": "m1_sep",
+   "role": "reworded",
+   "start_url": "https://plato.stanford.edu/",
+   "task": "Look up the article \"The Frame Problem\" in the Stanford Encyclopedia of Philosophy and report when it was originally first published, copying the exact date string with the weekday abbreviation as displayed (such as Mon Jan 1, 2001).",
+   "expected": "Mon Feb 23, 2004"
+  },
+  {
+   "id": "m1_sep_05",
+   "family": "m1_sep",
+   "role": "casual",
+   "start_url": "https://plato.stanford.edu/",
+   "task": "stanford encyclopedia of philosophy \"Narrow Mental Content\" first published date? exact format w/ weekday like Mon Jan 1, 2001",
+   "expected": "Wed Nov 20, 2002"
+  },
+  {
+   "id": "m2_scipy_01",
+   "family": "m2_scipy",
+   "role": "learn",
+   "start_url": "https://docs.scipy.org/doc/scipy-1.14.1/",
+   "task": "In the SciPy 1.14.1 documentation, which SciPy version was the function scipy.stats.cramervonmises added in? Give the version number only (for example, 1.8.0).",
+   "expected": "1.6.0"
+  },
+  {
+   "id": "m2_scipy_02",
+   "family": "m2_scipy",
+   "role": "exact",
+   "start_url": "https://docs.scipy.org/doc/scipy-1.14.1/",
+   "task": "In the SciPy 1.14.1 documentation, which SciPy version was the function scipy.stats.cramervonmises added in? Give the version number only (for example, 1.8.0).",
+   "expected": "1.6.0"
+  },
+  {
+   "id": "m2_scipy_03",
+   "family": "m2_scipy",
+   "role": "sibling",
+   "start_url": "https://docs.scipy.org/doc/scipy-1.14.1/",
+   "task": "In the SciPy 1.14.1 documentation, which SciPy version was the function scipy.stats.boschloo_exact added in? Give the version number only (for example, 1.8.0).",
+   "expected": "1.7.0"
+  },
+  {
+   "id": "m2_scipy_04",
+   "family": "m2_scipy",
+   "role": "reworded",
+   "start_url": "https://docs.scipy.org/doc/scipy-1.14.1/",
+   "task": "Check the SciPy 1.14.1 reference manual for scipy.optimize.direct and state the release version in which it was first introduced, as a bare version number like 1.8.0.",
+   "expected": "1.9.0"
+  },
+  {
+   "id": "m2_scipy_05",
+   "family": "m2_scipy",
+   "role": "casual",
+   "start_url": "https://docs.scipy.org/doc/scipy-1.14.1/",
+   "task": "scipy 1.14.1 docs: what version added scipy.linalg.convolution_matrix? just the version num like 1.8.0",
+   "expected": "1.5.0"
+  },
+  {
+   "id": "m3_mia_01",
+   "family": "m3_mia",
+   "role": "learn",
+   "start_url": "https://collections.artsmia.org/",
+   "task": "In the Minneapolis Institute of Art (Mia) collection, what is the Accession Number of the 1889 painting \"Olive Trees\" by Vincent van Gogh? Give the accession number alone, exactly as shown on the artwork page.",
+   "expected": "51.7"
+  },
+  {
+   "id": "m3_mia_02",
+   "family": "m3_mia",
+   "role": "exact",
+   "start_url": "https://collections.artsmia.org/",
+   "task": "In the Minneapolis Institute of Art (Mia) collection, what is the Accession Number of the 1889 painting \"Olive Trees\" by Vincent van Gogh? Give the accession number alone, exactly as shown on the artwork page.",
+   "expected": "51.7"
+  },
+  {
+   "id": "m3_mia_03",
+   "family": "m3_mia",
+   "role": "sibling",
+   "start_url": "https://collections.artsmia.org/",
+   "task": "In the Minneapolis Institute of Art (Mia) collection, what is the Accession Number of the marble sculpture \"The Doryphoros (after Polykleitos)\" (27 BCE-68 CE)? Give the accession number alone, exactly as shown on the artwork page.",
+   "expected": "86.6"
+  },
+  {
+   "id": "m3_mia_04",
+   "family": "m3_mia",
+   "role": "reworded",
+   "start_url": "https://collections.artsmia.org/",
+   "task": "Find Paul Gauguin's 1891 painting \"Tahitian Landscape\" in the Minneapolis Institute of Art online collection and report its exact Accession Number with no extra text.",
+   "expected": "49.10"
+  },
+  {
+   "id": "m3_mia_05",
+   "family": "m3_mia",
+   "role": "casual",
+   "start_url": "https://collections.artsmia.org/",
+   "task": "mia collection accession number for mary cassatt \"The Bath\" (1890-91)? just the code",
+   "expected": "2013.81.1"
+  },
+  {
+   "id": "m4_pdg_01",
+   "family": "m4_pdg",
+   "role": "learn",
+   "start_url": "https://pdglive.lbl.gov/",
+   "task": "On pdgLive (2026 Review of Particle Physics), what is the listed mass in MeV of the charged D meson (D±)? Give the central numerical value alone, without the uncertainty or unit.",
+   "expected": "1869.55"
+  },
+  {
+   "id": "m4_pdg_02",
+   "family": "m4_pdg",
+   "role": "exact",
+   "start_url": "https://pdglive.lbl.gov/",
+   "task": "On pdgLive (2026 Review of Particle Physics), what is the listed mass in MeV of the charged D meson (D±)? Give the central numerical value alone, without the uncertainty or unit.",
+   "expected": "1869.55"
+  },
+  {
+   "id": "m4_pdg_03",
+   "family": "m4_pdg",
+   "role": "sibling",
+   "start_url": "https://pdglive.lbl.gov/",
+   "task": "On pdgLive (2026 Review of Particle Physics), what is the listed mass in MeV of the charged strange-charmed meson (Ds±)? Give the central numerical value alone, without the uncertainty or unit.",
+   "expected": "1968.35"
+  },
+  {
+   "id": "m4_pdg_04",
+   "family": "m4_pdg",
+   "role": "reworded",
+   "start_url": "https://pdglive.lbl.gov/",
+   "task": "Look up the charged B meson (B±) in pdgLive (2026 Review of Particle Physics) and give only its central mass figure in MeV, omitting the plus-minus error and unit.",
+   "expected": "5279.41"
+  },
+  {
+   "id": "m4_pdg_05",
+   "family": "m4_pdg",
+   "role": "casual",
+   "start_url": "https://pdglive.lbl.gov/",
+   "task": "pdglive 2026 mass of Bs0 meson in MeV? just the main number no +- or unit",
+   "expected": "5366.91"
+  },
+  {
+   "id": "m5_ferry_01",
+   "family": "m5_ferry",
+   "role": "learn",
+   "start_url": "https://www.goldengate.org/ferry/",
+   "task": "On the Golden Gate Ferry Saturday/Sunday/Holiday schedule for the Sausalito-San Francisco route, what time does the ferry departing Sausalito at 1:25 PM arrive at the San Francisco Ferry Terminal? Give the time exactly as shown (for example, 9:05 AM).",
+   "expected": "1:55 PM"
+  },
+  {
+   "id": "m5_ferry_02",
+   "family": "m5_ferry",
+   "role": "exact",
+   "start_url": "https://www.goldengate.org/ferry/",
+   "task": "On the Golden Gate Ferry Saturday/Sunday/Holiday schedule for the Sausalito-San Francisco route, what time does the ferry departing Sausalito at 1:25 PM arrive at the San Francisco Ferry Terminal? Give the time exactly as shown (for example, 9:05 AM).",
+   "expected": "1:55 PM"
+  },
+  {
+   "id": "m5_ferry_03",
+   "family": "m5_ferry",
+   "role": "sibling",
+   "start_url": "https://www.goldengate.org/ferry/",
+   "task": "On the Golden Gate Ferry Saturday/Sunday/Holiday schedule for the Tiburon-San Francisco route, what time does the ferry departing Tiburon at 2:45 PM arrive at the San Francisco Ferry Terminal? Give the time exactly as shown (for example, 9:05 AM).",
+   "expected": "3:50 PM"
+  },
+  {
+   "id": "m5_ferry_04",
+   "family": "m5_ferry",
+   "role": "reworded",
+   "start_url": "https://www.goldengate.org/ferry/",
+   "task": "Check the Golden Gate Ferry weekend and holiday timetable for the Larkspur-San Francisco route: if a boat leaves the San Francisco Ferry Terminal at 12:15 PM, when does it reach Larkspur? Write the time just as listed, like 9:05 AM.",
+   "expected": "12:50 PM"
+  },
+  {
+   "id": "m5_ferry_05",
+   "family": "m5_ferry",
+   "role": "casual",
+   "start_url": "https://www.goldengate.org/ferry/",
+   "task": "golden gate ferry sat/sun/holiday sausalito route: boat leaving SF ferry terminal 4:00 PM arrives sausalito when? format like 9:05 AM",
+   "expected": "4:30 PM"
+  },
+  {
+   "id": "m6_nrhp_01",
+   "family": "m6_nrhp",
+   "role": "learn",
+   "start_url": "https://npgallery.nps.gov/NRHP/",
+   "task": "On the National Park Service National Register of Historic Places (NRHP) Digital Archive, find all entries of resource type District in Knox County, Maine listed from 1970 through 1985. When the matching entries are sorted alphabetically by name, what is the exact name of the 4th entry?",
+   "expected": "Thomaston Historic District"
+  },
+  {
+   "id": "m6_nrhp_02",
+   "family": "m6_nrhp",
+   "role": "exact",
+   "start_url": "https://npgallery.nps.gov/NRHP/",
+   "task": "On the National Park Service National Register of Historic Places (NRHP) Digital Archive, find all entries of resource type District in Knox County, Maine listed from 1970 through 1985. When the matching entries are sorted alphabetically by name, what is the exact name of the 4th entry?",
+   "expected": "Thomaston Historic District"
+  },
+  {
+   "id": "m6_nrhp_03",
+   "family": "m6_nrhp",
+   "role": "sibling",
+   "start_url": "https://npgallery.nps.gov/NRHP/",
+   "task": "On the National Park Service National Register of Historic Places (NRHP) Digital Archive, find all entries of resource type District in Windham County, Vermont listed from 1975 through 1985. When the matching entries are sorted alphabetically by name, what is the exact name of the 4th entry?",
+   "expected": "Moore and Thompson Paper Mill Complex"
+  },
+  {
+   "id": "m6_nrhp_04",
+   "family": "m6_nrhp",
+   "role": "reworded",
+   "start_url": "https://npgallery.nps.gov/NRHP/",
+   "task": "In the NRHP Digital Archive on NPGallery, look up historic properties in Rockingham County, New Hampshire of resource type District that were listed between 1970 and 1980 inclusive. Putting the results in alphabetical order by name, give the exact full name of the fourth listing.",
+   "expected": "Newmarket Industrial and Commercial Historic District"
+  },
+  {
+   "id": "m6_nrhp_05",
+   "family": "m6_nrhp",
+   "role": "casual",
+   "start_url": "https://npgallery.nps.gov/NRHP/",
+   "task": "nrhp archive: Kent County Rhode Island, type District, listed 1970-1985. 4th result sorted by name? exact name only",
+   "expected": "East Greenwich Historic District"
+  },
+  {
+   "id": "m7_curling_01",
+   "family": "m7_curling",
+   "role": "learn",
+   "start_url": "https://results.worldcurling.org/",
+   "task": "In the World Curling Results Database, find the country that finished 1st in the final rankings of the 2024 World Men's Curling Championship and the country that finished 1st in the 2023 World Men's Curling Championship. Counting only the round-robin stage (excluding playoffs), what is the sum of ends played for those two winning teams? Give the whole number only.",
+   "expected": "217"
+  },
+  {
+   "id": "m7_curling_02",
+   "family": "m7_curling",
+   "role": "exact",
+   "start_url": "https://results.worldcurling.org/",
+   "task": "In the World Curling Results Database, find the country that finished 1st in the final rankings of the 2024 World Men's Curling Championship and the country that finished 1st in the 2023 World Men's Curling Championship. Counting only the round-robin stage (excluding playoffs), what is the sum of ends played for those two winning teams? Give the whole number only.",
+   "expected": "217"
+  },
+  {
+   "id": "m7_curling_03",
+   "family": "m7_curling",
+   "role": "sibling",
+   "start_url": "https://results.worldcurling.org/",
+   "task": "In the World Curling Results Database, find the country that finished 1st in the final rankings of the 2024 World Women's Curling Championship and the country that finished 1st in the 2023 World Women's Curling Championship. Counting only the round-robin stage (excluding playoffs), what is the sum of ends played for those two winning teams? Give the whole number only.",
+   "expected": "206"
+  },
+  {
+   "id": "m7_curling_04",
+   "family": "m7_curling",
+   "role": "reworded",
+   "start_url": "https://results.worldcurling.org/",
+   "task": "Look up the third-place (bronze medal) teams in both the 2024 World Men's Curling Championship and the 2024 World Women's Curling Championship on the World Curling Results Database, then add together their round-robin ends played (do not include playoff ends). Return just the integer.",
+   "expected": "222"
+  },
+  {
+   "id": "m7_curling_05",
+   "family": "m7_curling",
+   "role": "casual",
+   "start_url": "https://results.worldcurling.org/",
+   "task": "world curling results db: 3rd place teams from 2023 world men's and 2023 world women's championships - sum of their round robin ends played from team stats (no playoffs), just the number",
+   "expected": "218"
+  },
+  {
+   "id": "m8_olimex_01",
+   "family": "m8_olimex",
+   "role": "learn",
+   "start_url": "https://www.olimex.com/",
+   "task": "In the Olimex online catalog, look up the PCB dimensions in millimeters of the ESP32-POE-ISO board and the STM32-P405 board. What is the sum of the longer side of each board in millimeters? Give the whole number alone, without units.",
+   "expected": "198"
+  },
+  {
+   "id": "m8_olimex_02",
+   "family": "m8_olimex",
+   "role": "exact",
+   "start_url": "https://www.olimex.com/",
+   "task": "In the Olimex online catalog, look up the PCB dimensions in millimeters of the ESP32-POE-ISO board and the STM32-P405 board. What is the sum of the longer side of each board in millimeters? Give the whole number alone, without units.",
+   "expected": "198"
+  },
+  {
+   "id": "m8_olimex_03",
+   "family": "m8_olimex",
+   "role": "sibling",
+   "start_url": "https://www.olimex.com/",
+   "task": "In the Olimex online catalog, look up the PCB dimensions in millimeters of the ESP32-POE2 board and the A20-OLinuXino-LIME2 board. What is the sum of the longer side of each board in millimeters? Give the whole number alone, without units.",
+   "expected": "174"
+  },
+  {
+   "id": "m8_olimex_04",
+   "family": "m8_olimex",
+   "role": "reworded",
+   "start_url": "https://www.olimex.com/",
+   "task": "Find the board dimensions listed in mm on Olimex for ESP32-GATEWAY and STM32-P405, take the larger millimeter dimension from each board, and add those two numbers together. Provide only the integer without units.",
+   "expected": "162"
+  },
+  {
+   "id": "m8_olimex_05",
+   "family": "m8_olimex",
+   "role": "casual",
+   "start_url": "https://www.olimex.com/",
+   "task": "olimex catalog: ESP32-EVB + A20-OLinuXino-LIME2, add the longer PCB side of each in mm, just the whole number no unit",
+   "expected": "159"
+  },
+  {
+   "id": "m9_opm_01",
+   "family": "m9_opm",
+   "role": "learn",
+   "start_url": "https://www.opm.gov/policy-data-oversight/pay-leave/salaries-wages/",
+   "task": "On the U.S. Office of Personnel Management (OPM) Salaries & Wages site, compare the Annual General Schedule (GS) pay tables for the Boston-Worcester-Providence locality area in 2024 and 2023. By how many whole US dollars did the annual salary for Grade 12, Step 5 increase from 2023 to 2024? Give the plain integer without a dollar sign or commas.",
+   "expected": "5737"
+  },
+  {
+   "id": "m9_opm_02",
+   "family": "m9_opm",
+   "role": "exact",
+   "start_url": "https://www.opm.gov/policy-data-oversight/pay-leave/salaries-wages/",
+   "task": "On the U.S. Office of Personnel Management (OPM) Salaries & Wages site, compare the Annual General Schedule (GS) pay tables for the Boston-Worcester-Providence locality area in 2024 and 2023. By how many whole US dollars did the annual salary for Grade 12, Step 5 increase from 2023 to 2024? Give the plain integer without a dollar sign or commas.",
+   "expected": "5737"
+  },
+  {
+   "id": "m9_opm_03",
+   "family": "m9_opm",
+   "role": "sibling",
+   "start_url": "https://www.opm.gov/policy-data-oversight/pay-leave/salaries-wages/",
+   "task": "On the U.S. Office of Personnel Management (OPM) Salaries & Wages site, compare the Annual General Schedule (GS) pay tables for the Seattle-Tacoma locality area in 2024 and 2023. By how many whole US dollars did the annual salary for Grade 11, Step 4 increase from 2023 to 2024? Give the plain integer without a dollar sign or commas.",
+   "expected": "4821"
+  },
+  {
+   "id": "m9_opm_04",
+   "family": "m9_opm",
+   "role": "reworded",
+   "start_url": "https://www.opm.gov/policy-data-oversight/pay-leave/salaries-wages/",
+   "task": "Using OPM's historical Annual GS locality pay tables for Chicago-Naperville, subtract the 2023 annual salary for GS-13 Step 3 from the 2024 annual salary for GS-13 Step 3. Answer with the integer dollar difference only, no $ sign or commas.",
+   "expected": "6089"
+  },
+  {
+   "id": "m9_opm_05",
+   "family": "m9_opm",
+   "role": "casual",
+   "start_url": "https://www.opm.gov/policy-data-oversight/pay-leave/salaries-wages/",
+   "task": "opm annual gs pay table Denver-Aurora GS-10 step 6: 2024 minus 2023 in dollars? plain number no $ or commas",
+   "expected": "4364"
+  },
+  {
+   "id": "m10_pvwatts_01",
+   "family": "m10_pvwatts",
+   "role": "learn",
+   "start_url": "https://pvwatts.nlr.gov/",
+   "task": "In the PVWatts Calculator, model a solar system at US ZIP code 80202 with DC System Size 6 kW, Module Type Premium, Array Type Fixed (roof mount), System Losses 12%, Tilt 30 degrees, and Azimuth 180 degrees (leaving all other settings at their defaults). From the monthly Results table, what is the June AC Energy minus the December AC Energy in kWh? Give the plain integer without commas or units.",
+   "expected": "262"
+  },
+  {
+   "id": "m10_pvwatts_02",
+   "family": "m10_pvwatts",
+   "role": "exact",
+   "start_url": "https://pvwatts.nlr.gov/",
+   "task": "In the PVWatts Calculator, model a solar system at US ZIP code 80202 with DC System Size 6 kW, Module Type Premium, Array Type Fixed (roof mount), System Losses 12%, Tilt 30 degrees, and Azimuth 180 degrees (leaving all other settings at their defaults). From the monthly Results table, what is the June AC Energy minus the December AC Energy in kWh? Give the plain integer without commas or units.",
+   "expected": "262"
+  },
+  {
+   "id": "m10_pvwatts_03",
+   "family": "m10_pvwatts",
+   "role": "sibling",
+   "start_url": "https://pvwatts.nlr.gov/",
+   "task": "In the PVWatts Calculator, model a solar system at US ZIP code 94107 with DC System Size 5 kW, Module Type Standard, Array Type Fixed (open rack), System Losses 14.08%, Tilt 25 degrees, and Azimuth 180 degrees (leaving all other settings at their defaults). From the monthly Results table, what is the June AC Energy minus the December AC Energy in kWh? Give the plain integer without commas or units.",
+   "expected": "444"
+  },
+  {
+   "id": "m10_pvwatts_04",
+   "family": "m10_pvwatts",
+   "role": "reworded",
+   "start_url": "https://pvwatts.nlr.gov/",
+   "task": "Run a PVWatts simulation for ZIP code 02108 using an 8 kW DC system, Thin Film modules, 1-Axis Tracking array, 10% system losses, 0 degree tilt, and 180 degree azimuth (keep default advanced parameters). Subtract December's AC Energy (kWh) from June's AC Energy (kWh) in the results table and report only the integer with no commas or unit.",
+   "expected": "928"
+  },
+  {
+   "id": "m10_pvwatts_05",
+   "family": "m10_pvwatts",
+   "role": "casual",
+   "start_url": "https://pvwatts.nlr.gov/",
+   "task": "pvwatts zip 33131: 10 kW, Premium, Fixed (roof mount), 14.08% losses, tilt 15, azimuth 180 (defaults for rest). June AC Energy minus Dec AC Energy in kWh? just the integer",
+   "expected": "261"
+  }
+ ]
+}

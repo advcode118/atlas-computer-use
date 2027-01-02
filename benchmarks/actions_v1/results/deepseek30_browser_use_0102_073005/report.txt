@@ -1,0 +1,13 @@
+all          n= 50 right= 47 wrong= 3 unsure= 0 mean= 17.11s med= 13.05s p90= 32.29s $0.2815 calls=596
+first visit  n= 10 right=  9 wrong= 1 unsure= 0 mean= 17.52s med= 12.34s p90= 32.29s $0.0504 calls=108
+repeats      n= 40 right= 38 wrong= 2 unsure= 0 mean= 17.01s med= 13.67s p90= 30.65s $0.2311 calls=488
+exact        n= 10 right= 10 wrong= 0 unsure= 0 mean= 14.29s med= 11.88s p90= 19.92s $0.0486 calls=107
+same shape   n= 10 right=  9 wrong= 1 unsure= 0 mean= 18.54s med= 13.02s p90= 30.65s $0.0607 calls=134
+reworded     n= 10 right=  9 wrong= 1 unsure= 0 mean= 21.26s med= 18.26s p90= 33.71s $0.0730 calls=142
+related      n=0
+first visit: mean 3.53s of loading pages (4.1 pages), 13.99s without it
+repeats: mean 3.37s of loading pages (3.8 pages), 13.64s without it
+failure categories: verification=3
+  m3_mia_03 wrong browser_use class=- failure=- at=None 'The artwork page for "The Doryphoros (after Polykleitos)" (27 BCE–68  | want 86.6 | 
+  m4_pdg_04 wrong browser_use class=- failure=- at=None 'The B± mass in pdgLive (2026 Review of Particle Physics) is **5279.41 | want 5279.41 | 
+  m6_nrhp_01 wrong browser_use class=- failure=- at=None '{"answer": "Thomaston Historic District", "method": "NRHP Digital Arc | want Thomaston Historic District | 
