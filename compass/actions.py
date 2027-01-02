@@ -3029,9 +3029,10 @@ class Tab:
                 if over:
                     raise PageError(f"covered by {over!r}: close that first") from None
             to = loc.evaluate(behind)
-            if to.partition("#")[0] == before.partition("#")[0] and "#" in to:
+            within = to.partition("#")[0] == before.partition("#")[0] and "#" in to
+            if within and not loc.is_visible():
                 raise PageError("this link is hidden and only jumps within the page") from None
-            if go and to.startswith("http"):
+            if go and not within and to.startswith("http"):
                 go(to)  # out of reach (a closed menu, a bar over it), but it says where it leads
                 return
             if "intercepts pointer events" in msg and loc.evaluate(KEYED_JS):

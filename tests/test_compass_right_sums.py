@@ -1,5 +1,5 @@
-"""Right answers of an open model that were refused: numbers added up that stand several in a line,
-and a file that came after the whole page it was on."""
+"""Right answers of an open model that were refused: numbers added up that stand several in a line, a file that came after the
+whole page it was on, and a menu that opened slowly."""
 from __future__ import annotations
 
 import pytest
@@ -58,4 +58,14 @@ def test_a_file_just_fetched_comes_before_the_page(tmp_path, files):  # noqa: F8
                                  {"steps": [("goto", None, f"{url}/times")]}, {"impossible": "x"}])
     eng.act(f"On {url}/times open the timetable and say when the first one leaves", f"{url}/times", fallback=False)
     assert "File | 199,7:01" in actor.seen[1] and "File | 100," in actor.seen[2] and "File | 110," not in actor.seen[2].partition("Something else")[0]
+    eng.close()
+
+
+def test_a_menu_that_is_still_moving_is_clicked_all_the_same(tmp_path, site, monkeypatch):  # noqa: F811
+    """Its link leads nowhere ("#") but it is in plain sight."""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/menu", ("Menu", "<style>@keyframes m{to{margin-left:300px}}#a{display:inline-block;animation:m 2.2s linear}</style><h1>Menu</h1>"
+                        "<a id=a href='#' onclick=\"o.textContent='Reactors: 417';return false\">Statistics</a><p id=o></p>"))
+    eng, _ = _eng(tmp_path, [{"steps": [("click", ("link", "Statistics"), "")]}, {"done": True, "answer": "417", "evidence": "Reactors: 417"}])
+    r = _go(eng, site, "how many reactors are there?", "/menu")
+    assert r.answer == "417" and not any(x.get("error") for x in r.metadata["trace"]["steps"]), r.reason
     eng.close()
