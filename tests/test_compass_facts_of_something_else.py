@@ -76,3 +76,29 @@ def test_a_year_from_elsewhere_in_the_line_is_not_the_year_of_the_date(tmp_path,
         {"done": True, "worked": "10", "how": "difference", "of": ["2027-05-24", "2027-05-14"], "evidence": ""}, OUT])
     assert _go(eng, site, "how many days between read and amended?", "/bill").ok == ok, actor.seen[1][:600]
     eng.close()
+
+
+@pytest.mark.parametrize("name, day, ok", [("S-207 first reading", "October 17, 2007", True), ("first reading", "October 17, 2007", False), ("S-207 royal assent", "April 17, 2008", False),
+                                           ("S-20 first reading", "October 17, 2007", False)])
+def test_a_note_that_names_one_of_the_links_is_about_the_page_behind_it(tmp_path, site, monkeypatch, name, day, ok):  # noqa: F811
+    """Two bills were read on the same day. The number in the note says which is meant; April 17 stands on the page of the other."""
+    _page(monkeypatch, "/bills", "Bills", "<a href=/b1>S-203 39th Parliament An Act about cats</a> <a href=/b2>S-207 39th Parliament An Act about dogs</a>")
+    _page(monkeypatch, "/b1", "Cats", "<p>First reading</p><p>Completed on October 17, 2007</p><p>This bill received royal assent on April 17, 2008</p>")
+    _page(monkeypatch, "/b2", "Dogs", "<p>First reading</p><p>Completed on October 17, 2007</p><p>This bill received royal assent on June 18, 2008</p>")
+    eng, actor = _eng(tmp_path, [
+        {"steps": [("peek", None, ("link", "S-203 39th Parliament An Act about cats")), ("peek", None, ("link", "S-207 39th Parliament An Act about dogs"))]},
+        {"steps": [("wait", None, "0.2")], "keep": [f"{name} = {day}"]}, OUT])
+    _go(eng, site, "how many days did the slowest bill need from first reading to royal assent?", "/bills")
+    assert ("NOT NOTED" not in actor.seen[2]) == ok and f"- {name} = {day}" in actor.seen[2], actor.seen[2][:900]
+    eng.close()
+
+
+def test_a_difference_of_two_days_of_one_bill_is_proven(tmp_path, site, monkeypatch):  # noqa: F811
+    """245, with only the line of the second day: both were noted, and no other two facts are 245 days apart."""
+    test_a_note_that_names_one_of_the_links_is_about_the_page_behind_it(tmp_path / "a", site, monkeypatch, "S-207 first reading", "October 17, 2007", True)
+    eng, _ = _eng(tmp_path, [
+        {"steps": [("peek", None, ("link", "S-203 39th Parliament An Act about cats")), ("peek", None, ("link", "S-207 39th Parliament An Act about dogs"))]},
+        {"done": True, "answer": "245", "evidence": "This bill received royal assent on June 18, 2008", "keep": ["S-207 first reading = October 17, 2007", "S-207 royal assent = June 18, 2008"]}, OUT])
+    r = _go(eng, site, "how many days did the slowest bill need from first reading to royal assent?", "/bills")
+    assert r.ok and r.answer == "245" and not r.learned, r.reason
+    eng.close()

@@ -3723,6 +3723,9 @@ class ActionRunner:
             at = url
             if not its and got:  # of a page it only looked into: the one that the note names ("S-207 first reading"), or else the only one with it
                 named = [p for p in tab.peeked if p["name"] and whole_at(p["name"], name) >= 0]
+                if not named:  # "S-207 first reading", of the link "S-207 39th Parliament An Act to ...": another bill was read that same day
+                    its_no = re.findall(r"(?<![\w-])(?=[\w-]*[^\W\d_])(?=[\w-]*\d)[\w-]+", name)
+                    named = [p for p in tab.peeked if its_no and all(re.search(rf"(?<![\w-]){re.escape(x)}(?![\w-])", p["name"], re.I) for x in its_no)]
                 own = _words(name) & {w.lower() for w in re.findall(r"[^\W_]+", self._task) if w != w.lower() or re.search(r"\d", w)}
                 others = lambda p: any(own & _words(q["text"]) - _words(p["text"]) for q in tab.peeked)  # noqa: E731 - "Alpha price", on the page of Beta
                 there = [(p["url"], x) for p in named or tab.peeked if (x := self._of_note(name, got, p["text"])[1]) and (named or not others(p))]
