@@ -1,0 +1,61 @@
+"""Right answers of an open model that were refused: numbers added up that stand several in a line,
+and a file that came after the whole page it was on."""
+from __future__ import annotations
+
+import pytest
+
+from benchmarks.actions_v1 import fixture
+from tests.test_compass_files import html, site as files  # noqa: F401
+from tests.test_compass_keep_facts import _eng, _go, site  # noqa: F401
+
+pytestmark = pytest.mark.filterwarnings("ignore")
+ARG, ENG = "ARG - ENG 2:1 (0:0)", "ENG - CAM 3:2 (1:0, 2:2, 3:2)"
+SAY = "how many goals were scored in the best quarter-final of 1986 and the best one of 1990 together?"
+
+
+@pytest.fixture
+def cups(monkeypatch):
+    for year, lines in ((1986, [ARG, "FRA - BRA 1:1 (1:1) p 4-3"]), (1990, ["ITA - IRL 1:0 (1:0)", ENG])):
+        monkeypatch.setitem(fixture.EXTRA_PAGES, f"/c/{year}", (str(year), f"<h1>World Cup {year}</h1><pre>{chr(10).join(lines)}</pre><a href=/cups>All cups</a>"))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/cups", ("Cups", "<h1>All cups</h1><a href=/c/1986>1986</a> <a href=/c/1990>1990</a>"))
+
+
+def _turns(*ends):
+    link = lambda n: ("click", ("link", n), "")  # noqa: E731
+    return [{"steps": [link("1986")]}, {"steps": [link("All cups")], "keep": [f"best of 1986 = {ARG}"]}, {"steps": [link("1990")]}, *ends]
+
+
+def _sum(of, worked="8", evidence=f"{ARG}\n{ENG}"):
+    return {"done": True, "worked": worked, "how": "total", "of": of, "evidence": evidence}
+
+
+def test_the_goals_of_two_matches_are_added_up(tmp_path, site, cups):  # noqa: F811
+    eng, actor = _eng(tmp_path, _turns(_sum([ARG, ENG]), _sum(["2", "1", "3", "2"])))
+    r = _go(eng, site, SAY, "/cups")
+    assert r.answer == "8" and not r.learned and actor.checked, r.reason
+    assert "Give each number that is added as its own item" in actor.seen[4] and "the total of 2 and 1 and 3 and 2" in actor.claim and ARG in actor.claim
+    eng.close()
+
+
+@pytest.mark.parametrize("end", [
+    _sum(["2", "1", "3", "4"], "10"),                                # no 4 in either line
+    _sum(["2", "1", "3", "2"], "9"),                                 # does not add up
+    _sum(["2", "1", "3", "2"], evidence="ARG - ENG 2:1\nENG - CAM 3:2, 5 goals"),  # no such line: only then a sum of any numbers of the page
+])
+def test_numbers_that_do_not_stand_in_the_lines_are_no_sum(tmp_path, site, cups, end):  # noqa: F811
+    eng, _ = _eng(tmp_path, _turns(*[end] * 6))
+    r = _go(eng, site, SAY, "/cups")
+    assert not r.ok or r.answer == "8" and "5 goals" in end["evidence"] and not r.learned, (r.answer, r.reason)
+    eng.close()
+
+
+def test_a_file_just_fetched_comes_before_the_page(tmp_path, files):  # noqa: F811
+    url = files["url"]
+    files["/times"] = html("<p>About our trains</p>" * 400 + "<a href='/times.csv' download>Timetable</a><a href=/more>More</a>")
+    files["/more"] = html("<p>Something else</p>" * 400)
+    files["/times.csv"] = ("text/csv", ("train,leaves\n" + "\n".join(f"{i},{i % 12}:0{i % 9}" for i in range(100, 200)) + "\n").encode())
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Timetable"), "")]}, {"steps": [("click", ("link", "More"), "")]},
+                                 {"steps": [("goto", None, f"{url}/times")]}, {"impossible": "x"}])
+    eng.act(f"On {url}/times open the timetable and say when the first one leaves", f"{url}/times", fallback=False)
+    assert "File | 199,7:01" in actor.seen[1] and "File | 100," in actor.seen[2] and "File | 110," not in actor.seen[2].partition("Something else")[0]
+    eng.close()

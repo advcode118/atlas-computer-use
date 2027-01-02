@@ -1998,6 +1998,7 @@ class Tab:
                 "size_bytes": size,
                 "sha256": digest[:16],
                 "url": str(getattr(dl, "url", "") or "")[:300],
+                "page": str(getattr(getattr(dl, "page", None), "url", "") or ""),  # where it was asked for
                 "lines": text.count("\n") + 1 if text else 0,
                 "truncated": len(text) > MAX_DOWNLOAD_PREVIEW_CHARS,
                 "preview": text[:MAX_DOWNLOAD_PREVIEW_CHARS],
@@ -2256,8 +2257,9 @@ class Tab:
         if self.dialogs:
             obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
         if self.downloads or self._coming or self._lost:
-            # its first lines come first: a long page is cut at the end, where the whole file stands
-            obs["text"] = "\n".join([*self._download_lines(6), obs.get("text") or "", *self._download_lines()])
+            # A long page is cut at the end. On the page that gave the file, the file is what matters; on a later one only its first lines come first
+            just = bool(self.downloads) and self.downloads[-1].get("page") == tab.url
+            obs["text"] = "\n".join([*self._download_lines(), obs.get("text") or ""] if just else [*self._download_lines(6), obs.get("text") or "", *self._download_lines()])
             obs["downloads"] = [
                 {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines")}
                 for d in self.downloads[-5:]
