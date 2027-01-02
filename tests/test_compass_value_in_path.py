@@ -35,3 +35,5 @@ def test_a_link_followed_before_does_not_excuse_it(to, other):
     assert not check_after(step, "https://a.example" + other, "", {"n": "215"}, True)
     chosen = step | {"target": {"role": "link", "name": "{name}", "near": ""}}  # the task picked the link: its page has its own number
     assert check_after(chosen, "https://a.example" + other, "", {"n": "215", "name": "Su Doku"}, True)
+    placed = step | {"after": {"url": "/found?q={n}&id=19"}}  # what was chosen before has a number of its own
+    assert check_after(placed, "https://a.example/found?q=215&id=27", "", {"n": "215"}, True) and not check_after(placed, "https://a.example/found?q=96&id=27", "", {"n": "215"}, True)

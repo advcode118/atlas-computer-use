@@ -1486,6 +1486,13 @@ def _holds_values(recorded: str, path: str, values: dict[str, str]) -> bool:
     return bool(re.fullmatch(rx.translate({v: chr(k) for k, v in ((k, ord(c)) for k, c in held.items())}), path, re.I))
 
 
+def _says_numbers(recorded: str, before: str, url: str, values: dict[str, str]) -> bool:
+    """Does ``url`` say each value with a number in it that ``recorded`` has and ``before``, the page it came from, has not?"""
+    even = lambda x: re.sub(r"[\s_-]+", "-", _decoded(x))  # noqa: E731
+    new = [_filled(m, values) for m in _PLACE.finditer(recorded) if m[0] not in before]
+    return all(re.search(_bounded(even(v)), even(_path_key(url))) for v in new if re.search(r"\d", v))
+
+
 def _taken(want: str, have: str) -> str:
     """``want`` with what stands in ``have`` where it takes anything (``{*}``), if the rest of that part agrees."""
     even = lambda x: re.sub(r"[\s_-]+", "-", x)  # noqa: E731
@@ -3776,8 +3783,8 @@ def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_fol
     if after.get("url"):
         named_by_task = chosen_by_task(step)
         # a link with a fixed name that led to the value's own page: no link followed before it says that page is right
-        if step.get("verb") == "click" and set(_PLACE.findall(after["url"])) - set(_PLACE.findall(str(step.get("before") or ""))):
-            ids_follow = False
+        if step.get("verb") == "click" and not named_by_task and ids_follow and not _says_numbers(after["url"], str(step.get("before") or ""), url, values):
+            return False
         if _path_matches(after["url"], url, values, ids_follow=ids_follow or named_by_task):
             return True
         # A search with one hit opens it, and its address holds that thing's number. Another one's is right only if the
