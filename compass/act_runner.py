@@ -4010,7 +4010,7 @@ class ActionRunner:
         params.update({n: v for n, v in self._given.items() if v not in params.values() and v in task})
         if not values:  # what was typed as the task says it, and the model did not name, is what another task would change
             typed = _params_from({"params": [{**x, "value": m[0]} for x in typed_values(task, recorded) if not fields.dates_in(x["value"]) and not fields.times_in(x["value"])  # days have gaps of their own
-                                             and (m := re.search(re.escape(x["value"]), task, re.I))]}, task)  # "CARAVAGGIO" typed for Caravaggio
+                                             and (m := re.search(rf"(?<!\w){re.escape(x['value'])}(?!\w)", re.sub(r"https?://\S+", " ", task), re.I))]}, task)  # "CARAVAGGIO" typed for Caravaggio
             new = {n: v for n, v in typed.items() if not any(_low(v) in _low(w) or _low(w) in _low(v) for w in params.values())}
             params |= {f"{n}_typed" if n in params else n: v for n, v in new.items()}
         where = lambda v: self._where(tab, v, task, {**(values or {}), **params})  # noqa: E731

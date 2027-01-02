@@ -1203,12 +1203,6 @@ def _strip_edge_punct(token: str) -> str:
     return token.lstrip("()[]{}\"' ,;:").rstrip("()[]{}\"'.,;:")
 
 
-def _main_title(v: str) -> str:
-    """"The Lady with the Veil" of "The Lady with the Veil. The Artist's Wife"; all of it where that is one word ("Mr. Bean's Holiday")."""
-    main = re.split(r"[.:;,!?](?= )| [(\u2013\u2014-]", v.strip())[0]
-    return main if " " in main else v.strip()
-
-
 # What a gap can ask for of its value besides the whole of it: "96" is typed for "U-96", "Kane" for "Harry Kane".
 AMOUNT = re.compile(r"\d+(?:[.,]\d+)? ?[^\W\d_]{1,5}")  # with its unit
 _PARTS: dict[str, Callable[[str], str]] = {
@@ -1225,7 +1219,6 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "initial": lambda v: v.strip()[:1],  # "S" in an index of letters, for "Sphynx"
     "last": lambda v: _strip_edge_punct((v.split() or [""])[-1]),
     "first": lambda v: _strip_edge_punct((v.split() or [""])[0]),
-    "title": _main_title,
     "count": counted,  # "82" for "82 kg"
     "joined": lambda v: v.replace(" ", "") if AMOUNT.fullmatch(v.strip()) else "",  # the "10km" of a list, for "10 km"
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
@@ -1258,7 +1251,7 @@ def part_of(typed: str, params: dict[str, str]) -> str:
         elif typed.isdigit() and _PARTS["digits"](v) == typed:
             got.append("{" + name + ":digits}")
         elif len(v.split()) > 1 and len(typed) > 2:
-            got += ["{" + name + ":" + k + "}" for k in ("last", "first", "title") if _low(_PARTS[k](v)) == _low(typed)][:1]
+            got += ["{" + name + ":" + k + "}" for k in ("last", "first") if _low(_PARTS[k](v)) == _low(typed)]
     return got[0] if len(got) == 1 else ""
 
 

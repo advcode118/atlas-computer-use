@@ -1,11 +1,10 @@
-"""What was typed as the task says it is a value of the task, also when the model named only the others, or typed only the main part of a title:
+"""What was typed as the task says it is a value of the task, also when the model named only the others:
 a route that keeps it searches for the first painting whatever is asked."""
 from __future__ import annotations
 
 import pytest
 
 from benchmarks.actions_v1 import fixture
-from compass.actions import fill_in, part_of
 from tests.test_compass_actions import Actor, _eng, shop  # noqa: F401
 
 pytestmark = pytest.mark.filterwarnings("ignore")
@@ -37,19 +36,13 @@ def test_the_author_the_model_did_not_name_is_typed_anew(tmp_path, shop, gallery
     eng.close()
 
 
-def test_the_main_part_of_a_title_is_that_part_of_the_next_one(tmp_path, shop, gallery):  # noqa: F811
-    eng = _eng(tmp_path, Actor([
-        {"steps": [("fill", ("textbox", "Title"), "The Lady with the Veil"), ("click", ("button", "Search"), "")]},
-        {"done": True, "answer": "54", "evidence": "Width: 54 cm", "params": {"title": "The Lady with the Veil. The Wife of the Painter"}}]))
-    assert _after(eng, shop, "The Lady with the Veil. The Wife of the Painter", "Roslin").learned
-    r = _after(eng, shop, "Breakfast under the Birch. From a Home", "Roslin")
-    assert r.ok and r.answer == "43" and r.model_calls == 0, (r.reason, r.metadata.get("trace"))
+def test_a_word_of_the_address_is_not_what_was_typed(tmp_path, shop, monkeypatch):  # noqa: F811
+    """ "CAR" was typed, and "/cars" has those letters too: a repeat typed "car", which that page reads as something else."""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/cars", ("Cars", "<h1>Cars</h1><form action=/cars><label>Kind <input name=q></label><button>Search</button></form><p id=o></p><script>"
+                        "const q=new URLSearchParams(location.search).get('q');if(q)o.textContent='Price: '+(q==='CAR'?100:200)</script>"))
+    eng = _eng(tmp_path, Actor([{"steps": [("fill", ("textbox", "Kind"), "CAR"), ("click", ("button", "Search"), "")]},
+                                {"done": True, "answer": "100", "evidence": "Price: 100", "params": {"maker": "Ford"}}]))
+    for _ in range(2):
+        r = eng.act(f"On {shop.url}/cars find the price of the CAR by Ford", f"{shop.url}/cars", fallback=False)
+        assert r.ok and r.answer == "100", (r.answer, r.reason)
     eng.close()
-
-
-def test_which_part_of_a_title():
-    assert part_of("Dune", {"book": "Dune: Messiah"}) == "{book:first}"
-    assert part_of("The Two Towers", {"book": "The Two Towers: Part Two"}) == "{book:title}"
-    assert part_of("The Two", {"book": "The Two Towers: Part Two"}) == ""
-    for title, main in (("Paris Street, Rainy Day", "Paris Street"), ("Mr. Bean's Holiday", "Mr. Bean's Holiday"), ("Plain Words", "Plain Words"), ("A Home (26 watercolours)", "A Home")):
-        assert fill_in("{t:title}", {"t": title}) == main
