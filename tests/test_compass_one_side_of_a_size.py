@@ -115,12 +115,9 @@ def test_two_different_pairs_with_same_numbers_are_not_unique(tmp_path, site, mo
         {"impossible": "x"},
         {"impossible": "x"},
     ]
-    eng, actor = _eng(tmp_path, turns)
+    eng, _ = _eng(tmp_path, turns)
     try:
         r = _go(eng, site, "how many mm are the longer sides of ISO and P405 together?", "/boards")
     finally:
         eng.close()
-    assert r.answer is None, (
-        f"accepted ambiguous sum {r.answer!r} despite two pairs (ISO+P405 and OLX+P405); "
-        f"evidence urls={[e.url for e in r.evidence]}, second_look_noted_line={[x for x in actor.claim.splitlines() if "noted on" in x]}"
-    )
+    assert r.answer is None, r.answer
