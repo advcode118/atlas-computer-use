@@ -217,6 +217,7 @@ MOST_DOUBTS = 3  # answers of one run that a second look found wrong
 TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
 TABLE_S = 45.0  # one that writes out a list takes longer
 SHORT_S = 8.0  # the same for the router and for reading a result: 98 of 100 of those take less than 6 s
+_EXAMPLE = re.compile(r"\((?:(?:for )?example|for instance|e\.\s?g\.|eg|such as|(?:in the )?form(?:at)?)(?!\w)[^()]*\)", re.I)
 ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth")
 READ_CHARS = 8000  # of the page's text
 COUNTS_S = 4.0  # and a number that runs up to its value, to get there
@@ -364,6 +365,11 @@ A_BEST = re.compile(r"\b(?:cheapest|dearest|priciest|lowest|highest|smallest|lar
 A_PICK = re.compile(
     r"\b(?:most|least|best|worst|top|max(?:imum)?|min(?:imum)?|runner-up|ranked|(?!(?:interest|request|forest|harvest|digest|contest|invest|suggest|(?:north|south)-?west)\b)\w{3,}est|"
     r"(?<!the )(?!(?:oth|rath)er\b)\w+er\b[^.?]* than)\b", re.I)
+
+
+def without_examples(task: str) -> str:
+    """The task without what it gives in brackets as an example of the form: "(for example, 15 April 1707)" is no date it asks about."""
+    return _EXAMPLE.sub(" ", task)
 
 
 def best_by_place(skill: dict, again: bool = False) -> bool:
@@ -1440,7 +1446,7 @@ class ActionRunner:
             said = [w if "same" in data or w == v else "" for v, w in ((v, as_written(v.removeprefix(n + "="), task)) for n, v in zip(params, said))]
         values = {n: v for n, v in zip(params, said) if v} if len(said) == len(params) else {}
         plain = lambda t, vals: set(re.findall(r"(?<![\w.])\d[\d.,]*\b", _URL_IN_TEXT.sub(" ", functools.reduce(  # noqa: E731
-            lambda x, v: x.replace(v, " "), sorted(vals, key=len, reverse=True), t))))
+            lambda x, v: x.replace(v, " "), sorted(vals, key=len, reverse=True), without_examples(t)))))
         other = plain(_GAP.sub(" ", pick["summary"]), []) != plain(task, values.values())  # "the LCM of 21 and 36" typed as it was
         if other or data.get("same") is False:
             notes["route_reject"] = "the route is for other numbers" if other else "the route reports something else"
@@ -2606,6 +2612,8 @@ class ActionRunner:
             # stood, there or in the row that says what the task names
             there = [tab.read_el(el)] if el and (exact or not only) else []
             there += [tab.read_beside(str(values.get(way["param"]) or ""), way)] if way else []
+            if way and alike and not exact and not there[-1]:
+                return None, "", ""  # two rows with that name say two things: the place where another one's row stood settles nothing
             if exact and spec.get("place"):
                 there.append(read_answer({**spec, "fresh": False}, line_under(spec["place"], text, values), values)[0])
             if way and (way.get("name") or only and spec.get("row")) and there[-1] and not exact:
@@ -3506,6 +3514,8 @@ class ActionRunner:
                     spec["nth"], spec["count"] = hits.index(idx), len(hits)
                 else:
                     spec["weak"] = True
+            if spec.get("name") and A_PICK.search(self._task) and len(tab.probe({k: v for k, v in spec.items() if k not in ("near", "cands", "nth", "count")}).get("idx") or []) > 1:
+                spec["alike"] = True  # the "history" of one of ten standards: that the task says the word does not tell which (see _learn)
             if spec.get("name") and tab.first_named(spec, idx):
                 spec["first_named"] = True  # kept only if the task names it (see _learn)
         except Exception:  # noqa: BLE001
@@ -4111,6 +4121,8 @@ class ActionRunner:
         answer = squash(str(data.get("answer") or ""))
         params = _params_from(data, task)
         params.update({n: v for n, v in self._given.items() if v not in params.values() and v in task})
+        asked = without_examples(task)
+        params = {n: v for n, v in params.items() if n in self._given or value_in(asked, {n: v}) or not value_in(task, {n: v})}
         if not params and not values:  # the model named none: what was typed as the task says it is what another task would change
             params = _params_from({"params": [x for x in typed_values(task, recorded) if not fields.dates_in(x["value"]) and not fields.times_in(x["value"])]}, task)  # days have gaps of their own
         where = lambda v: self._where(tab, v, task, {**(values or {}), **params})  # noqa: E731
@@ -4119,9 +4131,9 @@ class ActionRunner:
         for name, value in list(params.items()):  # "9 January 2027" of "5 to 9 January 2027" is no value of its own
             if name not in self._given and any(fields.span(d) and _low(value) in _low(d) and _low(value) != _low(d) for d in dates_in(task)):
                 del params[name]
-        for n, said in enumerate(d for d in dates_in(task) if not any(_low(d) in _low(v) for v in params.values())):
+        for n, said in enumerate(d for d in dates_in(asked) if not any(_low(d) in _low(v) for v in params.values())):
             params[f"date{n or ''}"] = said  # "tomorrow": what was typed for it is worked out again each time
-        for n, said in enumerate(t for t in times_in(task) if not any(_low(t) in _low(v) for v in params.values())):
+        for n, said in enumerate(t for t in times_in(asked) if not any(_low(t) in _low(v) for v in params.values())):
             params[f"time{n or ''}"] = said
         if not table and "title" not in params and answer and answer in evidence and (
                 title := title_beside({"kind": "pattern", "pre": templatize(evidence.partition(answer)[0], known_values := {**(values or {}), **params})}, task, known_values)):
@@ -4274,8 +4286,9 @@ class ActionRunner:
                         return False
                 else:
                     secret.add(name)
+            twins = False
             if target:
-                spot, within = target.pop("spot", None), target.pop("within", None)
+                spot, within, twins = target.pop("spot", None), target.pop("within", None), target.pop("alike", False)
                 gap = next((n for n, v in params.items() if within and _low(v) == _low(within)), "")
                 by_card = gap and "{" not in templatize(target.get("name") or "", params) and \
                     "{" not in templatize(target.get("near") or "", params)
@@ -4296,7 +4309,7 @@ class ActionRunner:
                 if not box:
                     target["name"] = short_in_name(target["name"], words, task)
                     if row["verb"] == "click" and "{" not in target["name"] and target["name"]:
-                        target["name"] = self._other_form(target["name"], words, (out.get("recorded") or [])[at + 1:])
+                        target["name"] = self._other_form(target["name"], words, (out.get("recorded") or [])[at + 1:], str(out.get("final_text") or ""))
                     letter = lone_letter(target["name"], task) if row["verb"] == "click" and not fixed and "letter" not in params else ""
                     if letter:
                         return self._learn(task, url, site, key, {**out, "params": {**(out.get("params") or {}), "letter": letter}},
@@ -4333,7 +4346,7 @@ class ActionRunner:
             }
             name = str((target or {}).get("name") or value)
             if (row["verb"] == "click" and target or row.get("linked")) and step["after"].get("url") and (
-                    A_PICK.search(task) and "{" not in name and _low(name) not in _low(task) or re.search(r"\bor\b", _NEITHER.sub(" ", task)) and not any(r["verb"] == "keep" for r in out["recorded"])):
+                    A_PICK.search(task) and "{" not in name and (_low(name) not in _low(task) or twins) or re.search(r"\bor\b", _NEITHER.sub(" ", task)) and not any(r["verb"] == "keep" for r in out["recorded"])):
                 step["of"] = row.get("_from")  # "the one with the most iron", from a list: another one may be it once that says something else
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}
@@ -4612,15 +4625,16 @@ class ActionRunner:
         return {**spec, "list": {**found, "rows": n, "said": said}}
 
     @staticmethod
-    def _other_form(name: str, params: dict[str, str], later: list[dict]) -> str:
+    def _other_form(name: str, params: dict[str, str], later: list[dict], page: str = "") -> str:
         """The gap for a link that writes a value of the task another way: "Ball, Albert" for Albert Ball, or the "S" of an
-        index of letters, when Sphynx is what was opened from there."""
+        index of letters, when Sphynx is what was opened from there or stands on the ``page`` that it led to."""
         got = [n for n, v in params.items() if _low(fill_in("{" + n + ":surname}", {n: v})) == _low(name)]
         kind = "surname"
         if len(name) == 1 and name.isalpha():
             kind = "initial"
-            got = [n for n, v in params.items() if len(v) > 2 and _low(v[:1]) == _low(name) and any(
-                r.get("verb") == "click" and _low((r.get("target") or {}).get("name")).startswith(_low(v)) for r in later)]
+            last = all(r.get("verb") in ("scroll", "wait", "keep") for r in later)
+            got = [n for n, v in params.items() if len(v) > 2 and _low(v[:1]) == _low(name) and (last and value_in(page, {n: v}) or any(
+                r.get("verb") == "click" and _low((r.get("target") or {}).get("name")).startswith(_low(v)) for r in later))]
         return "{" + got[0] + ":" + kind + "}" if len(got) == 1 else name
 
     # ---- when it does not work ----------------------------------------------------------------------------------------------
