@@ -1,0 +1,17 @@
+all          n= 50 right= 44 wrong= 0 unsure= 6 mean= 12.17s med=  8.83s p90= 24.25s $0.3070 calls=361
+first visit  n= 10 right=  9 wrong= 0 unsure= 1 mean= 12.97s med=  9.04s p90= 17.42s $0.0695 calls=79
+repeats      n= 40 right= 35 wrong= 0 unsure= 5 mean= 11.97s med=  8.83s p90= 24.25s $0.2375 calls=282
+exact        n= 10 right=  9 wrong= 0 unsure= 1 mean=  9.58s med=  6.25s p90= 17.68s $0.0328 calls=41
+same shape   n= 10 right=  8 wrong= 0 unsure= 2 mean= 13.84s med= 11.80s p90= 24.08s $0.0680 calls=87
+reworded     n= 10 right=  9 wrong= 0 unsure= 1 mean= 12.01s med=  8.38s p90= 15.93s $0.0657 calls=81
+related      n=0
+first visit: mean 3.38s of loading pages (3.2 pages), 9.59s without it
+repeats: mean 4.20s of loading pages (3.7 pages), 7.77s without it
+failure classes: first_step=5, late=1
+failure categories: discovery=5, replay=1
+  m6_nrhp_03 unsure unsure class=late failure=stuck at=8 None | want Moore and Thompson Paper Mill Complex | stopped after sending data: stuck
+  m8_olimex_01 unsure unsure class=first_step failure=stuck at=None None | want 198 | stopped after sending data: stuck
+  m8_olimex_02 unsure unsure class=first_step failure=stuck at=None None | want 198 | stopped after sending data: stuck
+  m8_olimex_03 unsure unsure class=first_step failure=stuck at=None None | want 174 | stopped after sending data: stuck
+  m8_olimex_04 unsure unsure class=first_step failure=stuck at=None None | want 162 | stopped after sending data: stuck
+  m10_pvwatts_05 unsure unsure class=first_step failure=stuck at=None None | want 261 | stopped after sending data: stuck

@@ -30,6 +30,9 @@ December, not on today's main.
   tasks 14 of 25 against its 25. Repeats 1.8x as fast, no cheaper; 5 of 40 needed no model; 2 wrong answers.
 - **On DeepSeek (set 29, 1 Jan, in no total):** ordinary tasks 25 of 25 right, as many as Browser Use, 2.5x as fast and at half the cost;
   hard tasks 19 of 25 against its 25, at twice the cost. Repeats 1.8x as fast, 1.4x dearer; 6 of 40 needed no model; 1 wrong answer.
+- **On DeepSeek (set 30, 2 Jan, in no total):** ordinary tasks 25 of 25 right, as many as Browser Use, 1.2x as fast, 1.4x dearer;
+  hard tasks 19 of 25 against its 25, 1.5x as fast at the same cost. Repeats 1.4x as fast, no cheaper; 7 of 40 needed no model;
+  no wrong answer.
 
 ## How to measure
 - G1 to G6: `python tools/goals.py`. Free, a second or two, reads stored results. New numbers need a new blind

@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0",
+  "captured_utc": "2027-01-02T07:30:05.415533+00:00",
+  "benchmark": "actions_v1",
+  "git_commit": "fff92efb1bd4a1d9e35c7d5faabb40057b1d30cc",
+  "git_branch": "compass/blind-set-30",
+  "working_tree_dirty": false,
+  "working_tree_fingerprint": "e7c75d7c68680556ee5e35be87344ae7077b50dce63f94142d31c87c353b9f31",
+  "dirty_file_count": 0,
+  "dirty_files": [],
+  "dependency_versions": {
+    "compass-browser": "1.0.0",
+    "playwright": "1.64.1",
+    "browser-use": "1.0.12",
+    "httpx": "0.28.1",
+    "openai": "3.49.0",
+    "beautifulsoup4": "4.15.0",
+    "lxml": "6.2.1",
+    "pydantic": "2.14.3",
+    "mcp": "2.3.0",
+    "pytest": "9.2.0"
+  },
+  "browser_version": "chromium-1248",
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+  "effort": "medium",
+  "workload_path": "benchmarks/actions_v1/tasks_v30.json",
+  "workload_hash": "e1e510d9998abcf01c888542719f2df6c5c8f08b4f415a14796db22f666e7bbc",
+  "grader_path": "C:\\Users\\epicd\\.t3\\worktrees\\computeruseoptimisation\\match\\benchmarks\\actions_v1\\run.py",
+  "grader_paths": [
+    "C:\\Users\\epicd\\.t3\\worktrees\\computeruseoptimisation\\match\\benchmarks\\actions_v1\\run.py"
+  ],
+  "grader_version": "f576f64123ee91c504970461f82a427cde60a112d4b4a65e8269398c86758e5a",
+  "grader_hashes": {
+    "benchmarks/actions_v1/run.py": "f576f64123ee91c504970461f82a427cde60a112d4b4a65e8269398c86758e5a"
+  },
+  "configuration": {
+    "label": "deepseek30",
+    "set": "blind",
+    "arm": "browser_use",
+    "families": "",
+    "workers": 3
+  },
+  "execution_budgets": {
+    "cap_usd": 6.0,
+    "timeout_s": 180,
+    "max_steps": 30
+  },
+  "environment": {
+    "os": "nt",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python_version": "3.14.5",
+    "cpu_count": 20
+  },
+  "evidence_hashes": {
+    "count": 1,
+    "bundle_sha256": "c45c492f6f86ff0c5f759bf2c9f3fd6b8db8fcfd6e3cdb04ef7fc33abdf0147e",
+    "files": {
+      "rows.jsonl": "55cf9e4480733f7f1e60a9e5ae077c386a1a7593136b021294ab1fa1689a8e09"
+    }
+  },
+  "expected_task_count": 50,
+  "completed_rows": 50,
+  "spent_usd": 0.28147
+}
