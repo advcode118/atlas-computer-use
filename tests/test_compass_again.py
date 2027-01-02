@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import json
+from unittest import mock
 
 import pytest
 
 from benchmarks.actions_v1 import fixture
+from compass.act_runner import ActionRunner
 from compass.browser_use import FallbackOutcome
 from compass.spend import AuthenticationError, BudgetExceeded
 from tests.test_compass_actions import Actor, _eng
@@ -350,3 +352,80 @@ def test_failed_asks_repeat_does_not_hide_sent_data_or_bypass_deed_gate(tmp_path
     assert not handed and "after sending data" in (r.reason or ""), (
         f"POST was sent during failed again.repeat, yet handed={handed!r}, status={r.status!r}, answer={r.answer!r}, reason={r.reason!r}"
     )
+
+
+def _setup_bristol(monkeypatch):
+    monkeypatch.setitem(
+        fixture.EXTRA_PAGES,
+        "/b/bristol",
+        ("Bristol", f"<h1>Bristol</h1><button onclick=\"{LOOKS_UP}\">Show</button><p id=o>-</p><a href=/branches>All branches</a>"),
+    )
+    turns = _smaller()
+    turns.insert(1, {"steps": [CLICK("Show", "button")]})
+    actor = Actor(turns)
+    actor.asks_for = "answer"
+    return actor
+
+
+def test_auth_error_on_cold_turn0_after_failed_asks_repeat_still_says_data_was_sent(tmp_path, branches, monkeypatch):  # noqa: F811
+    actor = _setup_bristol(monkeypatch)
+    fail_auth = False
+    play = actor.__call__
+
+    def complete(**kw):
+        if fail_auth:
+            raise AuthenticationError("OpenAI HTTP 401: key revoked")
+        return play(**kw)
+
+    eng = _eng(tmp_path, complete)
+    try:
+        assert _go(eng, branches, SAY).answer == "7" and len(branches.writes) == 1
+        monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/oxford", ("Oxford", "<h1>Oxford</h1><p>Stock: 8</p>"))
+        fail_auth = True
+        writes_before = len(branches.writes)
+        r = _go(eng, branches, SAY)
+    finally:
+        eng.close()
+    sent_on_visit2 = len(branches.writes) - writes_before
+    if sent_on_visit2:
+        assert r.status == "unsure" and "after sending data" in (r.reason or ""), (
+            f"visit 2 sent {sent_on_visit2} POST(s), yet returned status={r.status!r}, reason={r.reason!r}"
+        )
+
+
+def test_open_error_after_failed_asks_repeat_does_not_bypass_sent_before_gate(tmp_path, branches, monkeypatch):  # noqa: F811
+    actor = _setup_bristol(monkeypatch)
+    eng = _eng(tmp_path, actor)
+    try:
+        assert _go(eng, branches, SAY).answer == "7" and len(branches.writes) == 1
+        monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/oxford", ("Oxford", "<h1>Oxford</h1><p>Stock: 8</p>"))
+        actor.asks_for = "deed"
+        writes_before = len(branches.writes)
+        handed = []
+        real_open = ActionRunner._open
+        calls = [0]
+
+        def flaky_open(self, web, url):
+            calls[0] += 1
+            if calls[0] == 2:
+                raise RuntimeError("connection reset on reopen")
+            return real_open(self, web, url)
+
+        with mock.patch.object(ActionRunner, "_open", flaky_open):
+            r = eng.act(
+                f"On {branches.url}/branches {SAY}",
+                f"{branches.url}/branches",
+                commit_approved=True,
+                fallback=True,
+                fallback_runner=lambda task, url, **k: (
+                    handed.append(task),
+                    FallbackOutcome(ok=True, answer="wrong", visited_urls=[], final_url=url, elapsed_s=0.1, model_calls=1, usd=0.0),
+                )[1],
+            )
+    finally:
+        eng.close()
+    sent_on_visit2 = len(branches.writes) - writes_before
+    if sent_on_visit2:
+        assert not handed and "after sending data" in (r.reason or ""), (
+            f"visit 2 sent {sent_on_visit2} POST(s), yet bypassed _sent_before: handed={handed!r}, status={r.status!r}, reason={r.reason!r}"
+        )

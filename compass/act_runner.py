@@ -1139,7 +1139,8 @@ class ActionRunner:
                     trace.outcome, notes["route"] = "done", "exact"
                     ev = [PageEvidence(url=self._url(tab), title="", status=200, opened_with="replay", snippet=got[1][:240], captured_at=time.time())]
                     return result("verified", "action_exact_replay", answer=got[0], trace=trace, evidence=ev, reused=True)
-                self._sent_before = tab is not None and bool(tab.did or not set(trace.sent) <= set(tab.sent))
+                if tab is not None and (tab.did or not set(trace.sent) <= set(tab.sent)):  # nobody else starts the task a third time
+                    self._sent_before, fallback, notes["no_fallback"] = True, False, "a repeat had already sent data" + (f": {tab.did[0]}" if tab.did else "")
                 notes["replay_failed"] = {"at": sum(x["verb"] != "look" for x in trace.steps), "why": trace.steps[-1]["check"] if trace.steps else "page_changed"}
                 if tab is not None:
                     tab.close()
@@ -1278,7 +1279,7 @@ class ActionRunner:
                 notes["open_error"] = str(exc)[:300]
                 trace.turn(turn=-1, error=str(exc)[:200])
                 return self._fallback_or_fail(task, url, trace, fallback, fallback_runner, meter, deadline, notes, result,
-                                              reason=f"could not open the start page: {not_opened(exc)}")
+                                              reason=f"could not open the start page{' after sending data' if self._sent_before else ''}: {not_opened(exc)}")
             if gone := ended():
                 return gone
             out = self._cold(tab, task, url, trace, meter, deadline, like=like)
@@ -2913,7 +2914,7 @@ class ActionRunner:
             except BudgetExceeded:
                 raise
             except Exception as exc:  # noqa: BLE001
-                if isinstance(exc, AuthenticationError) and not tab.sent:  # else the result has to say that something was sent
+                if isinstance(exc, AuthenticationError) and not tab.sent and not self._sent_before:  # else the result has to say that something was sent
                     raise
                 trace.record_phase("model", time.monotonic() - t0)
                 trace.failure = "timeout" if isinstance(exc, TimeoutError) else "model_error"
