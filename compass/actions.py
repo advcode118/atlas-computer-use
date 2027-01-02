@@ -2746,6 +2746,7 @@ class Tab:
             s._web._allowed(to)
             if (getattr(s._web, "_state", None) or getattr(s._web, "basic", None)) and site_of(to) != site_of(self.start_url):
                 raise PageError("signed in, only addresses on this site can be opened")
+            opens.clear()  # it comes in this tab
             s._tab.goto(to, wait_until="domcontentloaded", timeout=25000)
 
         def work(tab):
@@ -3073,7 +3074,7 @@ class Tab:
                 over = loc.evaluate(OVER_JS)
                 if over:
                     raise PageError(f"covered by {over!r}: close that first") from None
-            to = loc.evaluate(behind)
+            to = loc.evaluate("e => (e.closest('a[href]') || {}).href || ''")  # also of one for a new tab
             within = to.partition("#")[0] == before.partition("#")[0] and "#" in to
             if within and not loc.is_visible():
                 raise PageError("this link is hidden and only jumps within the page") from None
