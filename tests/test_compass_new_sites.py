@@ -338,9 +338,40 @@ def test_a_click_on_an_arrow_without_a_name_says_what_it_did(tmp_path, site, mon
     eng.close()
 
 
-@pytest.mark.parametrize("part, line, there", [("9", "S60.9 Contusion", False), ("9", "0.9 m", False), ("12", "$12.50", False), ("12", "12.50, or 12 each", True), ("0.9", "0.9 m", True),
+@pytest.mark.parametrize("part, line, there", [("9", "S60.9 Contusion", False), ("9", "0.9 m", False), ("12", "$12.50", False), ("12", "12.50, or 12 each", True), ("25", "$25.00", True), ("0.9", "0.9 m", True),
                                                ("2005", "27.5.2005", True), ("27", "27.5.2005", True), ("1", "1. Oslo", True), ("9", "There are 9.", True), ("500", "Rs.500", True)])
 def test_a_piece_of_a_decimal_proves_nothing(part, line, there):
     """A count of 9 that the model had made itself passed as read, for the page said "S60.9"."""
     from compass.actions import whole_at
     assert (whole_at(part, line) >= 0) == there
+
+
+PORTS = {"EGLL": ("London Heathrow", "83"), "RJTT": ("Tokyo Haneda", "35"), "WSSS": ("Singapore Changi", "22")}
+
+
+@pytest.mark.parametrize("more, calls", [("", 0), ("<tr><td>RJTT <a href=/port/Singapore>Haneda Heliport</a></td></tr>", None), ("<tr><td>RJTT-2 <a href=/port/Singapore>Haneda Heliport</a></td></tr>", 0)])
+def test_a_link_in_the_row_of_the_value_has_another_name_for_another_value(tmp_path, site, monkeypatch, more, calls):  # noqa: F811
+    """"London Heathrow" was the link in the row of EGLL; for RJTT it is the one in the row of RJTT, if there is only one."""
+    for code, (name, feet) in PORTS.items():
+        monkeypatch.setitem(fixture.EXTRA_PAGES, f"/port/{name.split()[0]}", (name, f"<h1>{name}</h1><p>Elevation: {feet} ft</p>"))
+    rows = "".join(f"<tr><td>{code} <a href=/port/{name.split()[0]}>{name}</a></td></tr>" for code, (name, _) in PORTS.items())
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/ports", ("Airports", f"<h1>Airports</h1><table>{rows}</table>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "London Heathrow"), "")], "params": {"code": "EGLL"}}, {"done": True, "answer": "83", "evidence": "Elevation: 83 ft"}])
+    r = _go(eng, site, "open the airport with code EGLL and give its elevation in ft", "/ports")
+    assert r.answer == "83" and r.learned, r.metadata
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/ports", ("Airports", f"<h1>Airports</h1><table>{rows}{more}</table>"))
+    seen, actor.turns = len(actor.seen), [{"impossible": "x"}] * 4
+    r = _go(eng, site, "open the airport with code RJTT and give its elevation in ft", "/ports")
+    assert (r.answer, r.model_calls) == ("35", 0) if calls == 0 else r.answer != "22" and len(actor.seen) > seen, (r.answer, r.model_calls, r.reason, r.metadata)
+    eng.close()
+
+
+def test_a_number_joined_to_letters_does_not_lose_the_link(tmp_path, site, monkeypatch):  # noqa: F811
+    """The task and the link both say "ATSAMD51". The route asked for a link with a "51" of its own, so it never found its own link again."""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/boards", ("Boards", "<h1>Boards</h1><a href=/b/1>Metro M4 feat. ATSAMD51</a> <a href=/b/2>Metro M4 feat. ATSAMD21</a>"))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/1", ("Metro", "<h1>Metro M4</h1><p>Weight: 20.6 g</p>"))
+    eng, _ = _eng(tmp_path, [{"steps": [("click", ("link", "Metro M4 feat. ATSAMD51"), "")], "params": {"board": "Metro M4"}}, {"done": True, "answer": "20.6", "evidence": "Weight: 20.6 g"}])
+    for calls in (3, 0):
+        r = _go(eng, site, "open the Metro M4 (featuring ATSAMD51, not the ATSAMD21) and give its weight in g", "/boards")
+        assert (r.answer, r.model_calls) == ("20.6", calls), (r.reason, r.metadata)
+    eng.close()

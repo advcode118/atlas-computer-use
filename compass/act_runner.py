@@ -1658,6 +1658,10 @@ class ActionRunner:
                                                    ids_follow=follow, landed=landed, prev=steps[i - 1] if i else None,
                                                    cleared=False)
                             ok, why, info = do(step)
+                            if not ok and why == "target_missing" and (it := self._in_its_row(leg_tab, steps[i], values)):
+                                step = it
+                                ok, why, info = do(step)
+                                info["how"] = "in the row of the value"
                             if not ok and why in ("target_missing", "target_ambiguous") and who and is_final and pick and (
                                     it := pick(leg_tab, steps[i], values)):
                                 step = it
@@ -1958,6 +1962,10 @@ class ActionRunner:
                                            cleared=bool(step.get("commits")))  # yes was said to these before the start
                     try:
                         ok, why, info = do(step, on_miss=pick_miss)
+                        if not ok and why == "target_missing" and (it := self._in_its_row(tab, skill["steps"][i], values)):
+                            step = it
+                            ok, why, info = do(step)
+                            info["how"] = "in the row of the value"
                         if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits"):
                             pick_consumed = True
                             it = pick(tab, skill["steps"][i], values)
@@ -2142,6 +2150,21 @@ class ActionRunner:
         t = step.get("target") or {}
         gaps = dict.fromkeys(re.findall(r"\{(\w+)\}", str(t.get("name") or ""))) if step["verb"] == "click" else {}
         return " | ".join(_low(values.get(n)) for n in gaps) if all(values.get(n) for n in gaps) else ""
+
+    def _in_its_row(self, tab: Tab, step: dict, values: dict[str, str]) -> dict | None:
+        """The step on the link in the row of the task's value: "London Heathrow" stood in the row "EGLL LHR London Heathrow ...", so for RJTT it is
+        "Tokyo Haneda" in "RJTT HND Tokyo Haneda ...". Only when one link alone stands in a row that begins as that one did."""
+        t = step.get("target") or {}
+        name, near = _low(t.get("name")), str(t.get("near") or "")
+        lead = re.match(r"([^{}]*)\{(\w+)\}(?!\w)", near)
+        value = squash(values.get(lead[2]) or "") if lead else ""
+        if step["verb"] != "click" or step.get("commits") or step.get("sends") or t.get("role") != "link" or len(value) < 2 or not name or "{" in name or name not in _low(near):
+            return None
+        begins = _low(lead[1] + value)
+        its = [e for e in tab.observe().get("els") or [] if e.get("role") == "link" and re.match(re.escape(begins) + r"(?!\w|[-./]\w)", _low(e.get("near")))
+               and _low(e.get("name")) not in ("", _low(value)) and _low(e.get("name")) in _low(e.get("near"))]
+        target = self._spec(tab, its[0], its[0]["i"]) if len(its) == 1 else {"weak": True}
+        return None if target.get("weak") else self.picked_step(step, target, values)
 
     @staticmethod
     def _pick_payload(task: str, step: dict, values: dict[str, str], obs: dict[str, Any]) -> tuple[list[tuple[int, dict]], str]:

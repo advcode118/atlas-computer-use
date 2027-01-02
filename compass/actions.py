@@ -398,7 +398,7 @@ const findAny = (spec) => {
   return [[], 'none']; };
 // "the 2025 report": a number that the task itself says, and the saved name too, is not one of the things that may differ
 const findAll = (spec) => { const [hit, how] = findAny(spec);
-  return ['address', 'menu'].includes(how) || hit.every(e => (spec.must || []).every(v => holds(nameOf(e), v))) ? [hit, how] : [[], 'none']; };
+  return ['address', 'menu'].includes(how) || hit.every(e => (spec.must || []).every(v => new RegExp('(?<!\\d)' + v.replace('.', '\\.') + '(?!\\d)').test(nameOf(e)))) ? [hit, how] : [[], 'none']; };
 """
 
 OBSERVE_JS = "([start, words, mark = true]) => {" + _PRELUDE + r"""
@@ -4233,7 +4233,7 @@ def whole_at(part: str, line: str) -> int:
         if not (part[0].isdigit() and re.search(r"\d,?$" if group else r"\d$", before)) and \
                 not (part[-1].isdigit() and re.match(r"\d|,\d{3}(?!\d)", after)) and \
                 not (part.isdigit() and (re.search(r"(?<![\d.])\d+\.$", before) and not re.match(r"\.\d", after) or  # "9" in "0.9 m" or "S60.9", not in "27.9.2005"
-                                         re.match(r"\.\d+(?!\.?\d)", after) and not re.search(r"\d\.$", before))):
+                                         re.match(r"\.(?!0+(?!\d))\d+(?!\.?\d)", after) and not re.search(r"\d\.$", before))):
             return at
         at = line.find(part, at + 1)
     return -1
