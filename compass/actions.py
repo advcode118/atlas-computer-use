@@ -4137,15 +4137,43 @@ COVERABLE = ("click", "press", "fill", "choose", "check", "uncheck")  # what a c
 NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, where nothing else is numbered
 
 
+BROUGHT = "brought what the next step needs"  # how such a step passed: from there on the answer is read by the model
+RESTED_S = 1.0  # so long nothing may have changed: what was typed may still be looked up while the button of the next step is there
+
+
+def listed_for_another(steps: list[dict], i: int) -> bool:
+    """Was what step ``i`` showed only a list for the value typed before it (Rembrandt's paintings, which came in while "Filters"
+    was opened)? For another value it never shows again; then the next step says whether the route can go on. Not whether the page is about
+    the new value: "No Vermeer here, see our favourites" has the same buttons. So no saved answer is read after it."""
+    step, after = steps[i], steps[i].get("after") or {}
+    nxt = steps[i + 1] if i + 1 < len(steps) else {}
+    return step["verb"] in ("click", "press") and bool(after.get("appear")) and not after.get("url") and \
+        any(s["verb"] in ("fill", "choose") for s in steps[:i]) and \
+        nxt.get("verb") in ("click", "check", "choose", "fill") and bool((nxt.get("target") or {}).get("name")) and \
+        not any(s.get(k) for s in (step, nxt) for k in ("sends", "commits", "asks"))
+
+
+def brings(tab: Tab, step: dict, then: dict, values: dict[str, str], before_text: str, text: str) -> bool:
+    """Is what the next step needs on the page now, and was it not there before? If the saved list named a value of the task,
+    something new must name it as well: every product's page has an "Add to cart"."""
+    name = _low(fill_in(then["target"]["name"], values))
+    new = {_low(x) for x in _lines(text)} - {_low(x) for x in _lines(before_text)}
+    named = {n: str(values.get(n) or "") for n in re.findall(r"\{(\w+)(?::\w+)?\}", " ".join(step["after"]["appear"]))}
+    bare = lambda x: "".join(c for c in unicodedata.normalize("NFKD", x) if not unicodedata.combining(c))  # noqa: E731  # "Cezanne" is Cézanne
+    return bool(name) and name in new and all(v and any(value_in(bare(x), {n: bare(v)}) for x in new if not x.startswith('box "')) for n, v in named.items()) and \
+        bool(tab.resolve(fill_in(then["target"], values)).get("ok"))
+
+
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
              prev: dict | None = None, cleared: bool = False,
-             on_miss: Callable[[Tab, dict], None] | None = None) -> tuple[bool, str, dict]:
+             on_miss: Callable[[Tab, dict], None] | None = None, then: dict | None = None) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
 
     ``branches``: the same step as saved in other routes, with other outcomes (a wrong password lands somewhere else
     than a right one). When the page shows one of those outcomes instead, ``info["branch"]`` says which.
     ``landed``: the page a link was last followed to, as recorded and as it is now. ``prev``: the step before this one.
+    ``then``: the step after this one, given when what this one showed was a list for the value typed first.
     """
     verb = step["verb"]
     info: dict[str, Any] = {}
@@ -4282,6 +4310,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         banner = verb == "click" and not chosen_by_task(step) and not step["after"].get("url") and bool(
             DISMISS.search(str((step.get("target") or {}).get("name") or "")))
 
+        rest: list[Any] = ["", time.monotonic()]  # the text of the page, and since when
+
         def landed(u: str, t: str) -> bool:
             if check_after(step, u, t, values, ids_follow, before_text):
                 hit.append(-1)
@@ -4293,6 +4323,11 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                 if check_after(b, u, t, values, ids_follow, before_text):
                     hit.append(j)
                     return True
+            if then and t != rest[0]:
+                rest[:] = t, time.monotonic()
+            elif then and time.monotonic() - rest[1] >= RESTED_S and not tab.loading() and brings(tab, step, then, values, before_text, t):
+                info["how"] = BROUGHT
+                return True
             # a banner is dealt with once its button is gone: what shows then may be another advert each time
             return banner and not tab.resolve(spec).get("ok")
         # Enter in a box that offers as one types does nothing until its offers are in: once more, then
