@@ -306,6 +306,9 @@ def _marks_for(lines: list[str], params: dict[str, str], secrets_: set[str], ans
     return list(dict.fromkeys(out))
 
 
+_NEITHER = re.compile(r"\b(?:without|no|not|omit(?:ting)?|exclud(?:e|ing)|leav(?:e|ing) out)(?: (?:the|an?|any))?(?: [^\s,.;:?!]+){1,3}?,? or\b", re.I)  # "no commas or units" leaves nothing to choose
+
+
 def straight_there(steps: list[dict], start_url: str) -> list[dict]:
     """Leave out a search that came to nothing: when the model then went to an address made of the same values, that
     address is all the route needs. Only typing, waiting and closing banners before it may go, and nothing that sent."""
@@ -2092,6 +2095,9 @@ class ActionRunner:
         tab.other_row = False
         first: tuple | None = None  # "0 cars" where there were 17: it may still be counting
         most = time.monotonic() + COUNTS_S
+        # another question on a page that was opened for it: code has nothing to look for there, and waits only until the model has read it
+        unread = spec.get("kind") == "fact" and not spec.get("names") and bool(skill["steps"] and (skill["steps"][-1].get("after") or {}).get("url"))
+        read = lambda t: unread and bool(self._early) and self._early[-1][0][2][1] == t and self._early[-1][1].done()  # noqa: E731
         while True:
             moves = False  # a script is still writing the number
             text = tab.state()[1]
@@ -2130,7 +2136,7 @@ class ActionRunner:
             if exact and not tab.loading() and all((c["answer"].get("page") or here) != here for c in cands):
                 break  # nothing more is coming that makes it the page it was
             still = early and (lambda u, t: early(tab, self._repair_hint(skill, trace, "answer_missing", tab), u, t))
-            if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic(), still=still):  # noqa: B023
+            if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text or read(t), end - time.monotonic(), still=still) or read(text) and tab.state()[1] == text:  # noqa: B023
                 break
         if first:
             return first
@@ -4198,7 +4204,7 @@ class ActionRunner:
                         target["nth"], target["count"] = spot
                 if target.get("weak"):
                     return False  # a step we could not pin to one element would replay unreliably
-                target["name"] = templatize(target.get("name") or "", words)
+                target["name"] = parts.get(target.get("name") or "") if not box and ":end}" in parts.get(target.get("name") or "", "") else templatize(target.get("name") or "", words)
                 target["near"] = units.get(target.get("near") or "") or templatize(target.get("near") or "", words)
                 if box and (unit := [n for n, v in words.items() if fill_in("{" + n + ":one}", {n: _low(v)}) == _low(target["name"]) != ""]) and len(unit) == 1:
                     target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, {"unit": target["name"]})]
@@ -4244,7 +4250,7 @@ class ActionRunner:
             }
             name = str((target or {}).get("name") or value)
             if (row["verb"] == "click" and target or row.get("linked")) and step["after"].get("url") and (
-                    A_PICK.search(task) and "{" not in name and _low(name) not in _low(task) or re.search(r"\bor\b", task) and not any(r["verb"] == "keep" for r in out["recorded"])):
+                    A_PICK.search(task) and "{" not in name and _low(name) not in _low(task) or re.search(r"\bor\b", _NEITHER.sub(" ", task)) and not any(r["verb"] == "keep" for r in out["recorded"])):
                 step["of"] = row.get("_from")  # "the one with the most iron", from a list: another one may be it once that says something else
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}
