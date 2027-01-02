@@ -2921,6 +2921,9 @@ class Tab:
                     seen = at.locator("visible=true")  # a closed list may say it first
                     (seen if seen.count() else at).first.scroll_into_view_if_needed(timeout=4000)
             elif verb == "back":
+                if tab.evaluate("history.length") < 2:
+                    here = self._pages(tab)
+                    raise PageError("this tab has no page before this one" + ("; the page that opened it is in another tab: switch_tab" if len(here) > 1 else ""))
                 tab.go_back(wait_until="domcontentloaded", timeout=15000)
             elif verb in ("switch_tab", "close_tab"):
                 pages = self._pages(tab)
@@ -3626,7 +3629,7 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
     for i, x in enumerate(low):
         for tok in set(re.findall(r"[^\W_]{4,}", x)):
             for w in words:
-                if tok.startswith(w) or w.startswith(tok):
+                if tok.startswith(w) or w.startswith(tok) and len(w) - len(tok) <= len(tok) - 3:  # "award" of "awards", but no "name" of "namespace"
                     said.setdefault(w, []).append(i)
     worth: dict[int, float] = {}
     for hits in said.values():
@@ -3647,8 +3650,12 @@ def excerpt(text: str, words: list[str], most: int, screen: list[str] | None = N
                 part = add(i, part)
             seen_to += len(x) + 1
     elif at:  # from the first to the last line known to be on the screen
-        part = more // 2
-        for i in range(min(at), max(at) + 1):
+        part, best = more // 2, max(range(min(at), max(at) + 1), key=lambda n: worth.get(n, 0.0))
+        size = [min(600, len(x)) for x in low]
+        first = min(at)
+        while sum(size[first:best + 1]) > part // 2 and first < best:  # a screen of long lines: the one that speaks of the task, and what is around it
+            first += 1
+        for i in range(first, max(at) + 1):
             if part <= 0:
                 break
             part = add(i, part)
