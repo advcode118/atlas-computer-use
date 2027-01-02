@@ -8,6 +8,7 @@ import pytest
 from benchmarks.actions_v1 import fixture
 from compass.actions import no_deed
 from compass.browser_use import FallbackOutcome
+from compass.spend import AuthenticationError, BudgetExceeded
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_several import shop  # noqa: F401
 
@@ -156,3 +157,62 @@ def test_in_a_session_another_browser_does_not_know_what_was_done(tmp_path, shop
         r = live.act("What is the total now?", fallback=True, fallback_runner=lambda *a, **kw: pytest.fail("another browser has another basket"))
     eng.close()
     assert len(shop.writes) == 1 and "after sending data" in r.reason
+
+
+def test_a_refused_key_still_says_that_something_was_sent(tmp_path, shop, monkeypatch):  # noqa: F811
+    class RefusedAfterSend(Actor):
+        def __call__(self, **kw):
+            if self.calls:
+                raise AuthenticationError("OpenAI HTTP 401: no such key")
+            return super().__call__(**kw)
+
+    monkeypatch.setitem(
+        fixture.EXTRA_PAGES,
+        "/kit",
+        ("Kit", "<h1>Kit</h1><button onclick=\"fetch('/order',{method:'POST'}).then(()=>o.textContent='Thanks')\">Add to basket</button><p id=o></p>"),
+    )
+    eng = _eng(tmp_path, RefusedAfterSend([CLICK("button", "Add to basket")]))
+    try:
+        r = eng.act(
+            f"On {shop.url}/kit what is the total?",
+            f"{shop.url}/kit",
+            commit_approved=True,
+            fallback=True,
+            fallback_runner=lambda *a, **kw: pytest.fail("must not hand over after auth error"),
+        )
+    finally:
+        eng.close()
+    assert len(shop.writes) == 1 and r.answer is None
+    assert r.status == "unsure", f"got status={r.status!r}, reason={r.reason!r}, meta={r.metadata!r}"
+    assert "after sending data" in (r.reason or ""), f"sent warning dropped: reason={r.reason!r}"
+    assert "no_fallback" in (r.metadata or {}), f"no_fallback metadata dropped: {r.metadata!r}"
+
+
+def test_no_money_for_the_question_still_says_that_something_was_sent(tmp_path, shop, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(
+        fixture.EXTRA_PAGES,
+        "/bills",
+        ("Bills", "<h1>Bills</h1><form action=/p method=post><button>Search</button></form>"),
+    )
+    actor = Actor([CLICK("button", "Search"), OVER, OVER, OVER])
+    play = actor.__call__
+
+    def complete(**kw):
+        if kw.get("tag") == "act_deed":
+            raise BudgetExceeded("budget exhausted on act_deed")
+        return play(**kw)
+
+    eng = _eng(tmp_path, complete)
+    try:
+        r = eng.act(
+            f"On {shop.url}/bills how many days did the longest bill take?",
+            f"{shop.url}/bills",
+            commit_approved=True,
+            fallback=True,
+            fallback_runner=lambda *a, **kw: FallbackOutcome(ok=True, answer="245", visited_urls=[], final_url="", elapsed_s=0.1, model_calls=1, usd=0.0),
+        )
+    finally:
+        eng.close()
+    assert len(shop.writes) == 1 and r.answer is None
+    assert r.status == "unsure", f"got status={r.status!r}, reason={r.reason!r}, meta={r.metadata!r}"
+    assert "after sending data" in (r.reason or ""), f"sent warning dropped: reason={r.reason!r}"
