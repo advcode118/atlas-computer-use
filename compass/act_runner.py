@@ -1218,7 +1218,7 @@ class ActionRunner:
                                      like=self._plan(rest, ["?"] + [""] * len(rest[1:]), task),
                                      hint=self._repair_hint(skill, trace, why, tab),
                                      read_first=len(prefix) == len(skill["steps"]) and bool(prefix or how == "exact"),
-                                     fresh_if_unread=why == "answer_missing", other_asked=how == "related" and bool(notes.get("route_reject")))
+                                     fresh_if_unread=why == "answer_missing", other_asked=skill["summary"] if how == "related" and notes.get("route_reject") else "")
                     if out["ok"]:
                         # the page changed under the route: replace it. The route worked but led elsewhere (a wrong
                         # password, an empty result): that is another branch, kept beside the first. So is a way round for
@@ -2632,7 +2632,7 @@ class ActionRunner:
             tab.noted = []  # the next task in this tab starts with none
 
     def _drive(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
-               values: dict | None = None, hint: str = "", read_first: bool = False, fresh_if_unread: bool = False, other_asked: bool = False,
+               values: dict | None = None, hint: str = "", read_first: bool = False, fresh_if_unread: bool = False, other_asked: str = "",
                like: dict | None = None) -> dict[str, Any]:
         self._task, tab.words, tab.brisk = task, task_words(task), False
         self._said_twice, self._from_note, self._sent_back = set(), None, False
@@ -2688,7 +2688,8 @@ class ActionRunner:
             got = self._look(tab, task, hint, trace, meter, deadline)
             if got and other_asked and is_nebius(self.eng.model):  # the way was another question's: it may end on the page of another thing
                 self._must_check = True
-                feedback = (fault := self._second_look(tab, task, got, hint, trace, meter, deadline, 1)) and NOT_SO.format(fault)
+                way = f'{hint}\nThat route was saved for another task: "{other_asked}" What it picked on the way (an entry of a list, a person, a place) it picked for that task, not for this one.'
+                feedback = (fault := self._second_look(tab, task, got, way, trace, meter, deadline, 1)) and NOT_SO.format(fault)
             if feedback and fresh_start(elsewhere=True):
                 feedback = ""
             elif got and not feedback:

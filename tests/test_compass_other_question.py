@@ -60,6 +60,7 @@ def test_a_right_reading_costs_one_look_and_is_then_known(learned):
     actor.turns += [READ]
     r = go("how big was the majority in 2017 in the seat the Reds won most narrowly in 2010?")
     assert r.answer == "15,560" and actor.checked == 1, (r.reason, r.metadata)
+    assert 'saved for another task: "find the seat the Reds won' in actor.claim  # else it takes the seat for the one this task means
     r = go("how big was the majority in 2017 in the seat the Reds won most narrowly in 2010?")
     assert (r.answer, r.model_calls, actor.checked) == ("15,560", 0, 1), r.metadata
 
