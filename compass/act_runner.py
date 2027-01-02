@@ -3346,6 +3346,8 @@ class ActionRunner:
                             row = self._do(tab, verb, el, idx, value, trace, el2=el2)
                 self._outdate(tab, row, recorded)
                 history.append(_did(row, row["url_after"], row["after"]) if row.get("ok") else f"- {_describe(row)} -> FAILED: {row.get('error', '')}")
+                if verb == "goto" and row.get("ok") and tab.status() in (404, 410):
+                    history[-1] += f", but the site has no such page ({tab.status()}): it says nothing about what you look for"
                 if row.get("approval"):
                     trace.failure, trace.outcome = "approval", "approval_required"
                     trace.sent = list(tab.sent)
@@ -3639,23 +3641,32 @@ class ActionRunner:
     def _note(self, tab: Tab, notes: list[str]) -> list[str]:
         """Facts an open model noted beside its steps, each from the page as it is now. They help this run only: an answer that needs them is never a route.
         Returns those that were not taken."""
-        url, left = self._url(tab), []
+        (url, text), left = tab.state(), []
         for said in notes[:6]:
             name, _, got = (x.strip() for x in squash(str(said)).partition("=" if "=" in str(said) else ":"))
-            text = tab.state()[1]
-            if any(c in _words(self._task) and whole_at(c, text) < 0 for c in _words(name) if re.fullmatch(r"[^\W\d_]+\d\w*", c)):
-                left.append(said)  # "length of B177 = 30" noted where no B177 stands: it is a fact of something else
+            got, its = self._of_note(name, got, text)
+            at = url
+            if not its and got:  # of a page it only looked into: the one that the note names ("S-207 first reading"), or else the only one with it
+                named = [p for p in tab.peeked if p["name"] and whole_at(p["name"], name) >= 0]
+                there = [(p["url"], x) for p in named or tab.peeked if (x := self._of_note(name, got, p["text"])[1])]
+                at, its = there[0] if len(there) == 1 else (url, [])
+            if not its:
+                left += [] if any(_low(name) == _low(k["name"]) and _low(got) in (_low(k["answer"]), _low(k["said"])) for k in tab.noted) else [said]  # noted before, on its page
                 continue
-            its = self._on_page(got, text) if got else []
-            if not its and " = " in got:  # "ENG - CAM 3:2 (1:0) = 5 goals": what it made of it does not stand there, the fact does
-                got = got.rpartition(" = ")[0]
-                its = self._on_page(got, text)
-            left += [] if its else [said]
-            tab.noted = [k for k in tab.noted if not (k.get("old") and k["url"] == url and _low(k["name"]) == _low(name))] if its else tab.noted  # what it is now
+            tab.noted = [k for k in tab.noted if not (k.get("old") and k["url"] == at and _low(k["name"]) == _low(name))]  # what it is now
             for fact, line in its:
-                if not any((_low(k["name"]), _low(k["answer"]), k["url"]) == (_low(name), _low(fact), url) for k in tab.noted):
-                    tab.noted.append({"name": name, "answer": fact, "line": line, "url": url, "said": got, "under": tab.noted_under(name, fact, line)})
+                if not any((_low(k["name"]), _low(k["answer"]), k["url"]) == (_low(name), _low(fact), at) for k in tab.noted):
+                    tab.noted.append({"name": name, "answer": fact, "line": line, "url": at, "said": got, "under": tab.noted_under(name, fact, line) if at == url else ""})
         return left
+
+    def _of_note(self, name: str, got: str, text: str) -> tuple[str, list[tuple[str, str]]]:
+        """What of the note ``name = got`` stands in ``text``, and the note as it was taken."""
+        if any(c in _words(self._task) and whole_at(c, text) < 0 for c in _words(name) if re.fullmatch(r"[^\W\d_]+\d\w*", c)):
+            return got, []  # "length of B177 = 30" noted where no B177 stands: it is a fact of something else
+        for it in dict.fromkeys((got, got.rpartition(" = ")[0])):  # "ENG - CAM 3:2 (1:0) = 5 goals": what it made of it does not stand there, the fact does
+            if it and (its := self._on_page(it, text)):
+                return it, its
+        return got, []
 
     @staticmethod
     def _on_page(got: str, text: str) -> list[tuple[str, str]]:
