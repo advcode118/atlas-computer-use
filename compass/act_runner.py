@@ -196,7 +196,7 @@ READ_SCHEMA = _obj(result={"anyOf": [{"type": "null"}, _obj(answer=_TEXT, eviden
 NO_VERDICT = ("the check of it came to no end. See that every box and setting of the page is as the task wants, also those that the page filled in "
               "itself, and that the answer follows from them.")
 CHECK_SYSTEM = """Another model was given a browser task and has claimed an answer. Check that answer against what is shown: the TASK, what was DONE and NOTED, and the PAGE TEXT it was read from.
-Go through what the task asks, part by part: the right thing (the winner, not the runner-up), the right row, column, date, unit and period, and for a count, rank, highest or lowest, every item in turn.
+Go through what the task asks, part by part: the right thing (the winner, not the runner-up), the right row, column, date, unit and period, and for a count, rank, highest or lowest, every item in turn. ITS RANK, COUNTED, where given, is exact for the rows of that table: an answer that it speaks against is a fault.
 What an earlier page showed is not shown to you: take what was done there as done, unless this page speaks against it. Different wording, formatting or units that say the same are no fault.
 "(further down)" and "(more text below)" in PAGE TEXT are gaps. When a highest, lowest, rank or count is claimed and the list that shows it stands in PAGE TEXT with a gap, that is a fault: say that the list has to be sorted, filtered or read whole with `pick`. A list that stood on an earlier page is no fault: it was read there.
 `check`: that going-through, short. `fault`: what is wrong, in one sentence, or "" when nothing shown speaks against the answer."""
@@ -3202,12 +3202,15 @@ class ActionRunner:
             return "there is no time to check it." if self._must_check else ""
         said = f"{data['answer']}\nWORKED OUT AS: the {table['how']} of {' and '.join(table['rows'][0])}" if table.get("work") else several.in_words(table) if table else without(str(data.get("answer") or ""), data.get("left_out")) or str(data.get("evidence") or "")
         row = tab.by_columns(str(data.get("answer") or ""), str(data.get("evidence") or "")) if not table else []
+        first = str((table.get("rows") or [[""]])[0][0]) if table else str(data.get("answer") or "")  # worked out here, for a model misreads a long column
+        ranks = tab.ranks(first, str(data.get("evidence") or "").split("\n")[0]) if A_PICK.search(task) and first else []
         note, t0 = self._from_note, time.monotonic()
         shown = "\n\n".join([
             f"TASK: {task}", f"TODAY: {as_said(fields.today())}", done, *([_render_peeked(tab.peeked, tab.words, "")] if tab.peeked else []),
             render_observation({**tab.observe(), "text": tab.state()[1]}, max_text=CHECK_CHARS, max_total=2 * CHECK_CHARS),
             f"CLAIMED ANSWER: {said}\nREAD FROM: {data.get('evidence') or ''}" + ("\n(noted on " + ", ".join(note["urls"]) + ")" if note and note.get("urls") else "")
-            + (f"\nTHAT ROW BY ITS COLUMNS: {_columns(row)}" if row else "")])
+            + (f"\nTHAT ROW BY ITS COLUMNS: {_columns(row)}" if row else "")
+            + ("\nITS RANK, COUNTED: " + "; ".join(ranks) if ranks else "")])
 
         def ask(_n: int) -> str:
             reply = self.eng._call_llm(meter, system=CHECK_SYSTEM, max_out=3000, effort="low", tag="act_check", deadline=deadline, most_s=CHECK_S,

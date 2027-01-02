@@ -736,6 +736,14 @@ UNDER_JS = "([answer, line]) => {" + _PRELUDE + _LABEL + r""" const flat = t => 
   const cells = [...document.querySelectorAll('td')].filter(e => bare(e.innerText) === bare(answer) && vis(e) && headOf(e) && flat(e.parentElement.innerText).includes(flat(line)));
   if (cells.length !== 1) return [];
   return [cells[0], ...[...cells[0].parentElement.cells].filter(c => c !== cells[0] && vis(c))].map(c => [headOf(c), word(c.innerText).slice(0, 60)]); }"""
+# The same row with the whole of each column: [heading, cell, every cell under that heading].
+COLUMNS_JS = "([answer, line]) => {" + _PRELUDE + _LABEL + r""" const flat = t => low(t).replace(/\s+/g, ''); const bare = t => low(t).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  const said = [...document.querySelectorAll('td,th')].filter(e => bare(e.innerText) === bare(answer) && vis(e) && flat(e.parentElement.innerText).includes(flat(line)));
+  const row = said.length && said.every(e => e.parentElement === said[0].parentElement) ? said[0].parentElement : null, table = row && row.closest('table');
+  if (!table || [...table.querySelectorAll('[colspan],[rowspan]')].some(c => c.tagName === 'TD' && (c.colSpan > 1 || c.rowSpan > 1))) return [];
+  const rows = [...table.rows].filter(r => r.cells.length === row.cells.length && vis(r) && [...r.cells].some(c => c.tagName === 'TD'));
+  const heads = [...table.rows].filter(r => r.cells.length === row.cells.length && vis(r) && [...r.cells].every(c => c.tagName === 'TH'));  // a row of filters may stand under the headings
+  return [...row.cells].map((c, i) => [heads.map(r => r.cells[i].querySelector('select,input') ? '' : norm(r.cells[i].innerText)).find(x => x && x.length <= 60) || headOf(c).slice(0, 60), norm(c.innerText).slice(0, 60), rows.map(r => norm(r.cells[i].innerText).slice(0, 60))]); }"""
 # Does the page say this (all of these parts in one block) only in the cards of other things ("People also buy: Kettle, Stock: 4"), while its
 # own heading is about one of ``things``? A card is a block under a heading that links elsewhere, without the page's own heading in it. A heading
 # in a block of its own with more text, or in a cell of a table's row beside others, says nothing about what comes after that block.
@@ -1116,6 +1124,27 @@ DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip
 
 _PLAIN = frozenset("the and for with from that this its tell what which into page open site search find look report give gives then there "
                    "called exactly named name one all are you out how many much has have after under list number".split())
+
+
+def rank_of(head: str, cell: str, column: list[str]) -> str:
+    """"Latitude = 1.05, the highest of 18 rows here". "" unless every cell of the column is one number, or one day with its year, written alike."""
+    def number(x: str) -> float | None:
+        m = re.fullmatch(r"([^\d+\-.,]*)([-+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|[-+]?\d+(?:\.\d+)?)([^\d]*)", x.replace("\u2212", "-"))
+        units.add((squash(m[1]), squash(m[3])) if m else ("", ""))
+        return float(m[2].replace(",", "")) if m else None
+
+    def day(x: str) -> int | None:
+        return d.toordinal() if re.search(r"(?<!\d)\d{4}(?!\d)", x) and (d := when(x)) else None
+    for read, low, high in ((number, "lowest", "highest"), (day, "earliest", "latest")):
+        units: set[tuple[str, str]] = set()
+        own, every = read(cell), [read(x) for x in column]
+        if own is None or None in every or len(every) < 3 or len(units) > 1 or len(set(every)) < 2:
+            continue
+        up, down, same = sum(x > own for x in every), sum(x < own for x in every), every.count(own) - 1
+        nth, end = (up, high) if up <= down else (down, low)
+        place = "the" if not nth else f"the {nth + 1}{'th' if 10 <= (nth + 1) % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get((nth + 1) % 10, 'th')}"
+        return f"{head} = {cell}, {place} {end} of {len(every)} rows here" + (f" ({same} more with the same)" if same > 0 else "")
+    return ""
 
 
 def task_words(task: str) -> list[str]:
@@ -3141,6 +3170,15 @@ class Tab:
         """The table row ``line`` as (column, cell), the cell that says ``answer`` first. [] when it is in none, or in several."""
         try:
             return [(str(head), str(cell)) for head, cell in self.on(lambda tab: tab.evaluate(UNDER_JS, [answer, line]))]
+        except Exception as exc:  # noqa: BLE001
+            if "crashed" in str(exc):
+                raise
+            return []
+
+    def ranks(self, answer: str, line: str) -> list[str]:
+        """Where the table row that says ``answer`` comes in each column of numbers or days: "Latitude = 1.05, the highest of 18 rows here"."""
+        try:
+            return [x for head, cell, column in self.on(lambda tab: tab.evaluate(COLUMNS_JS, [answer, line])) if head and (x := rank_of(head, cell, column))][:4]
         except Exception as exc:  # noqa: BLE001
             if "crashed" in str(exc):
                 raise
