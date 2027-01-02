@@ -60,7 +60,7 @@ def remember(task: str, url: str, out: dict[str, Any], tab: Any) -> dict[str, An
     if (not looks or looks[-1][0] != len(steps) or out.get("prefix") or out.get("left_out") or out.get("verdict") or len(steps) > MOST_STEPS
             or moves(task) or _BY_TODAY.search(task)
             or tab.strayed or any(not d.get("text") for d in tab.downloads) or any(s["verb"] not in VERBS or (s.get("target") or {}).get("weak") for s in steps)
-            or any(named_commit(str(t.get("name") or "")) if s["verb"] in ("click", "press") else t.get("type") in ("password", "email", "tel") for s in steps if (t := s.get("target")))):
+            or any(s.get("commits") for s in steps) or any(named_commit(str(t.get("name") or "")) if s["verb"] in ("click", "press") else t.get("type") in ("password", "email", "tel") for s in steps if (t := s.get("target")))):
         return None
     texts, words = [squash(t) for _, t, _ in looks], squash(task)
     table = out.get("table") or out.get("noted_table") or {}

@@ -6,6 +6,8 @@ import json
 import pytest
 
 from benchmarks.actions_v1 import fixture
+from compass.browser_use import FallbackOutcome
+from compass.spend import AuthenticationError, BudgetExceeded
 from tests.test_compass_actions import Actor, _eng
 from tests.test_compass_compared_answers import _go, branches  # noqa: F401
 
@@ -277,3 +279,74 @@ def test_an_address_that_sounds_like_a_deed_is_opened_again(tmp_path, branches, 
     r = _go(eng, branches, SAY)
     assert (r.answer == "7" and r.model_calls == 0) == (asks_for == "answer"), r.metadata
     eng.close()
+
+
+@pytest.mark.parametrize("exc", [BudgetExceeded("cap reached"), AuthenticationError("OpenAI HTTP 401")], ids=["budget", "auth"])
+def test_error_in_save_again_act_deed_does_not_destroy_verified_answer(tmp_path, branches, monkeypatch, exc):  # noqa: F811
+    actor = _bristol(monkeypatch, f"<button onclick=\"{LOOKS_UP}\">Show</button>", CLICK("Show", "button"))
+    play = actor.__call__
+
+    def complete(**kw):
+        if kw.get("tag") == "act_deed":
+            raise exc
+        return play(**kw)
+
+    eng = _eng(tmp_path, complete)
+    try:
+        r = _go(eng, branches, SAY)
+    finally:
+        eng.close()
+    assert r.status == "verified" and r.answer == "7", f"verified answer destroyed: status={r.status!r}, answer={r.answer!r}, reason={r.reason!r}"
+
+
+@pytest.mark.parametrize("html, step", [
+    (
+        f"<div role=dialog><p>Order total: $50. Are you sure?</p><button onclick=\"{LOOKS_UP}\">Confirm</button></div>",
+        CLICK("Confirm", "button"),
+    ),
+    (
+        f"<textarea aria-label=Message onkeydown=\"if(event.key==='Enter'){{{LOOKS_UP};}}\"></textarea>",
+        ("press", ("textbox", "Message"), "Enter"),
+    ),
+], ids=["confirm_in_grave_dialog", "enter_in_message_box"])
+def test_committing_steps_are_not_saved_and_replayed(tmp_path, branches, monkeypatch, html, step):  # noqa: F811
+    eng = _eng(tmp_path, _bristol(monkeypatch, html, step, asks_for="answer"))
+    try:
+        r1 = _go(eng, branches, SAY)
+        assert r1.answer == "7" and len(branches.writes) == 1
+        saved = _saved(eng)
+        r2 = _go(eng, branches, SAY) if saved else None
+    finally:
+        eng.close()
+    assert not saved, (
+        f"committing step was saved in action_again and replayed without a model: "
+        f"writes={len(branches.writes)}, r2_model_calls={r2.model_calls if r2 else None}"
+    )
+
+
+def test_failed_asks_repeat_does_not_hide_sent_data_or_bypass_deed_gate(tmp_path, branches, monkeypatch):  # noqa: F811
+    actor = _bristol(monkeypatch, f"<button onclick=\"{LOOKS_UP}\">Show</button>", CLICK("Show", "button"), asks_for="answer")
+    eng = _eng(tmp_path, actor)
+    try:
+        assert _go(eng, branches, SAY).answer == "7" and len(branches.writes) == 1 and len(_saved(eng)) == 1
+        # Page 2 changes so again.repeat fails AFTER sending POST /p on Bristol.
+        monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/oxford", ("Oxford", "<h1>Oxford</h1><p>Stock: 8</p>"))
+        actor.turns = [{"impossible": "x"}] * 3
+        actor.asks_for = "deed"
+        handed = []
+        r = eng.act(
+            f"On {branches.url}/branches {SAY}",
+            f"{branches.url}/branches",
+            commit_approved=True,
+            fallback=True,
+            fallback_runner=lambda task, url, **k: (
+                handed.append(task),
+                FallbackOutcome(ok=True, answer="wrong", visited_urls=[], final_url=url, elapsed_s=0.1, model_calls=1, usd=0.0),
+            )[1],
+        )
+    finally:
+        eng.close()
+    assert len(branches.writes) == 2, "again.repeat did send POST /p"
+    assert not handed and "after sending data" in (r.reason or ""), (
+        f"POST was sent during failed again.repeat, yet handed={handed!r}, status={r.status!r}, answer={r.answer!r}, reason={r.reason!r}"
+    )

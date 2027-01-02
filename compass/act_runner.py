@@ -1026,6 +1026,7 @@ class ActionRunner:
         self._from_note: dict[str, Any] | None = None  # a fact of an earlier page that the answer takes
         self._must_check = False  # the answer counts only with a second look at it
         self._sent_back = False  # to the page where the answer was noted
+        self._sent_before = False  # by a repeat that came to nothing, before the task was solved anew
         self._given: dict[str, str] = {}  # those the caller named
         self._named: dict[str, str] = {}  # the task's values, as named so far
         self._ahead: Future | None = None  # the start page, being opened while the model looks for a route
@@ -1118,7 +1119,7 @@ class ActionRunner:
             web.pictures = bool(self.picture)
             return web
         web = a_web()
-        self._waited = 0.0
+        self._waited, self._sent_before = 0.0, False
         self._ahead, pool = None, ThreadPoolExecutor(1)
         ask = web.confirm = self._asks(confirm, web)
         try:
@@ -1138,6 +1139,7 @@ class ActionRunner:
                     trace.outcome, notes["route"] = "done", "exact"
                     ev = [PageEvidence(url=self._url(tab), title="", status=200, opened_with="replay", snippet=got[1][:240], captured_at=time.time())]
                     return result("verified", "action_exact_replay", answer=got[0], trace=trace, evidence=ev, reused=True)
+                self._sent_before = tab is not None and bool(tab.did or not set(trace.sent) <= set(tab.sent))
                 notes["replay_failed"] = {"at": sum(x["verb"] != "look" for x in trace.steps), "why": trace.steps[-1]["check"] if trace.steps else "page_changed"}
                 if tab is not None:
                     tab.close()
@@ -4570,7 +4572,7 @@ class ActionRunner:
             notes.update({"confirm": out["confirm"]} if out.get("confirm") else {})
             return result("approval_required", "approval_required", reason=f"APPROVAL_REQUIRED: {out.get('why')}", trace=trace)
         trace.outcome = trace.outcome or "failed"
-        if (tab is None and trace.sent or tab is not None and (tab.did or not set(trace.sent) <= set(tab.sent))) and not (
+        if (self._sent_before or tab is None and trace.sent or tab is not None and (tab.did or not set(trace.sent) <= set(tab.sent))) and not (
                 fallback and not in_session and self._only_a_question(task, trace, meter, deadline)):
             # something may have been done: starting again elsewhere could do it twice, unless the task asks for no deed at all. In a session
             # the question may be about what was done before ("what is the total now?"), and another browser knows nothing of that
