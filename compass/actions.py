@@ -3099,18 +3099,28 @@ class Tab:
                 raise
             return []
 
+    def _misread(self, answer: str, line: str, said: str) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+        """The row by its columns, and those cells of it that ``said`` names, when it does not name the column the answer stands under."""
+        row = self.by_columns(answer, line)
+        its = re.findall(r"[^\W_]+", _low(_URL_IN_TEXT.sub(" ", said)))
+        words = lambda head: re.findall(r"[^\W_]+", _low(head))  # noqa: E731
+        near = lambda w: any(w == x or min(len(w), len(x)) > 2 and (x.startswith(w) or w.startswith(x)) for x in its)  # noqa: E731
+        if len(row) < 2 or not words(row[0][0]) or any(near(w) for w in words(row[0][0])):
+            return row, []
+        return row, [(head, cell) for head, cell in row[1:] if cell and words(head) and all(w in its for w in words(head)) and _low(cell) not in _low(said)]
+
     def other_column(self, answer: str, line: str, task: str) -> str:
         """What is wrong when the answer stands under a column that the task does not name, and beside it is one that it does name:
         28.3% under "Part.", where the task asks for "Str."."""
-        row = self.by_columns(answer, line)
-        said = re.findall(r"[^\W_]+", _low(_URL_IN_TEXT.sub(" ", task)))
-        words = lambda head: re.findall(r"[^\W_]+", _low(head))  # noqa: E731
-        near = lambda w: any(w == x or min(len(w), len(x)) > 2 and (x.startswith(w) or w.startswith(x)) for x in said)  # noqa: E731
-        if len(row) < 2 or not words(row[0][0]) or any(near(w) for w in words(row[0][0])):
-            return ""
-        named = [(head, cell) for head, cell in row[1:] if cell and words(head) and all(w in said for w in words(head)) and _low(cell) not in _low(task)]
+        row, named = self._misread(answer, line, task)
         its = ", ".join(f"{head} = {cell}" for head, cell in row[:12] if head)
         return f"{answer!r} stands under {row[0][0]!r}, and the task names {' and '.join(repr(h) for h, _ in named[:4])}; by its columns the row says {its}" if named else ""
+
+    def noted_under(self, name: str, fact: str, line: str) -> str:
+        """The same of a number that was noted ("Rome Elo = 2233", and 2233 is its "Str."). A remark only: "year of the best Elo" is right so."""
+        row, named = self._misread(fact, line, name) if re.search(r"\d", fact) else ([], [])
+        other = next(((head, cell) for head, cell in named if re.search(r"\d", cell)), None)
+        return f"LOOK AGAIN: {fact} stands under {row[0][0]!r}, and {other[0]!r} there is {other[1]}. If it was meant as the {other[0]}, what was picked by it may be wrong: go back and compare the right column" if other else ""
 
     def heads(self) -> list[tuple[str, str]]:
         """The page's headings: which kind each is ("H1"), and its words."""
