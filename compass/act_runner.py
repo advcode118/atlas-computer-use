@@ -2629,7 +2629,7 @@ class ActionRunner:
             trace.failure = "session_lost"  # a page too heavy for the browser: no answer, but no error of the caller's either
             return {"ok": False, "why": "the page crashed in the browser"}
         finally:
-            tab.noted = []  # the next task in this tab starts with none
+            tab.noted, tab.aside = [], []  # the next task in this tab starts with none
 
     def _drive(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
                values: dict | None = None, hint: str = "", read_first: bool = False, fresh_if_unread: bool = False, other_asked: str = "",
@@ -2668,7 +2668,7 @@ class ActionRunner:
             except PageError:
                 return False
             tab._entered.clear()
-            tab.kept, tab.noted = [], []
+            tab.kept, tab.noted, tab.aside = [], [], []
             tab.began, tab.start_text = tab.state()
             prefix, values, hint = [], None, ""
             recorded.clear()
@@ -3633,7 +3633,11 @@ class ActionRunner:
         spot = lambda u: u if re.search(r"#[!/]", u or "") else (u or "").partition("#")[0]  # noqa: E731 - "#" alone is a button
         here = spot(row.get("url_before"))
         own = lambda r: tuple(str((r.get("target") or {}).get(k) or "") for k in ("role", "name", "near", "cands", "nth"))  # noqa: E731 - two boxes may share a name, or have none
-        if not row.get("ok") or row["verb"] in ("wait", "scroll", "hover", "peek") or spot(row.get("url_after")) != here:
+        if not row.get("ok") or row["verb"] in ("wait", "scroll", "hover", "peek"):
+            return
+        aside, tab.aside = tab.aside, []
+        if spot(row.get("url_after")) != here:  # what was typed only led on, as in the search box that every page has: that page was never changed
+            tab.noted = [k for k in aside if (k["name"], k["url"]) not in {(x["name"], x["url"]) for x in tab.noted}] + tab.noted
             return
         before = [r for r in recorded if r is not row and r.get("ok")]
         fills = [(i, own(r), str(r.get("value") or "")) for i, r in enumerate(before) if r.get("verb") in ("fill", "choose")]
@@ -3643,6 +3647,8 @@ class ActionRunner:
             return
         pressed = [i for i, r in enumerate(before) if (r.get("verb"), own(r)) == (row["verb"], own(row)) and row["verb"] not in ("check", "uncheck")]
         put = its if typed else [v for i, o, v in fills if any(i < p < j for p in pressed for j, o2, _ in fills if o2 == o)]  # "Go", pressed for that value too
+        still = {squash(x) for x in str(row.get("_text_after") or "").split("\n")}
+        tab.aside = [dict(k) for k in aside or tab.noted if spot(k["url"]) == here and k["line"] in still] if typed else []
         tab.noted = [k for k in tab.noted if spot(k["url"]) != here or any(len(v) > 2 and whole_at(v, k["name"]) >= 0 for v in put)]
         for k in tab.noted:
             k["old"] = k.get("old") or spot(k["url"]) == here
@@ -3707,7 +3713,8 @@ class ActionRunner:
         total of two noted facts and no others. In the form asked for it is proven like any, has to pass the second look, and is never a route."""
         answer = squash(str(data.get("answer") or ""))
         apart = why.startswith("the line ") and "is not on the page" in why  # the lines of two pages given as one: only a sum of what was noted there
-        if data.get("table") or not answer or not (apart or why.startswith(("the answer is not in the evidence line", "no evidence line given"))):
+        cut = why.startswith("that is only part of a number")  # the gap "1" of two years, with the line of one of them: "Born: 13 July 1934"
+        if data.get("table") or not answer or not (apart or cut or why.startswith(("the answer is not in the evidence line", "no evidence line given"))):
             return None
         line, noted = squash(str(data.get("evidence") or "")), {_low(k["answer"]) for k in tab.noted}
         stands = lambda p: _low(p) in noted or whole_at(p, line) >= 0 and not cuts_a_word(p, line) and not re.search(rf"(?<![\d.,]){re.escape(p)}[.,]\d", line)  # noqa: E731
@@ -3722,6 +3729,8 @@ class ActionRunner:
                     its.append(max((v for v in facts if whole_at(v, x) >= 0), key=len, default=days[0] if len(days) == 1 else ""))
                 facts = its if len(its) == 2 and all(its) else []
             for how, two in itertools.product(("difference", "total"), itertools.permutations(facts, 2)):
+                if cut and not any(whole_at(v, line) >= 0 for v in two):
+                    continue
                 with contextlib.suppress(ValueError):
                     choose.worked(how, list(two), answer)
                     sums.setdefault((how, frozenset(two)), {"names": ["value 1", "value 2"], "rows": [list(two)], "how": how})
