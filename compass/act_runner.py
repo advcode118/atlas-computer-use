@@ -23,7 +23,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
 from typing import TYPE_CHECKING, Any, Callable
 
-from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, _needs_browser, acts_when_opened, commits_request, squash
+from atlas.compass.pageweb import BrowserStuck, NeedsApproval, PageError, Web, acts_when_opened, commits_request, squash
 from compass import again, choose, sessions, several
 from compass.again import face as page_face
 from compass.calendars import with_days
@@ -1173,11 +1173,11 @@ class ActionRunner:
                     web._approved, web._sends_nothing, web.held = False, True, []  # whatever the site has become, this only reads
                 with contextlib.suppress(Exception):  # whatever goes wrong, the task is solved as if nothing was saved
                     tab = self._open(web, url)
-                    got = again.repeat(tab, saved, task, trace, deadline)
+                    got = again.repeat(tab, saved, task, trace, deadline, lambda urls, same: self._side_pages(tab, url, urls, same))
                 self.eng.store.mark_again(key, bool(got))
                 if got:
                     trace.outcome, notes["route"] = "done", "exact"
-                    ev = [PageEvidence(url=self._url(tab), title="", status=200, opened_with="replay", snippet=got[1][:240], captured_at=time.time())]
+                    ev = [PageEvidence(url=got[2] or self._url(tab), title="", status=200, opened_with="replay", snippet=got[1][:240], captured_at=time.time())]
                     return result("verified", "action_exact_replay", answer=got[0], trace=trace, evidence=ev, reused=True)
                 if tab is not None and (tab.did or not set(trace.sent) <= set(tab.sent)):  # nobody else starts the task a third time
                     self._sent_before, fallback, notes["no_fallback"] = True, False, "a repeat had already sent data" + (f": {tab.did[0]}" if tab.did else "")
@@ -2705,7 +2705,7 @@ class ActionRunner:
         self._said_twice, self._from_note, self._sent_back, self._to_take_apart = set(), None, False, []
         if not prefix:
             tab.kept = []
-        tab.peeked, tab.noted, tab.looks = [], [], []
+        tab.peeked, tab.noted, tab.looks, tab.side_pages = [], [], [], {}
         recorded: list[dict] = []
         history: list[str] = []
         unnoted: list[str] = []  # of the last turn
@@ -3628,6 +3628,16 @@ class ActionRunner:
         """"Which is cheaper, A or B?": the answer is one of the task's own names, and what decides it was noted on the way."""
         return len(tab.kept) > 1 and several.decides(self._task, self._named.values()) and several.from_task(squash(answer), self._task)
 
+    def _side_pages(self, tab: Tab, cur_url: str, urls: list[str], same: Callable[[int, str], bool] | None = None) -> list[Any]:
+        """Those pages as anybody sees them who is not signed in, all at once. ``same``: see ``Web.side_by_side``."""
+        web = Web(f"{self._task} {cur_url}".strip(), commit_approved=False, deadline=getattr(tab.web, "_deadline", None), fresh=True,
+                  choice=getattr(tab.web, "_choice", None))
+        try:
+            return web.side_by_side(urls, same)
+        finally:
+            with contextlib.suppress(Exception):
+                web.close()
+
     def _peek(self, tab: Tab, obs: dict[str, Any], value: str, trace: Trace) -> dict[str, Any]:
         """Read-only parallel fetch of 1..MAX_PEEK same-site links currently shown in ``obs``."""
         t0 = time.monotonic()
@@ -3678,39 +3688,14 @@ class ActionRunner:
                 seen_urls.add(full_url)
                 targets.append((el_id, str(el.get("name") or ""), full_url))
 
-        peek_web = Web(
-            f"{self._task} {cur_url}".strip(),
-            commit_approved=False,
-            deadline=getattr(tab.web, "_deadline", None),
-            fresh=True,
-            choice=getattr(tab.web, "_choice", None),
-        )
-        try:
-            urls = [u for _, _, u in targets]
-            pages = peek_web.get_many(urls, render=False)
-            by_url = {u: p for u, p in zip(urls, pages)}
-            need_render = [
-                u for u, p in by_url.items()
-                if p.status < 400 and (_needs_browser(p) or len(squash(p.text)) < 80)
-            ]
-            if need_render:
-                rendered = peek_web.get_many(need_render, render=True)
-                for u, p in zip(need_render, rendered):
-                    if p.status < 400 and len(squash(p.text)) >= len(squash(by_url[u].text)):
-                        by_url[u] = p
-        except Exception as exc:  # noqa: BLE001
-            return fail(str(exc)[:200])
-        finally:
-            with contextlib.suppress(Exception):
-                peek_web.close()
-
+        pages = self._side_pages(tab, cur_url, [u for _, _, u in targets])
         loaded = 0
-        for el_id, name, u in targets:
-            p = by_url.get(u)
+        for (el_id, name, u), p in zip(targets, pages):
             if p is None or p.status >= 400 or not squash(p.text):
                 continue
             tab.peeked = [x for x in tab.peeked if x["url"] != p.url]
             tab.peeked.append({"el": str(el_id), "name": name[:120], "url": p.url, "title": squash(p.title)[:120], "text": p.text})
+            tab.side_pages[u] = p.text
             loaded += 1
         tab.peeked = tab.peeked[-PEEK_KEEP:]
         if not loaded:

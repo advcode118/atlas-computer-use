@@ -16,7 +16,7 @@ import threading
 import time
 from concurrent.futures import Future
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlsplit
 
 import httpcore
@@ -553,6 +553,78 @@ class Web:
                 raise r
         return results
 
+    def side_by_side(self, urls, same: Callable[[int, str], bool] | None = None) -> list[Page | None]:
+        """Read several pages at once, in order; None for one that could not be read. Those that a script draws are opened as tabs
+        of one window, so none waits for another. ``same``: does page n say what it is known to say? Then one that does not is None,
+        and a page that a script draws has ``_Rest``'s time to say it."""
+        urls = [str(u) for u in urls]
+        pages: list[Page | None] = [None] * len(urls)
+
+        def plain(n: int) -> None:
+            for attempt in range(2):
+                try:
+                    self._allowed(urls[n])
+                    pages[n] = self._plain(urls[n])
+                    return
+                except httpx.HTTPError:
+                    time.sleep(0 if attempt else 0.3)
+                except Exception:  # noqa: BLE001 - not opened, or too large
+                    return
+        threads = [threading.Thread(target=plain, args=(n,), daemon=True) for n in range(len(urls))]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        by_script = [n for n, p in enumerate(pages) if p is None or _needs_browser(p) or p.status < 400 and len(squash(p.text)) < 80]
+        drawn: dict[int, Page] = {}
+        if by_script:
+            with contextlib.suppress(Exception):  # what was read without a browser is still there
+                drawn = self._drawn({n: urls[n] for n in by_script}, same)
+        for n, page in drawn.items():
+            old = pages[n]
+            if old is None or old.status >= 400 or page.status < 400 and len(squash(page.text)) >= len(squash(old.text)):
+                pages[n] = page
+        return [p if p is not None and (same is None or same(n, p.text)) else None for n, p in enumerate(pages)]
+
+    def _drawn(self, urls: dict[int, str], same: Callable[[int, str], bool] | None) -> dict[int, Page]:
+        thread = self._browser or BrowserThread.shared(self._choice)
+
+        def work(browser) -> dict[int, Page]:
+            tab, context = _open_tab(browser, thread, self)
+            if context is None:
+                _close_tab(tab, None, thread)
+                raise PageError("pages are read side by side in a window of their own only")
+            done: dict[int, Page] = {}
+            try:
+                began, open_now = time.monotonic(), {}
+                for n, url in urls.items():
+                    tab = tab if not open_now and tab.url == "about:blank" else context.new_page()
+                    busy = _loading(tab)
+                    with contextlib.suppress(Exception):  # that one does not open: the others may
+                        open_now[n] = [tab, busy, tab.goto(url, wait_until="commit", timeout=self._left(25.0) * 1000), None, ""]
+                while open_now and time.monotonic() - began < self._left(25.0):
+                    for n, one in list(open_now.items()):
+                        page, busy, response, rest, last = one
+                        with contextlib.suppress(Exception):  # it goes on to another address just now
+                            if rest is None and page.evaluate("() => document.readyState") == "loading":
+                                continue
+                            rest = one[3] = rest or _Rest(busy, quiet_ms=500, most_s=10.0, patient=True)
+                            over = rest.over(page)
+                            if same is not None and not over:
+                                one[4] = page.evaluate("() => document.body ? document.body.innerText : ''")
+                                over = one[4] != last and same(n, _snapshot(page, urls[n], response).text)
+                            if over or time.monotonic() > rest.end:
+                                done[n] = _snapshot(page, urls[n], response)
+                                del open_now[n]
+                    tab.wait_for_timeout(50)
+                return done
+            finally:
+                _close_tab(tab, context, thread)
+        try:
+            return thread.run(work, timeout=self._left(60.0))
+        finally:
+            thread.done()
+
     def browser(self, url: str) -> BrowserSession:
         """Open ``url`` in a real browser and keep it open for clicking, typing and choosing."""
         if self._read_only:
@@ -1025,23 +1097,31 @@ def _stays(tab, what: str, most_s: float, busy: set | None = None) -> None:
             raise PageError(f"{what!r} did not stay on {tab.url}")
 
 
-def _settle(tab, busy: set | None = None, quiet_ms: int = 300, most_s: float = 6.0) -> None:
-    """Wait until the visible text stops growing, at most ``most_s``; less when the document has fully loaded.
+class _Rest:
+    """Has the visible text of a page stopped growing? Asked again and again, at most until ``end``; sooner when the document has
+    fully loaded. A page that is still fetching data gets up to 3.5 s for it. ``patient``: nobody looks at it a second time, so while it
+    fetches data and its text has grown within 2.5 s, more of it is to come."""
 
-    A page that is still fetching data gets up to 3.5 s for it.
-    """
-    started = time.monotonic()
-    end, last, since = started + most_s, -1, started
-    while time.monotonic() < end:
+    def __init__(self, busy: set | None = None, quiet_ms: int = 300, most_s: float = 6.0, patient: bool = False):
+        self.busy, self.quiet_ms, self.patient, self.started = busy, quiet_ms, patient, time.monotonic()
+        self.end, self.last, self.since = self.started + most_s, -1, self.started
+
+    def over(self, tab) -> bool:
         size, loaded = tab.evaluate("() => [document.body ? document.body.innerText.length : 0, "
                                     "document.readyState === 'complete']")
         now = time.monotonic()
-        if size != last:
-            last, since = size, now
-        elif busy and now - started < 3.5:
-            pass
-        elif size > 200 and (now - since) * 1000 >= (quiet_ms / 2 if loaded and size > 2000 else quiet_ms):
-            return
+        if size != self.last:
+            self.last, self.since = size, now
+            return False
+        if self.busy and (now - self.since < 2.5 if self.patient else now - self.started < 3.5):
+            return False
+        return size > 200 and (now - self.since) * 1000 >= (self.quiet_ms / 2 if loaded and size > 2000 else self.quiet_ms)
+
+
+def _settle(tab, busy: set | None = None, quiet_ms: int = 300, most_s: float = 6.0) -> None:
+    """Wait until the visible text stops growing, at most ``most_s``."""
+    rest = _Rest(busy, quiet_ms, most_s)
+    while time.monotonic() < rest.end and not rest.over(tab):
         tab.wait_for_timeout(50)
 
 

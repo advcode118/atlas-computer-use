@@ -1946,6 +1946,7 @@ class Tab:
         self.looks: list[tuple[int, str, str]] = []  # how many steps were done before each look of the model, what the page said, and its again.face
         self.kept: list[dict[str, str]] = []  # values noted on earlier pages, in the order of the route's ``keep`` steps
         self.peeked: list[dict[str, str]] = []  # read-only pages fetched in parallel via ``peek``
+        self.side_pages: dict[str, str] = {}  # the address of every page that was read that way, and what it said
         self._say = ""  # what the step being done answers a prompt() with
         self.downloads: list[dict[str, Any]] = []
         self.picked: dict[int, tuple[str, dict]] = {}  # step -> the value that names it, and the step on what the model said is meant

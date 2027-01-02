@@ -15,6 +15,7 @@ import contextlib
 import json
 import re
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any, Callable
 
 from atlas.compass.pageweb import PageError, squash
@@ -25,7 +26,8 @@ from compass.guards import named_commit, only_reads
 
 MOST_STEPS = 20  # past that it was a search for the way, and doing it all again takes longer than solving the task anew
 LOOK_S = 6.0  # a page has this long to say again what it said
-VERBS = {"click", "fill", "choose", "check", "uncheck", "press", "goto", "scroll", "back", "keep"}
+VERBS = {"click", "fill", "choose", "check", "uncheck", "press", "goto", "scroll", "back", "keep", "wait", "peek"}
+MOST_SIDE_PAGES = 12  # read beside the steps, all at once
 _BY_TODAY = re.compile(  # the pages stay, the day does not
     r"\b(?:today|tonight|now|currently|ago|since|until|till|next|upcoming|coming|so far|from now|old is|age|heute|jetzt|derzeit|aktuell|"
     r"aujourd.hui|maintenant|actuellement|hoy|ahora|actualmente|oggi|adesso|attualmente|vandaag|nu|momenteel|hoje|agora|atualmente)\b", re.I)
@@ -58,26 +60,26 @@ def remember(task: str, url: str, out: dict[str, Any], tab: Any) -> dict[str, An
     before each look at a page, its text and its ``face``; the page that the answer was taken from is the last of them."""
     steps, looks = out.get("recorded") or [], tab.looks
     if (not looks or looks[-1][0] != len(steps) or out.get("prefix") or out.get("left_out") or out.get("verdict") or len(steps) > MOST_STEPS
-            or moves(task) or _BY_TODAY.search(task)
+            or len(tab.side_pages) > MOST_SIDE_PAGES or moves(task) or _BY_TODAY.search(task)
             or tab.strayed or any(not d.get("text") for d in tab.downloads) or any(s["verb"] not in VERBS or (s.get("target") or {}).get("weak") for s in steps)
             or any(s.get("commits") for s in steps) or any(named_commit(str(t.get("name") or "")) if s["verb"] in ("click", "press") else t.get("type") in ("password", "email", "tel") for s in steps if (t := s.get("target")))):
         return None
-    texts, words = [squash(t) for _, t, _ in looks], squash(task)
+    texts, words = [squash(t) for t in (*tab.side_pages.values(), *(t for _, t, _ in looks))], squash(task)
     table = out.get("table") or out.get("noted_table") or {}
     if table.get("list") or table.get("pick"):
         return None
     rows = [[_place(squash(str(v)), texts, task) for v in r] for r in table["rows"]] if table else [[_place(squash(out["answer"]), texts, task)]]
     if any(p is None for r in rows for p in r) or not any("look" in p for r in rows for p in r):
         return None
-    saved = {"steps": [], "looks": [[n, _hash(t), _hash(f)] for n, t, f in looks], "day": today() if dates_in(task) else "", "rows": rows, "names": table.get("names") or [], "work": table.get("work")}
+    saved = {"steps": [], "looks": [[n, _hash(t), _hash(f)] for n, t, f in looks], "day": today() if dates_in(task) else "", "side": [[u, _hash(t)] for u, t in tab.side_pages.items()], "rows": rows, "names": table.get("names") or [], "work": table.get("work")}
     for s in steps:
-        if s["verb"] == "keep":
-            saved["steps"].append({"verb": "keep"})  # counted, for the looks; there is nothing to do
+        if s["verb"] in ("keep", "peek"):
+            saved["steps"].append({"verb": "keep"})  # counted, for the looks; there is nothing to do, the pages beside are read at once
             continue
         target, value = s.get("target") or {}, str(s.get("value") or "")
         where = words.find(squash(value)) if len(value) > 1 else -1
         saved["steps"].append({"verb": s["verb"], "target": target, **({"at": [where, where + len(squash(value))]} if where >= 0 else {"value": value})})
-    kept = json.dumps(saved["steps"], ensure_ascii=False)
+    kept = json.dumps([saved["steps"], [u for u, _ in saved["side"]]], ensure_ascii=False)
     facts = [squash(out["answer"]), *(squash(str(v)) for r in table.get("rows") or () for v in r)]
     if without_tokens(kept) != kept or any(len(v) > 2 and v.lower() not in words.lower() and v.lower() in kept.lower() for v in facts):
         return None  # a code to get in, or the answer itself as the name of a thing that was clicked
@@ -120,10 +122,28 @@ def _answer(saved: dict[str, Any], texts: list[str], task: str) -> tuple[str, An
     return several.in_words(table), several.as_data(table), line
 
 
-def repeat(tab: Any, saved: dict[str, Any], task: str, trace: Any, deadline: float) -> tuple[str, str] | None:
-    """(answer, line) if every page still says what it said, else None. ``tab`` stands on the start page."""
+def repeat(tab: Any, saved: dict[str, Any], task: str, trace: Any, deadline: float,
+           side_pages: Callable[[list[str], Callable[[int, str], bool]], list[Any]]) -> tuple[str, str, str] | None:
+    """(answer, line, address of the page beside that it stands on, if it is one) if every page still says what it said, else None.
+    ``tab`` stands on the start page; ``side_pages`` reads the pages that the model had looked into from there, while the steps are done."""
+    side = saved.get("side") or []
+    if not side:
+        return _repeat(tab, saved, task, trace, deadline, None)
+    pool = ThreadPoolExecutor(1)
+    beside = pool.submit(side_pages, [u for u, _ in side], lambda n, text: _hash(text) == side[n][1])
+    pool.shutdown(wait=False)  # once a step fails, nobody waits for those pages
+    return _repeat(tab, saved, task, trace, deadline, beside)
+
+
+def _repeat(tab: Any, saved: dict[str, Any], task: str, trace: Any, deadline: float, beside: Future | None) -> tuple[str, str, str] | None:
     words, texts, looks = squash(task), [], list(saved["looks"])
     tab.brisk, tab.words = True, task_words(task)
+
+    def other_beside() -> bool:
+        gone = [n for n, p in enumerate(beside.result()) if p is None] if beside is not None else []
+        if gone:
+            trace.add(verb="look", ok=False, check="page_changed", url=saved["side"][gone[0]][0])
+        return bool(gone)
 
     def looked(done: int) -> bool:
         while looks and looks[0][0] == done:
@@ -144,7 +164,9 @@ def repeat(tab: Any, saved: dict[str, Any], task: str, trace: Any, deadline: flo
         return None
     for n, step in enumerate(saved["steps"], 1):
         t0 = time.monotonic()
-        if step["verb"] != "keep":
+        if beside is not None and beside.done() and other_beside():
+            return None
+        if step["verb"] != "keep" and not (step["verb"] == "wait" and looks and looks[0][0] == n):  # a look waits by itself
             value, sel = words[slice(*step["at"])] if "at" in step else step["value"], ""
             try:
                 if step["target"]:
@@ -163,7 +185,9 @@ def repeat(tab: Any, saved: dict[str, Any], task: str, trace: Any, deadline: flo
             trace.add(verb=step["verb"], target=step["target"], value=value, ok=True, check="again", ms=round((time.monotonic() - t0) * 1000), url=tab.url())
         if not looked(n):
             return None
-    if looks:
+    if looks or other_beside():
         return None
-    answer, tab.table, line = _answer(saved, texts, task)
-    return (answer, line) if answer else None
+    pages = beside.result() if beside is not None else []
+    answer, tab.table, line = _answer(saved, [*(squash(p.text) for p in pages), *texts], task)
+    first = next(p["look"] for r in saved["rows"] for p in r if "look" in p)
+    return (answer, line, pages[first].url if first < len(pages) else "") if answer else None
