@@ -1232,6 +1232,8 @@ _PARTS: dict[str, Callable[[str], str]] = {
     "initial": lambda v: v.strip()[:1],  # "S" in an index of letters, for "Sphynx"
     "last": lambda v: _strip_edge_punct((v.split() or [""])[-1]),
     "first": lambda v: _strip_edge_punct((v.split() or [""])[0]),
+    # "boschloo_exact" of "scipy.stats.boschloo_exact", "lstat" of "os/lstat": not the "com" or "pdf" of an address
+    "end": lambda v: m[1] if (m := re.fullmatch(r"(?:[A-Za-z_][\w-]*(?:\.|::|/|#))+([A-Za-z_][\w-]{3,})", v.strip())) else "",
     "count": counted,  # "82" for "82 kg"
     "joined": lambda v: v.replace(" ", "") if AMOUNT.fullmatch(v.strip()) else "",  # the "10km" of a list, for "10 km"
     "path": lambda v: v.strip().replace(" ", "/"),  # /Varanus/komodoensis
@@ -1263,6 +1265,8 @@ def part_of(typed: str, params: dict[str, str]) -> str:
             got.append("{" + name + ":plain}")
         elif typed.isdigit() and _PARTS["digits"](v) == typed:
             got.append("{" + name + ":digits}")
+        elif _PARTS["end"](v) and _low(_PARTS["end"](v)) == _low(typed):
+            got.append("{" + name + ":end}")
         elif len(v.split()) > 1 and len(typed) > 2:
             got += ["{" + name + ":" + k + "}" for k in ("last", "first") if _low(_PARTS[k](v)) == _low(typed)]
     return got[0] if len(got) == 1 else ""
@@ -3377,8 +3381,10 @@ class Tab:
 
     def is_headed(self, values: list[str]) -> bool:
         """Does the page's title or its main heading say what the task names?"""
-        head = self.head()
-        return any(value_in(head, {"v": v}) for v in [v for v in values if re.search(r"[^\W\d_]{3}", v)] or values)
+        head, path = self.head(), unquote(urlsplit(self.url()).path)
+        # "trim_mean" over the page /generated/scipy.stats.trim_mean.html says all of scipy.stats.trim_mean
+        in_full = lambda v: bool(end := _PARTS["end"](v)) and value_in(head, {"v": end}) and re.search(rf"/{re.escape(v)}(?:\.html?)?/?$", path, re.I)  # noqa: E731
+        return any(value_in(head, {"v": v}) or in_full(v) for v in [v for v in values if re.search(r"[^\W\d_]{3}", v)] or values)
 
     def is_about(self, values: list[str]) -> bool:
         """Is the page about what the task names: does its title, heading or address say so, and its text all the names? What
@@ -3851,10 +3857,11 @@ def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_fol
     return True
 
 
-def went_to(link: str, recorded: str, before_url: str, url: str, values: dict[str, str] | None = None) -> bool:
+def went_to(link: str, recorded: str, before_url: str, url: str, values: dict[str, str] | None = None, name: str = "") -> bool:
     """Did a click on ``link``, the one the task names, open the page it points to? Then the page is right whatever words
     its address is made of ("/mens-tee" for "Men's Tee"). It must be the same kind of address as the recorded one.
-    A link may send on to another page of its section (/leave/module to /leave/list), if a value names the section."""
+    A link may send on to another page of its section (/leave/module to /leave/list), if a value names the section, and from a
+    number to the ``name`` that the link has (/compound/2519 to /compound/caffeine)."""
     if not link.startswith("http") or _path_key(url) == _path_key(before_url):
         return False
     to, now = urlsplit(link), urlsplit(url)
@@ -3864,7 +3871,14 @@ def went_to(link: str, recorded: str, before_url: str, url: str, values: dict[st
     a, b = _decoded(to.path.rstrip("/")).split("/"), _decoded(now.path.rstrip("/")).split("/")
     if a != b and a[:-1] == b[:-1] and {_slug(v) for v in (values or {}).values()} & set(b[1:-1]):
         return True
-    return (a == b and set(to.query.split("&")) - {""} <= set(now.query.split("&")))
+    if a[:-1] == b[:-1] and a[-1].isdigit() and name and _slug(name) == b[-1]:
+        return True
+    if a == b and set(to.query.split("&")) - {""} <= set(now.query.split("&")):
+        return True
+    # a link that counts the click first and says itself where it leads: "/search/r?entry=/entries/sorites-paradox/&rank=0"
+    leads = [urlsplit(v) for _, v in parse_qsl(to.query) if v.startswith(("/", "http"))]
+    return len(leads) == 1 and (x := leads[0]).hostname in (None, now.hostname) and not x.query and (
+        path := _decoded(x.path.rstrip("/")).split("/")) == b and any(w in path[-1] for w in re.findall(r"[^\W_]{4,}", _low(name)))
 
 
 def _same_page(recorded: str, landed: tuple[str, str] | None, url: str) -> bool:
@@ -4218,7 +4232,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
             if check_after(step, u, t, values, ids_follow, before_text):
                 hit.append(-1)
                 return True
-            if link and went_to(link, step["after"]["url"], before_url, u, values) and tab.status() < 400:
+            if link and went_to(link, step["after"]["url"], before_url, u, values, str(spec.get("name") or "")) and tab.status() < 400:
                 info["landed"] = (step["after"]["url"], u)
                 return True
             for j, b in enumerate(alts):
@@ -4648,6 +4662,31 @@ def _but_one_name(spec: dict[str, Any], lines: list[str], values: dict[str, str]
     return next(iter(got.items())) if len(got) == 1 else (None, "")
 
 
+_MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?"
+_A_DAY = re.compile(rf"(?:\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\.?,? )?\b(?:{_MONTH} \d{{1,2}}|\d{{1,2}} {_MONTH}),? \d{{4}}\b")
+
+
+_A_CODE = re.compile(r"(?<![\w{:-])(?-i:(?=[A-Z]*\d)(?!\w*(?:19|20)\d\d)[A-Z][A-Z\d]{4,})(?![\w}-])")  # "M03BX02", no "Q1-2025"
+
+
+def _another_one(spec: dict[str, Any], lines: list[str], values: dict[str, str]) -> tuple[str, str] | None:
+    """The learned line with what belongs to another one beside the answer: another day ("First published Fri Jan 17, 1997; substantive
+    revision Tue Aug 26, 2025"), if the answer is a day too (the March price is not the one of August), or another code before the name that the task gives ("M03BX02 tizanidine 12 mg O"). Nothing that the task
+    says itself, and only a line with words of its own that is the one of its kind: a list has a day in every row."""
+    sides = {k: _NOTES.sub("", spec.get(k) or "") if k == "post" else spec.get(k) or "" for k in ("pre", "post")}
+    both, said = sides["pre"] + " " + sides["post"], set(spec.get("said") or ())
+    for its, sure in ((_A_DAY, len(re.findall(r"[^\W\d_]{3,}", _A_DAY.sub(" ", both))) > 1 and bool(_A_DAY.fullmatch(str(spec.get("answer") or "")))), (_A_CODE, bool(_PLACE.search(both)))):
+        own = its.findall(both)
+        if len(own) != 1 or not sure or spec.get("row") and its is _A_DAY or set(re.findall(r"\d+", own[0])) & said:
+            continue
+        rx = re.compile("^" + r"\s*(\S.*?)\s*".join(_context_rx(its.sub("\ue000", sides[k]), values, vary=False, side=k) for k in ("pre", "post"))
+                        .replace("\ue000", its.pattern) + "$", re.I)
+        got = {line: m[1].strip() for line in lines if (m := rx.match(line))}
+        if len(got) == 1:
+            return next((v, x) for x, v in got.items())
+    return None
+
+
 _FACT_START = r"(?:(?<![^\W_])|(?<=[a-z\d])(?=[A-Z]))"  # a new word, or the capital in "465gCalories"
 
 
@@ -4755,6 +4794,8 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
     if spec.get("above") or spec.get("under"):  # the lines right under (or over) the label the task asks for; two that differ say nothing
         every, label = _lines(text), _low(fill_in(spec.get("above") or spec["under"], values))
         lines = [b if spec.get("above") else a for a, b in zip(every, every[1:]) if _low(a if spec.get("above") else b) == label]
+        if spec.get("above") and any(_low(x) in old for x in lines):
+            return None, ""  # it stood there before anything was looked up
         if len({_low(x) for x in lines}) != 1:
             return None, ""
     if spec.get("kind") == "pattern":
@@ -4770,6 +4811,8 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
                 if every_one is not None:
                     every_one += [x for x, _ in every]
                 return every[0]
+        if got := _another_one(spec, lines, values):
+            return got
         if spec.get("inline"):  # one fact in a run of them ("Serving:465gCalories:441cal (22%)Protein:24g"), said once
             rx = re.compile(_FACT_START + re.escape(spec["inline"][0]) + r":\s*(\d[\d.,]*\s*" + re.escape(spec["inline"][1]) + r")(?![a-z\d])")
             got = {m.group(1): line for line in lines for m in rx.finditer(line)}

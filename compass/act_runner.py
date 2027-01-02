@@ -311,6 +311,10 @@ def _marks_for(lines: list[str], params: dict[str, str], secrets_: set[str], ans
     return list(dict.fromkeys(out))
 
 
+_NEITHER = re.compile(r"\b(?:without|no|not|omit(?:ting)?|exclud(?:e|ing)|leav(?:e|ing) out)(?: (?:the|an?|any))?(?: (?:units?|symbols?|signs?|commas?|points?|spaces?|currency|percent(?:age)?|uncertaint(?:y|ies)|brackets|footnotes?|"
+                      r"thousands?|separators?|punctuation|prefix(?:es)?|suffix(?:es)?|[^\w\s,.;]+)){1,3},? or\b", re.I)  # "no commas or units" leaves nothing to choose
+
+
 def straight_there(steps: list[dict], start_url: str) -> list[dict]:
     """Leave out a search that came to nothing: when the model then went to an address made of the same values, that
     address is all the route needs. Only typing, waiting and closing banners before it may go, and nothing that sent."""
@@ -332,6 +336,11 @@ NO_RESULT = re.compile(r"\bno (?:exact |matching |search )?(?:results?|match(?:e
                        r"\bno [\w'\u2019 -]{1,30} (?:was |were )?found\b|(?<![\d.,])0 (?:results?|matches|(?:items?|products?) found)\b|\bnothing (?:was )?(?:found|matched)\b|"
                        r"\bdid(?: not|n['\u2019]t) match any\b|\bdo(?:es)?(?: not|n['\u2019]t) exist\b|\bdid you mean\b|\bshowing results for\b|"
                        r"\b(?:we|sorry,?) could(?: not|n['\u2019]t) find\b|\bpage (?:was )?not found\b", re.I)
+
+
+def found_none(text: str) -> bool:
+    """Does the page say that there is no such thing? A report says "no change was found" somewhere in a long paragraph: that is no message."""
+    return any(len(x) <= 300 or not re.match(r"no .* found$", m[0], re.I) for x in text.split("\n") for m in NO_RESULT.finditer(x))
 
 
 def says_number(text: str, value: str) -> bool:
@@ -2149,7 +2158,7 @@ class ActionRunner:
         (at, text, *_), head = tab.state(), tab.head()
         path = unquote(urlsplit(at).path)
         if any(re.fullmatch(r"\D*\d{3,}", str(values.get(n) or "").strip()) and not says_number(text, values[n]) for n in skill.get("says_number") or []) or (
-                skill.get("says_none") is False and NO_RESULT.search(text)) or tab.status() >= 400:
+                skill.get("says_none") is False and found_none(text)) or tab.status() >= 400 or any(not value_in(text, {"v": v}) for v in skill.get("says") or []):
             return False
         bare = lambda x: re.sub(r"[\W_]+", "", str(x)).casefold()  # noqa: E731
         for n, was in (skill.get("makes") or {}).items():  # "AA100" for "BA117": the page has to say all of it
@@ -2472,6 +2481,8 @@ class ActionRunner:
             if any(n in headed and not any(its(fill_in(h, values)) & heads for h in headed[n]) for n in line):
                 return None, "", ""
         typed = json.dumps([st.get("value") for st in skill.get("steps") or [] if st.get("verb") == "fill"])
+        if any("{" + n + ":end}" in typed and not tab.is_headed([str(v)]) for n, v in values.items()):
+            return None, "", ""  # "direct" was looked up for "d3.direct": that is the end of other names too
         card = {(st.get("target") or {}).get("within") for st in skill.get("steps") or [] if st.get("verb") in ("click", "press", "check")}
         links = {(st.get("target") or {}).get("name") for st in skill.get("steps") or [] if st.get("verb") == "click"
                  and (st.get("target") or {}).get("role") == "link" and not (st.get("target") or {}).get("lead")
@@ -4203,7 +4214,7 @@ class ActionRunner:
                         target["nth"], target["count"] = spot
                 if target.get("weak"):
                     return False  # a step we could not pin to one element would replay unreliably
-                target["name"] = templatize(target.get("name") or "", words)
+                target["name"] = parts.get(target.get("name") or "") if not box and ":end}" in parts.get(target.get("name") or "", "") else templatize(target.get("name") or "", words)
                 target["near"] = units.get(target.get("near") or "") or templatize(target.get("near") or "", words)
                 if box and (unit := [n for n, v in words.items() if fill_in("{" + n + ":one}", {n: _low(v)}) == _low(target["name"]) != ""]) and len(unit) == 1:
                     target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, {"unit": target["name"]})]
@@ -4249,7 +4260,7 @@ class ActionRunner:
             }
             name = str((target or {}).get("name") or value)
             if (row["verb"] == "click" and target or row.get("linked")) and step["after"].get("url") and (
-                    A_PICK.search(task) and "{" not in name and _low(name) not in _low(task) or re.search(r"\bor\b", task) and not any(r["verb"] == "keep" for r in out["recorded"])):
+                    A_PICK.search(task) and "{" not in name and _low(name) not in _low(task) or re.search(r"\bor\b", _NEITHER.sub(" ", task)) and not any(r["verb"] == "keep" for r in out["recorded"])):
                 step["of"] = row.get("_from")  # "the one with the most iron", from a list: another one may be it once that says something else
             fields |= {m.group(1) for c in (row.get("target") or {}).get("cands") or [] for m in [re.search(r'\[name="([^"]+)"\]', c)]
                        if m and "{" in str(step["value"])}
@@ -4350,7 +4361,7 @@ class ActionRunner:
         # the number that chose the page, where the page says it: another one's has that one's number
         by_address = json.dumps([[s.get("value") if s["verb"] == "goto" else "", s.get("leads"), (s.get("after") or {}).get("url")] for s in steps] + [skill["start_url"]])
         skill["says_number"] = [n for n in skill["makes"] if "{" + n in by_address and says_number(text, params[n])]
-        skill["says_none"] = bool(NO_RESULT.search(text))
+        skill["says_none"] = found_none(text)
         skill |= {k: True for k in ("seen", "struck") if out.get(k)}
         if not moved and not any((s.get("after") or {}).get("url") for s in steps):
             skill["start_url"] = by_number(skill["start_url"], {n: v for n, v in params.items() if n not in secret}, "\n".join(x for k, x in out.get("heads") or [] if k == "H1"))
@@ -4368,16 +4379,19 @@ class ActionRunner:
         # A value that steers no step ("the second book") cannot be another one on a replay. It stays in the saved task as a
         # plain word, so the route serves every task that has the same word there. Never for anything like a password.
         idle = {n: v for n, v in params.items() if n not in acting_params(skill) and n not in (base_values or {})}
+        # "oral", where the task says "orally": it is that word which the next task has to say too
+        in_words = {n: w[0] for n, v in idle.items() if len(v) > 2 and not value_in(task, {n: v}) and len(w := list({x for x in re.findall(r"\w+", _low(task)) if _low(v) in x})) == 1}
         # but one that the page of the answer says, and the start did not, tells whose page it is ("Sweden" of a skier): another one's says another
-        shown = {n: v for n, v in idle.items() if n not in secret and not _PRIVATE.search(n) and re.fullmatch(r"[^\W\d_][^\d_]{2,}", v) and value_in(str(out.get("final_text") or ""), {n: v}) and not (
+        shown = {n: v for n, v in idle.items() if n not in secret and n not in in_words and not _PRIVATE.search(n) and re.fullmatch(r"[^\W\d_][^\d_]{2,}", v) and value_in(str(out.get("final_text") or ""), {n: v}) and not (
             steps and not moved and value_in(str(out.get("start_text") or ""), {n: v}))} if acting_params(skill) and not out.get("table") else {}
         if shown:
             skill["shown"] = shown
             idle = {n: v for n, v in idle.items() if n not in shown}
         if idle and fixed is None and not secret & set(idle) and not any(_PRIVATE.search(n) for n in idle):
-            return self._learn(task, url, site, key, out, base_values=base_values, replaces=replaces, fixed=idle)
+            return self._learn(task, url, site, key, out, base_values=base_values, replaces=replaces, fixed={n: in_words.get(n) or v for n, v in idle.items()})
         if fixed:
             skill["fixed"] = sorted(fixed.values())
+            skill["says"] = [v for n, v in (out.get("params") or {}).items() if fixed.get(n, v) != v and value_in(str(out.get("final_text") or ""), {n: v})]  # "oral" is on the page too: another one's may say "intravenous"
         self.eng.store.save_action_skill(skill, replaces=replaces)
         spans = spans_for(task, params)
         if spans is not None:
@@ -4481,6 +4495,9 @@ class ActionRunner:
                 answer_spec[k] = re.sub(r"\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?=, )", lambda m: m[0] if _low(m[0]) in _low(task) else "{*:day}", answer_spec[k])
         if not under and not answer_spec.get("section") and (over := named_over(got["evidence"], out.get("final_text") or "", task, params)):
             answer_spec["over"] = over
+            if answer_spec["kind"] == "literal" and over[1] == 1 and re.fullmatch(r"\d[\d.,]*", got["answer"]) and (
+                    unit := re.fullmatch(re.escape(got["answer"]) + r"(\s*[^\d\n]{1,12})", str(answer_spec.get("line") or ""))):
+                answer_spec.update(kind="pattern", pre="", post=unit[1], above=over[0])  # "37.3 Å²" right under "Topological Polar Surface Area", which the task asks for
         return answer_spec, under
 
     def _several(self, out: dict, task: str, params: dict[str, str]) -> dict[str, Any]:
