@@ -43,6 +43,7 @@ from compass.actions import (
     cuts_a_word,
     drop_text,
     _same_page,
+    _written,
     Tab,
     title_beside,
     typed_gaps,
@@ -4007,8 +4008,11 @@ class ActionRunner:
         answer = squash(str(data.get("answer") or ""))
         params = _params_from(data, task)
         params.update({n: v for n, v in self._given.items() if v not in params.values() and v in task})
-        if not params and not values:  # the model named none: what was typed as the task says it is what another task would change
-            params = _params_from({"params": [x for x in typed_values(task, recorded) if not fields.dates_in(x["value"]) and not fields.times_in(x["value"])]}, task)  # days have gaps of their own
+        if not values:  # what was typed as the task says it, and the model did not name, is what another task would change
+            typed = _params_from({"params": [{**x, "value": m[0]} for x in typed_values(task, recorded) if not fields.dates_in(x["value"]) and not fields.times_in(x["value"])  # days have gaps of their own
+                                             and (m := re.search(rf"(?<!\w){re.escape(x['value'])}(?!\w)", re.sub(r"https?://\S+", " ", task), re.I)) and re.search(r"[A-Z\d]", m[0])]}, task)  # "CARAVAGGIO" typed for Caravaggio; never "wide", a word of the question
+            new = {n: v for n, v in typed.items() if not any(_low(v) in _low(w) or _low(w) in _low(v) for w in params.values())}
+            params |= {f"{n}_typed" if n in params else n: v for n, v in new.items()}
         where = lambda v: self._where(tab, v, task, {**(values or {}), **params})  # noqa: E731
         tab.table = None
         table, evidence = data.get("table"), squash(str(data.get("evidence") or ""))
@@ -4117,7 +4121,7 @@ class ActionRunner:
             if own and pinned(t, url) and not any(x in u for x in typed_secrets):
                 fixed_pages.add(_path_key(u))
             for said, gap in parts.items():  # "96" was typed for U-96: ?no=96, /boats/96
-                t = re.sub(rf"(?<=[/=]){re.escape(said)}(?=[/&?#]|$)", lambda _m: gap, t)  # noqa: B023
+                t = re.sub(rf"(?<=[/=])(?:{'|'.join(map(re.escape, _written(said)))})(?=[/&?#]|$)", lambda _m: gap, t)  # noqa: B023
             return u if _path_key(u) in fixed_pages else t
         for s in out.get("prefix") or []:
             s = dict(s)
