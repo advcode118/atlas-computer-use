@@ -556,7 +556,8 @@ TEXT_EL_JS = "([text, near, i]) => {" + _PRELUDE + r"""
   let hit = plainAll(text); if (near) hit = inBlock(hit, near);
   if (hit.length !== 1) return { n: hit.length };
   hit[0].setAttribute('data-compass-i', String(i));
-  return { n: 1, el: Object.assign({ i, plain: true }, specOf(hit[0])) };
+  // by what it says, not by a label that only a screen reader gets ("Latitude: activate to sort column ascending"): this is how it is found again
+  return { n: 1, el: Object.assign({ i, plain: true }, specOf(hit[0]), { name: norm(hit[0].innerText) }) };
 }"""
 
 # Which observed elements (by data-compass-i) a spec resolves to, in document order.
