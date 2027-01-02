@@ -206,6 +206,7 @@ CHECK_S = 12.0  # half of them take less than 2 s, 9 of 10 less than 7 s
 ONE_BY_ONE = ("The facts are all there: no more steps, give `worked` again now, with each single number that is added as an item of its own in `of` "
               "(a score of 4:3 is two items, \"4\" and \"3\") and the same lines in `evidence`")
 MOST_REFUSALS = 4  # of one and the same answer, for the same reason
+NOT_SO = "NOT DONE YET: a second look at your answer says: {} Look at PAGE TEXT again; give the answer that it proves, or go on."
 MOST_DOUBTS = 3  # answers of one run that a second look found wrong
 TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
 TABLE_S = 45.0  # one that writes out a list takes longer
@@ -1217,7 +1218,7 @@ class ActionRunner:
                                      like=self._plan(rest, ["?"] + [""] * len(rest[1:]), task),
                                      hint=self._repair_hint(skill, trace, why, tab),
                                      read_first=len(prefix) == len(skill["steps"]) and bool(prefix or how == "exact"),
-                                     fresh_if_unread=why == "answer_missing")
+                                     fresh_if_unread=why == "answer_missing", other_asked=how == "related" and bool(notes.get("route_reject")))
                     if out["ok"]:
                         # the page changed under the route: replace it. The route worked but led elsewhere (a wrong
                         # password, an empty result): that is another branch, kept beside the first. So is a way round for
@@ -2631,7 +2632,7 @@ class ActionRunner:
             tab.noted = []  # the next task in this tab starts with none
 
     def _drive(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
-               values: dict | None = None, hint: str = "", read_first: bool = False, fresh_if_unread: bool = False,
+               values: dict | None = None, hint: str = "", read_first: bool = False, fresh_if_unread: bool = False, other_asked: bool = False,
                like: dict | None = None) -> dict[str, Any]:
         self._task, tab.words, tab.brisk = task, task_words(task), False
         self._said_twice, self._from_note, self._sent_back = set(), None, False
@@ -2645,14 +2646,15 @@ class ActionRunner:
         anew = False  # the last turn gave an answer for the first time, and it was refused: now it may be put right
         remarks: list[tuple[str, str]] = []  # what an open model said at each turn, and of which page: shown to itself, never to whoever checks or reads
 
-        def fresh_start() -> bool:
+        def fresh_start(elsewhere: bool = False) -> bool:
             """Re-open the start page when saved form steps acted in place and the result did not answer the task:
-            a calculator or form may keep a computed value from that run in its boxes when new settings are filled in."""
+            a calculator or form may keep a computed value from that run in its boxes when new settings are filled in.
+            ``elsewhere``: also when they led to the page of another thing."""
             nonlocal prefix, values, hint
             done = [*(prefix or []), *recorded]
             here = _path_key(tab.url())
             if (tab.committed or any(s.get("sends") or s.get("commits") for s in done)
-                    or not any(s.get("verb") in ("fill", "choose", "check", "uncheck")
+                    or not elsewhere and not any(s.get("verb") in ("fill", "choose", "check", "uncheck")
                                and (not (at := str(s.get("url_before") or s.get("before") or "")) and on_start(tab)
                                     or _path_key(fill_in(at, values or {})) == here)
                                for s in done)):
@@ -2681,13 +2683,18 @@ class ActionRunner:
                 "\n\nYOUR REMARKS SO FAR (no proof, but what they say is done need not be done again):\n" + "\n".join(f"- {x}" for x in told) if told else "") + (
                 "\n\nNOT NOTED, for the page did not show it so (one value alone, exactly as PAGE TEXT writes it):\n" + "\n".join(f"- {squash(str(x))[:120]}" for x in unnoted) if mine and unnoted else "")
 
+        feedback = ""
         if read_first:  # every saved step was done, only the result is in doubt: that takes a look at the text, no more
             got = self._look(tab, task, hint, trace, meter, deadline)
-            if got:
+            if got and other_asked and is_nebius(self.eng.model):  # the way was another question's: it may end on the page of another thing
+                self._must_check = True
+                feedback = (fault := self._second_look(tab, task, got, hint, trace, meter, deadline, 1)) and NOT_SO.format(fault)
+            if feedback and fresh_start(elsewhere=True):
+                feedback = ""
+            elif got and not feedback:
                 return self._finish(tab, task, {**got, "params": []}, recorded, prefix, values)
             if fresh_if_unread:
                 fresh_start()
-        feedback = ""
         seen: set[int] = set()  # what the page has shown so far in this run
         idle = 0  # turns in a row that showed nothing new and entered nothing
         named: dict[str, Any] = {n.strip(): v.strip() for n, _, v in (p.partition("=") for p in (like or {}).get("said", []))}  # the task's values, as the model named them so far
@@ -2720,7 +2727,7 @@ class ActionRunner:
             nonlocal doubts
             fault = self._second_look(tab, task, claim, so_far(but=self._url(tab)), trace, meter, deadline, 2 if turn > 1 else 1) if is_nebius(self.eng.model) else ""
             doubts += bool(fault)
-            return fault and f"NOT DONE YET: a second look at your answer says: {fault} Look at PAGE TEXT again; give the answer that it proves, or go on."
+            return fault and NOT_SO.format(fault)
         for turn in range(self.max_turns):
             if doubts >= MOST_DOUBTS:
                 trace.failure = "doubted"
