@@ -353,13 +353,14 @@ def test_month_and_year_in_dotted_date_still_count(part, line, there):
     assert (whole_at(part, line) >= 0) == there
 
 
-def test_a_number_joined_to_letters_does_not_lose_the_link(tmp_path, site, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("part", ["ATSAMD51", "1.0rc2", "16GB,32GB", "2025a.1", "No.2025"])
+def test_a_number_joined_to_letters_does_not_lose_the_link(tmp_path, site, monkeypatch, part):  # noqa: F811
     """The task and the link both say "ATSAMD51". The route asked for a link with a "51" of its own, so it never found its own link again."""
-    monkeypatch.setitem(fixture.EXTRA_PAGES, "/boards", ("Boards", "<h1>Boards</h1><a href=/b/1>Metro M4 feat. ATSAMD51</a> <a href=/b/2>Metro M4 feat. ATSAMD21</a>"))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/boards", ("Boards", f"<h1>Boards</h1><a href=/b/1>Metro M4 feat. {part}</a> <a href=/b/2>Metro M4 feat. ATSAMD21</a>"))
     monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/1", ("Metro", "<h1>Metro M4</h1><p>Weight: 20.6 g</p>"))
-    eng, _ = _eng(tmp_path, [{"steps": [("click", ("link", "Metro M4 feat. ATSAMD51"), "")], "params": {"board": "Metro M4"}}, {"done": True, "answer": "20.6", "evidence": "Weight: 20.6 g"}])
+    eng, _ = _eng(tmp_path, [{"steps": [("click", ("link", f"Metro M4 feat. {part}"), "")], "params": {"board": "Metro M4"}}, {"done": True, "answer": "20.6", "evidence": "Weight: 20.6 g"}])
     for calls in (3, 0):
-        r = _go(eng, site, "open the Metro M4 (featuring ATSAMD51, not the ATSAMD21) and give its weight in g", "/boards")
+        r = _go(eng, site, f"open the Metro M4 (featuring {part}, not the ATSAMD21) and give its weight in g", "/boards")
         assert (r.answer, r.model_calls) == ("20.6", calls), (r.reason, r.metadata)
     eng.close()
 
@@ -369,6 +370,8 @@ def test_a_number_joined_to_letters_does_not_lose_the_link(tmp_path, site, monke
     ("1.0.2 release", "Metro - 1.0.2 Release", "Feather - 1.0-2 Release"),
     ("2025 guide", "Metro - 2025 Guide", "Feather - 2025.1 Guide"),
     ("2025 guide", "Metro Model B2025 (2025)", "Feather Model B2025 (2024)"),
+    ("No.2025", "Metro No.2025", "Feather No.2024"),
+    ("2025 guide", "Metro (2025,2026)", "Feather (2024,2026)"),
 ])
 def test_said_number_must_not_match_inside_letters_or_wrong_separator(tmp_path, site, monkeypatch, said, learn_link, bad_link):  # noqa: F811
     monkeypatch.setitem(fixture.EXTRA_PAGES, "/boards", ("Boards", f"<h1>Boards</h1><a href=/b/1>{learn_link}</a> <a href=/b/2>{bad_link}</a>"))

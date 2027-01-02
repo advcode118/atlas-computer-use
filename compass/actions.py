@@ -398,7 +398,7 @@ const findAny = (spec) => {
   return [[], 'none']; };
 // "the 2025 report": a number that the task itself says, and the saved name too, is not one of the things that may differ
 const findAll = (spec) => { const [hit, how] = findAny(spec);
-  return ['address', 'menu'].includes(how) || hit.every(e => (spec.must || []).every(v => new RegExp('(?<![a-z0-9]|\\d[.,])' + v.replace(/[.]/g, '\\.') + '(?![a-z0-9]|[.,]\\d)', 'i').test(nameOf(e)))) ? [hit, how] : [[], 'none']; };
+  return ['address', 'menu'].includes(how) || hit.every(e => { const has = low(nameOf(e)).split(/[^a-z0-9.,]+/).map(x => x.replace(/^[.,]+|[.,]+$/g, '')); return (spec.must || []).every(v => has.includes(v)); }) ? [hit, how] : [[], 'none']; };
 """
 
 OBSERVE_JS = "([start, words, mark = true]) => {" + _PRELUDE + r"""
@@ -4030,8 +4030,9 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         spec = fill_in(step["target"], values)
         spec["firm"] = {k: [_filled(m, values) for m in _PLACE.finditer(str(step["target"].get(k) or "")) if m.group(1) in values]
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
-        saved = _PLACE.sub(" ", str(step["target"].get("name") or ""))
-        spec["must"] = list(dict.fromkeys(x for n in tab.said_numbers for x in re.findall(rf"(?<![\d.,])[A-Za-z0-9]*(?<!\d){re.escape(n)}(?!\d|[.,]\d)[A-Za-z0-9]*", saved)))
+        # the pieces of its name with a number of the task in them, split as findAll splits them: "atsamd51", "no.2025", "1.0.2"
+        pieces = [x.strip(".,") for x in re.split(r"[^a-z0-9.,]+", _low(_PLACE.sub(" ", str(step["target"].get("name") or ""))))]
+        spec["must"] = [x for x in dict.fromkeys(pieces) if any(re.search(rf"(?<!\d){re.escape(n)}(?!\d)", x) for n in tab.said_numbers)]
         goes, chosen = (step.get("after") or {}).get("url") or "", chosen_by_task(step)
         spec["last_first"] = bool(re.fullmatch(r"\{\w+:surname\}", str(step["target"].get("name") or "")))
         spec["sure"] = chosen and bool(_PLACE.search(goes))  # the address it opens names the thing: a wrong one is seen at once
