@@ -1,5 +1,5 @@
 """What a step showed may be a list for the value typed first (Rembrandt's paintings came in while "Filters" was opened). For another value the
-route goes on when the page brings what its next step needs, and only then."""
+route goes on when the page brings what its next step needs, and only then. Its answer is then read by the model: the page may be about something else."""
 from __future__ import annotations
 
 import pytest
@@ -32,9 +32,33 @@ def _learned(tmp_path, shop, more):  # noqa: F811
 
 
 def test_another_name_goes_on_although_its_list_is_another(tmp_path, shop, art):  # noqa: F811
-    eng = _learned(tmp_path, shop, [])
+    eng = _learned(tmp_path, shop, [{"read": {"answer": "9", "evidence": "Paintings found: 9"}}])
     r = eng.act(TASK.format(u=shop.url, who="Canaletto"), f"{shop.url}/art", fallback=False)
-    assert r.ok and r.answer == "9" and r.model_calls == 0, (r.reason, r.metadata.get("trace"))
+    assert r.ok and r.answer == "9" and r.model_calls == 1, (r.reason, r.metadata.get("trace"))  # the steps by themselves, and one look at the result
+    eng.close()
+
+
+@pytest.mark.parametrize("says", ["Favourites of our visitors", "Could not find Vermeer, here are our favourites"])
+def test_favourites_instead_are_never_the_answer_without_the_model(tmp_path, shop, monkeypatch, says):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/art", ("Art", """<label>Search <input id=q></label> <button onclick="show()">Filters</button><div id=out></div><p id=n></p><script>
+      function show() { const own = document.getElementById('q').value === 'Rembrandt';
+        document.getElementById('out').innerHTML = (own ? ['Saint Jerome beside a Pollard Willow', 'Self-Portrait Leaning on a Stone Sill', 'The Three Trees in a Storm'] : ['SAYS', 'Mona Lisa'])
+        .map(x => '<p>' + x + '</p>').join('') + '<button onclick="document.getElementById(\\'n\\').textContent = \\'Paintings found: ' + (own ? 14 : 40) + '\\'">Paintings</button>'; }</script>""".replace("SAYS", says)))
+    eng = _learned(tmp_path, shop, [{"impossible": "no such artist"}] * 3)
+    r = eng.act(TASK.format(u=shop.url, who="Vermeer"), f"{shop.url}/art", fallback=False)
+    assert not r.ok and r.model_calls > 0, r.answer
+    eng.close()
+
+
+def test_what_is_still_looked_up_is_waited_for(tmp_path, shop, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/art", ("Art", """<label>Search <input id=q></label> <button onclick="show()">Filters</button><div id=f></div><div id=out></div><p id=n></p><script>
+      let found = 14; const works = {Rembrandt: ['Saint Jerome beside a Pollard Willow', 'Self-Portrait Leaning on a Stone Sill', 'The Three Trees in a Storm'], Canaletto: ['The Portico with the Lantern']};
+      const button = () => { document.getElementById('f').innerHTML = '<button onclick="document.getElementById(\\'n\\').textContent = \\'Paintings found: ' + found + '\\'">Paintings</button>'; };
+      function show() { const who = document.getElementById('q').value; button();
+        setTimeout(() => { found = who === 'Rembrandt' ? 14 : 9; button(); document.getElementById('out').innerHTML = works[who].map(x => '<p>' + x + '</p>').join(''); }, who === 'Rembrandt' ? 50 : 600); }</script>"""))
+    eng = _learned(tmp_path, shop, [{"read": {"answer": "9", "evidence": "Paintings found: 9"}}])
+    r = eng.act(TASK.format(u=shop.url, who="Canaletto"), f"{shop.url}/art", fallback=False)
+    assert r.ok and r.answer == "9" and r.model_calls == 1, (r.answer, r.metadata.get("trace"))
     eng.close()
 
 

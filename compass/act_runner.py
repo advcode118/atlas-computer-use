@@ -112,6 +112,7 @@ from compass.actions import (
     turned_away,
     route_skill,
     run_step,
+    BROUGHT,
     listed_for_another,
     mirrored,
     is_title,
@@ -1937,7 +1938,7 @@ class ActionRunner:
             if who and (known := (skill.get("picks") or {}).get(who, {}).get(str(i))):
                 step = {**step, "target": known, "picked": True}
             if step["verb"] == "keep":
-                ok = self._keep_again(tab, skill, step, values, by_position, exact)
+                ok = not any(s.get("how") == BROUGHT for s in trace.steps) and self._keep_again(tab, skill, step, values, by_position, exact)
                 trace.add(verb="keep", value=fill_in(step["value"], values), ok=ok, check="passed" if ok else "answer_missing",
                           ms=round((time.monotonic() - t0) * 1000), url=self._url(tab))
                 if ok:
@@ -2011,7 +2012,7 @@ class ActionRunner:
                 follow = follow or chosen_by_task(step)
                 i += 2 if why == "no_change" else 1
                 continue
-            if not ok and why == "no_change" and i == len(skill["steps"]) - 1 and "pieces" not in skill and (
+            if not ok and why == "no_change" and i == len(skill["steps"]) - 1 and "pieces" not in skill and not any(s.get("how") == BROUGHT for s in trace.steps) and (
                     skill.get("answer") or {}).get("kind") != "fact" and not skill.get("shown") and (got := self._elsewhere(tab, skill, step, values, exact)):
                 trace.steps[-1].update(ok=True, check="passed", how="another page, the same words")
                 trace.sent = list(tab.sent)
@@ -2060,6 +2061,9 @@ class ActionRunner:
             tab.brisk = False
             tab.settle()  # a result that appears within the page may come from anywhere
         tab.catch_up()
+        if any(s.get("how") == BROUGHT for s in trace.steps):  # the page may be about something else: whoever reads it looks for himself
+            trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
+            return tab, False, "answer_missing", None, "", skill
         spec = skill.get("answer") or {}
         for_model = by_model(spec)
         if (spec.get("list") or {}).get("more"):

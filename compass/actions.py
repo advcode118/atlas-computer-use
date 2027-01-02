@@ -4047,9 +4047,14 @@ COVERABLE = ("click", "press", "fill", "choose", "check", "uncheck")  # what a c
 NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, where nothing else is numbered
 
 
+BROUGHT = "brought what the next step needs"  # how such a step passed: from there on the answer is read by the model
+RESTED_S = 1.0  # so long nothing may have changed: what was typed may still be looked up while the button of the next step is there
+
+
 def listed_for_another(steps: list[dict], i: int) -> bool:
     """Was what step ``i`` showed only a list for the value typed before it (Rembrandt's paintings, which came in while "Filters"
-    was opened)? For another value it never shows again; then the next step says whether this one worked."""
+    was opened)? For another value it never shows again; then the next step says whether the route can go on. Not whether the page is about
+    the new value: "No Vermeer here, see our favourites" has the same buttons. So no saved answer is read after it."""
     step, after = steps[i], steps[i].get("after") or {}
     nxt = steps[i + 1] if i + 1 < len(steps) else {}
     return step["verb"] in ("click", "press") and bool(after.get("appear")) and not after.get("url") and \
@@ -4215,6 +4220,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         banner = verb == "click" and not chosen_by_task(step) and not step["after"].get("url") and bool(
             DISMISS.search(str((step.get("target") or {}).get("name") or "")))
 
+        rest: list[Any] = ["", time.monotonic()]  # the text of the page, and since when
+
         def landed(u: str, t: str) -> bool:
             if check_after(step, u, t, values, ids_follow, before_text):
                 hit.append(-1)
@@ -4226,8 +4233,10 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                 if check_after(b, u, t, values, ids_follow, before_text):
                     hit.append(j)
                     return True
-            if then and brings(tab, step, then, values, before_text, t):
-                info["how"] = "brought what the next step needs"
+            if then and t != rest[0]:
+                rest[:] = t, time.monotonic()
+            elif then and time.monotonic() - rest[1] >= RESTED_S and not tab.loading() and brings(tab, step, then, values, before_text, t):
+                info["how"] = BROUGHT
                 return True
             # a banner is dealt with once its button is gone: what shows then may be another advert each time
             return banner and not tab.resolve(spec).get("ok")
