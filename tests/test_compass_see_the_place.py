@@ -26,7 +26,7 @@ def _page(before=()):
 
 @pytest.mark.parametrize("more", [2500, 4000])
 def test_a_screen_too_long_to_show_is_shown_around_the_line_that_matters(more):
-    others = [f"About {n}: a system check warning of a URL namespace that isn't unique, in this format. " + "It goes on at length. " * 25 for n in range(9)]  # elsewhere, and with more of the task's words
+    others = [f"About {n}: a system check warning of a URL namespace that isn't unique, in this format, like urls.W001{n}, and where else to read of it" for n in range(40)]  # elsewhere, and with more of the task's words
     got = excerpt(_page(others), WORDS, len(HEAD), SCREEN, more)
     assert "urls.W005: URL namespace" in got and "admin.E001" in got and len(got) < len(HEAD) + more + 700
 
