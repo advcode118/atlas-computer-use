@@ -551,10 +551,15 @@ def _as_said(answer: str, evidence: str) -> str:
 # What a task may want left out of the page's words, each by an example of it, and where it stands.
 _LEFT_OUT = {**{f"1{c}000": rf"(?<=\d){c}(?=(?:\d{{2,3}}{c})*\d{{3}}(?!\d))" for c in ",'\u2019\u00a0\u202f"}, ", ": ",(?= )", **{f" {w}": rf" {w}(?= )" for w in ("at", "on", "of", "the")}}
 
+_ISO = "YYYY-MM-DD"
+
 
 def _plainer(answer: str, evidence: str) -> tuple[str, list[str]]:
     """The place in the line that the answer is, and what was left out of it: "4288.67" of "\u00a34,288.67" (the comma), "15 April 2021 13:15" of
     "15 April 2021 at 13:15" (the "at"). The task may ask for that form. Nothing else may differ."""
+    if re.fullmatch(r"\d{4}-\d\d-\d\d", answer):  # a day that the line has in words: no other day can be meant
+        said = [d for d in dates_in(evidence) if without(d, [_ISO]) == answer]
+        return (said[0], [_ISO]) if len(said) == 1 else ("", [])
     gap = "(?:" + "|".join(x for k, x in _LEFT_OUT.items() if k[0] == "1") + ")?"
     words = [gap.join(n[1]) + re.escape(n[2]) if (n := re.fullmatch(r"(\d{4,})((?:\.\d+)?)", w)) else re.escape(w) for w in answer.split()]
     m = re.search(r"(?<![\w.,])" + ",?(?: (?:at|on|of|the))? ".join(words) + r"(?!\w|[.,]\d)", evidence, re.I) if words else None
@@ -565,6 +570,10 @@ def _plainer(answer: str, evidence: str) -> tuple[str, list[str]]:
 def without(answer: str, left_out: list[str] | None) -> str:
     """The page's words in the form that the task had them in: see ``_plainer``."""
     for k in left_out or []:
+        if k == _ISO:  # only of a whole date with the month in letters: "03/04/2007" is two days
+            day = fields.when(answer) if re.search(r"[^\W\d_]{3}", answer) and re.search(r"\b\d{4}\b", answer) else None
+            answer = day.isoformat() if day else answer
+            continue
         answer = re.sub(_LEFT_OUT.get(k) or r"(?!)", "", str(answer), flags=re.I)
     return answer
 
@@ -2705,6 +2714,7 @@ class ActionRunner:
         last_items: tuple[Any, ...] | None = None  # the steps of the turn before, and how often they were done running
         same = 0
         urged = False  # told to try something before giving up
+        with_notes: dict[str, None] = {}  # the pages where something shows a note on hover
 
         def doubted(claim: dict[str, Any]) -> str:
             nonlocal doubts
@@ -2793,6 +2803,8 @@ class ActionRunner:
                 obs = tab.observe()
             obs_url = str(obs.get("url") or "")
             obs_text = str(obs.get("text") or "")
+            if any(e.get("role") == "note" for e in obs.get("els") or []):
+                with_notes[obs_url] = None
             obs_complete = int(obs.get("full") or 0) <= len(obs_text)
             face = _mask(obs_text if obs_complete else tab.state()[1])
             tab.looks.append((len(recorded), tab.state()[1], page_face(obs)))
@@ -2882,9 +2894,11 @@ class ActionRunner:
             unnoted = self._note(tab, notes) if (notes := data.pop("keep", None)) else []
             if is_nebius(self.eng.model) and (said := squash(str(data.get("note") or ""))[:160]) and said not in [x for _, x in remarks]:
                 remarks.append((obs_url, said))
-            if data.get("impossible") and not (recorded or prefix or urged) and is_nebius(self.eng.model):  # open models give up before they tried
+            unread = [u for u in with_notes if u not in {r.get("url_after") for r in recorded if r["verb"] == "hover"}]
+            if data.get("impossible") and not urged and (unread or not (recorded or prefix)) and is_nebius(self.eng.model):  # open models give up before they tried
                 urged = True
-                feedback = f"NOT SO FAST: nothing was tried yet ({str(data['impossible'])[:120]}). Use the page's filters, search box, menus or another page of this site first."
+                feedback = f"NOT SO FAST: {f'{unread[-1]} has a note that only shows on hover, and it was not read' if unread else 'nothing was tried yet'} ({str(data['impossible'])[:120]}). " + (
+                    "Hover it there first." if unread else "Use the page's filters, search box, menus or another page of this site first.")
                 continue
             if data.get("impossible"):
                 trace.failure, trace.outcome = "gave_up", "impossible"

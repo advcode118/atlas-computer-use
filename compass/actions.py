@@ -3671,6 +3671,8 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
             bits.append(f"(one box for the whole {e['parts']}: fill it with all of it)")
         if e.get("list"):
             bits.append("(opens a list: choose from it)")
+        if e["role"] == "note":
+            bits.append("(says more, not in PAGE TEXT yet: hover it to read that)")
         if near and _low(near) != _low(name):
             bits.append(f"near {says(near)}")
         if "value" in e and e["value"] != "":

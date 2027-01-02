@@ -42,7 +42,7 @@ def test_css_help_note_requires_hover_and_replays_without_model(tmp_path, site, 
     ])
     r0 = _go(eng0, site, "what is the difficulty of problem 79?", "/problem=79")
     assert not r0.ok, r0.answer
-    assert 'note "note shown on hover"' in actor0.seen[0]
+    assert 'note "note shown on hover" (says more, not in PAGE TEXT yet: hover it to read that)' in actor0.seen[0]
     assert "Difficulty: Level 2 [7%]" not in actor0.seen[0]
     eng0.close()
 
@@ -145,3 +145,15 @@ def test_page_without_help_cursor_gives_identical_state_and_hidden_text_stays_un
     ])
     assert not _go(eng, site, "what is hidden?", "/plain-help").ok
     eng.close()
+
+
+def test_giving_up_with_a_note_unread_is_sent_back_once(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/problem=79", _euler_page(79, "Passcode Derivation", "Friday, 17th September 2004, 06:00 pm", 46554, "Level 2 [7%]"))
+    give_up = {"impossible": "no difficulty is shown"}
+    for name, turns, answer in (("reads", [give_up, {"steps": [("hover", ("note", "note shown on hover"), "")]}, {"done": True, "answer": "Level 2 [7%]", "evidence": "Difficulty: Level 2 [7%]"}], "Level 2 [7%]"),
+                                ("insists", [give_up, give_up], None),
+                                ("has read it", [{"steps": [("hover", ("note", "note shown on hover"), "")]}, give_up], None)):
+        eng, actor = _eng(tmp_path / name, list(turns))
+        assert _go(eng, site, "what is the difficulty of problem 79?", "/problem=79").answer == answer, name
+        assert ("has a note that only shows on hover" in actor.seen[1]) is (name != "has read it") and len(actor.seen) == len(turns)
+        eng.close()
