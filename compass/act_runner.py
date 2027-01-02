@@ -69,7 +69,6 @@ from compass.actions import (
     lone_letter,
     pinned,
     value_in,
-    whole_word,
     Trace,
     _bounded,
     _decoded,
@@ -3938,11 +3937,10 @@ class ActionRunner:
         for name, value in list(params.items()):  # "9 January 2027" of "5 to 9 January 2027" is no value of its own
             if name not in self._given and any(fields.span(d) and _low(value) in _low(d) and _low(value) != _low(d) for d in dates_in(task)):
                 del params[name]
-        had = {_low(v) for v in (values or {}).values()}  # a repaired route has a name for that one
-        for name, found in (("date", dates_in(task)), ("time", times_in(task))):
-            free = (x for n in itertools.count() if (x := f"{name}{n or ''}") not in {**(values or {}), **params})  # a name stands for one value
-            for said in [d for d in found if _low(d) not in had and not any(_low(d) in _low(v) for v in params.values())]:
-                params[next(free)] = said  # "tomorrow": what was typed for it is worked out again each time
+        for n, said in enumerate(d for d in dates_in(task) if not any(_low(d) in _low(v) for v in params.values())):
+            params[f"date{n or ''}"] = said  # "tomorrow": what was typed for it is worked out again each time
+        for n, said in enumerate(t for t in times_in(task) if not any(_low(t) in _low(v) for v in params.values())):
+            params[f"time{n or ''}"] = said
         if not table and "title" not in params and answer and answer in evidence and (
                 title := title_beside({"kind": "pattern", "pre": templatize(evidence.partition(answer)[0], known_values := {**(values or {}), **params})}, task, known_values)):
             params["title"] = title  # now, while the page can say in which row it stands
@@ -4269,11 +4267,6 @@ class ActionRunner:
             return False  # "next Friday" was typed as a date that is another one next week
         if compared_pages(skill):
             return False  # another page of the same kind was inspected, or a kept fact ignored: another one may win next time
-        # "oral" of "taken orally" is no gap anywhere: the whole word is, and the route is for tasks that say that word
-        gaps = set(re.findall(r"\{(\w+)(?::\w+)?\}", json.dumps([skill["summary"], skill["start_url"], skill["steps"], skill["answer"]])))
-        whole = {n: w for n, v in (out.get("params") or {}).items() if n in params and n not in gaps and n not in (base_values or {}) and n not in secret and (w := whole_word(v, task)) != v}
-        if whole:
-            return self._learn(task, url, site, key, {**out, "params": {**out["params"], **whole}}, base_values=base_values, replaces=replaces, fixed=fixed)
         # A value that steers no step ("the second book") cannot be another one on a replay. It stays in the saved task as a
         # plain word, so the route serves every task that has the same word there. Never for anything like a password.
         idle = {n: v for n, v in params.items() if n not in acting_params(skill) and n not in (base_values or {})}

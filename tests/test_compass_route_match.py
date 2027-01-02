@@ -326,26 +326,6 @@ def test_what_is_picked_for_another_question_is_not_saved_in_the_route(tmp_path,
     eng.close()
 
 
-def test_a_value_inside_a_word_keeps_the_route_to_that_word(tmp_path, shop, page):  # noqa: F811
-    page("/ddd", """<input id=q aria-label="Drug"><button onclick="location='/ddd?n=' + encodeURIComponent(q.value)">Search</button><div id=o></div><script>
-        const n = new URLSearchParams(location.search).get('n'), x = {trospium: ['40 mg', '5 mg'], tizanidine: ['12 mg', '2 mg'], betahistine: ['24 mg', '8 mg']}[(n || '').toLowerCase()];
-        if (x) o.innerHTML = `<h1>${n}</h1><p>Note: O is oral, P is parenteral</p><p>DDD (O): ${x[0]}</p><p>DDD (P): ${x[1]}</p>`</script>""")
-    first = [{"steps": [("fill", ("textbox", "Drug"), "trospium"), ("click", ("button", "Search"), "")], "last": True, "params": {"drug": "trospium", "route": "oral"}},
-             {"read": {"answer": "40 mg", "evidence": "DDD (O): 40 mg"}}]
-    actor = Router(first + [{"impossible": "stop"}] * 2, {"values": ["betahistine"], "same": True}, {"values": ["tizanidine"], "same": True})
-    eng = _eng(tmp_path, actor)
-    assert eng.act("what is the DDD of trospium taken orally?", f"{shop.url}/ddd", fallback=False).answer == "40 mg"
-    skill = eng.store.all_action_skills()[0]
-    assert skill["params"] == ["drug"] and not skill.get("shown") and skill.get("fixed") == ["orally"], skill
-    r = eng.act("what is the DDD of tizanidine taken orally?", f"{shop.url}/ddd", fallback=False)
-    assert r.answer == "12 mg" and r.source == "action_template_replay", r.metadata
-    # other words for it, or another way to take it: the saved answer is not for those, whatever the router says
-    for other in ("what daily dose of betahistine by mouth?", "what is the DDD of tizanidine taken parenterally?"):
-        r = eng.act(other, f"{shop.url}/ddd", fallback=False)
-        assert not r.ok and r.answer is None, r.metadata
-    eng.close()
-
-
 @pytest.mark.parametrize("first, params, other, ev", [  # a router that names no doubt ("same") picks the route for another way, year or unit
     ("what is the DDD of trospium taken orally?", {"drug": "trospium", "route": "oral"}, "what is the DDD of tizanidine by injection?", "DDD (O): 40"),
     ("find trospium's FY2024 revenue", {"drug": "trospium", "year": "2024"}, "find tizanidine's FY2025 revenue", "FY2024 revenue: 40"),
