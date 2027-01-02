@@ -140,15 +140,16 @@ const listed = () => { const wall = walls().flatMap(w => [...w.querySelectorAll(
   const all = new Set([document, ...roots()].flatMap(listedIn)); const out = [];  // in page order, each component's own where it stands
   const walk = r => { for (const e of r.querySelectorAll('*')) { if (all.has(e)) out.push(e); if (e.shadowRoot) walk(e.shadowRoot); } };
   walk(document); const first = new Set(wall); return [...wall, ...out.filter(e => !first.has(e))]; };
-const helpNote = e => !e.matches(INTERACTIVE) && !handled(e) && getComputedStyle(e).cursor === 'help' &&
-  !(e.parentElement && getComputedStyle(e.parentElement).cursor === 'help') && !e.closest('[title]') && !e.querySelector('[title]');
+const cursorOf = e => getComputedStyle(e).cursor;
+const outer = (e, c) => cursorOf(e) === c && !(e.parentElement && cursorOf(e.parentElement) === c);
+// An icon or a word with the help cursor: the site says that a note shows on hover. One from a title is drawn by the browser and is not in the page.
+const helpNote = e => outer(e, 'help') && !e.matches(INTERACTIVE) && !handled(e) && !e.closest('[title]') && !e.querySelector('[title]');
 const listedIn = root => { const found = new Set(root.querySelectorAll(INTERACTIVE));
   const plain = root.querySelectorAll('a:not([href]),div,span,li,td,p,b,strong,em,h1,h2,h3,h4,h5,figure,section,article,dfn');
   if (plain.length > 6000) return [...found];
   const extra = new Set();
-  for (const e of plain) { if (found.has(e)) continue;
-    const cur = getComputedStyle(e).cursor, note = cur === 'help' && !handled(e) && !(e.parentElement && getComputedStyle(e.parentElement).cursor === 'help') && !e.closest('[title]') && !e.querySelector('[title]');
-    if (!(handled(e) || entry(e) || (cur === 'pointer' && !(e.parentElement && getComputedStyle(e.parentElement).cursor === 'pointer')) || note)) continue;
+  for (const e of plain) { if (found.has(e)) continue; const note = helpNote(e);
+    if (!(note || handled(e) || entry(e) || outer(e, 'pointer'))) continue;
     if (e.closest(INTERACTIVE) || e.closest('label') || [...e.querySelectorAll(INTERACTIVE)].some(vis)) continue;  // a closed list holds its options, hidden
     if (note || norm(e.innerText) || e.getAttribute('aria-label') || e.getAttribute('title') || (root !== document && norm(slotText(e)))) extra.add(e); }
   for (const e of [...extra]) if ([...extra].some(x => x !== e && e.contains(x))) extra.delete(e);  // the inner one is the button
