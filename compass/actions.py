@@ -381,6 +381,10 @@ const findAny = (spec) => {
       return !!row && !!v && [...row.querySelectorAll('*')].some(x => x !== e && low(x.innerText) === v); };
     hit = all.filter(e => e.tagName === 'A' && /^\S*\d\S*$/.test(norm(nameOf(e))) && low(decodeURIComponent(e.href)).includes(low(nameOf(e))) && cell(e));
     if (oneAddress(hit)) return [hit.slice(0, 1), 'code']; }
+  if (spec.row) {  // "Heathrow Airport" in the row of EGLL, at /airports/EGLL-LHR: in the row of another code, the one link whose address has that code
+    const v = low(spec.row), has = a => { const at = low(decodeURIComponent(a.pathname)), i = at.indexOf(v); return i > 0 && !/[a-z0-9]/.test(at[i - 1] + (at[i + v.length] || '/')); };
+    hit = all.filter(e => e.tagName === 'A' && roleOf(e) === spec.role && has(e) && [...((e.closest('tr') || {}).cells || [])].some(c => !c.contains(e) && low(c.innerText) === v));
+    if (oneAddress(hit)) return [hit.slice(0, 1), 'row']; }
   // the value between a short code and a number of its own ("W Tungsten#74", "Os Osmium#76")
   if (((spec.firm || {}).name || []).length === 1 && ['link', 'option'].includes(spec.role)) { const cut = t => maskd(t).split(/[^\p{L}\p{N}#]+/u).filter(Boolean); const v = cut(spec.firm.name[0]);
     const rest = t => { const w = cut(t.replace(/#/g, ' ')), i = w.findIndex((x, n) => v.every((y, k) => w[n + k] === y)); return i < 0 ? null : [w.slice(0, i), w.slice(i + v.length)]; };
@@ -4069,12 +4073,12 @@ NOTICE_EL = 9999  # the number the button of a cookie notice gets on a replay, w
 def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
              branches: list[dict] | None = None, ids_follow: bool = False, landed: tuple[str, str] | None = None,
              prev: dict | None = None, cleared: bool = False,
-             on_miss: Callable[[Tab, dict], None] | None = None) -> tuple[bool, str, dict]:
+             on_miss: Callable[[Tab, dict], None] | None = None, nxt: dict | None = None) -> tuple[bool, str, dict]:
     """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
 
     ``branches``: the same step as saved in other routes, with other outcomes (a wrong password lands somewhere else
     than a right one). When the page shows one of those outcomes instead, ``info["branch"]`` says which.
-    ``landed``: the page a link was last followed to, as recorded and as it is now. ``prev``: the step before this one.
+    ``landed``: the page a link was last followed to, as recorded and as it is now. ``prev``: the step before this one; ``nxt``: after it.
     """
     verb = step["verb"]
     info: dict[str, Any] = {}
@@ -4164,6 +4168,11 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
     before_url, before_text = tab.state() if check and step.get("after") else ("", "")
     if check and verb in ("click", "fill", "choose", "check", "uncheck", "press") and not got.get("to"):
         tab.ready()  # a link needs no script to work
+    # "Filters" was learned by the pictures that came up at the time: what the click is for is the box that the next step needs
+    opens = fill_in(nxt["target"], values) if check and verb == "click" and not chosen_by_task(step) and set(step.get("after") or {}) == {"appear"} and nxt and nxt.get("target") and not (
+        step.get("sends") or step.get("commits")) else None
+    if opens and tab.resolve(opens).get("n"):
+        opens = None
     stands = check and bool(step.get("after")) and not step["after"].get("url") and verb in ("click", "choose", "check") and tab.stands(sel, verb, str(value))
     if stands:  # the open tab, the choice the page starts with: nothing has to change
         info["stood"] = True
@@ -4222,6 +4231,9 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                 if check_after(b, u, t, values, ids_follow, before_text):
                     hit.append(j)
                     return True
+            if opens and tab.resolve(opens).get("ok"):
+                info["opened"] = True
+                return True
             # a banner is dealt with once its button is gone: what shows then may be another advert each time
             return banner and not tab.resolve(spec).get("ok")
         # Enter in a box that offers as one types does nothing until its offers are in: once more, then

@@ -1978,7 +1978,7 @@ class ActionRunner:
                             pick_miss = _on_miss
                     do = functools.partial(run_step, tab, values=values, check=True, branches=[a["steps"][i] for a in twins],
                                            ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None,
-                                           cleared=bool(step.get("commits")))  # yes was said to these before the start
+                                           nxt=skill["steps"][i + 1] if i + 1 < len(skill["steps"]) else None, cleared=bool(step.get("commits")))  # yes was said to these before the start
                     try:
                         ok, why, info = do(step, on_miss=pick_miss)
                         if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits"):
@@ -4300,6 +4300,9 @@ class ActionRunner:
                 if target.get("role") == "link" and re.fullmatch(r"\S*\d\S*", target["name"]) and _low(target["near"]).startswith(_low(target["name"]) + " ") and \
                         value_in(unquote_plus((row.get("after") or {}).get("url") or ""), {"code": target["name"]}):
                     target["code"] = True  # "INV-0042", in the row of what the task names: another row has a code of its own
+            if row["verb"] == "click" and target and target.get("role") == "link" and target.get("tag") == "a" and "{" not in target["name"] and len(
+                    its := set(re.findall(r"\{\w+\}", target.get("near") or ""))) == 1 and min(its) in str(step["after"].get("url") or "").partition("?")[0] and not value_in(task, {"n": target["name"]}):
+                target["row"] = min(its)
             placed |= set(re.findall(r"\{(\w+)(?::\w+)?\}", own))
             if row["verb"] == "goto" and _one_thing(value, list(params.values())):
                 step["one_thing"] = True
@@ -4369,6 +4372,8 @@ class ActionRunner:
         # A value that steers no step ("the second book") cannot be another one on a replay. It stays in the saved task as a
         # plain word, so the route serves every task that has the same word there. Never for anything like a password.
         idle = {n: v for n, v in params.items() if n not in acting_params(skill) and n not in (base_values or {})}
+        if lost := {n for n, v in idle.items() if n in (out.get("params") or {}) and not value_in(task, {n: v})}:  # "oral", where the task says "orally": no other task could give it
+            return self._learn(task, url, site, key, {**out, "params": {n: v for n, v in out["params"].items() if n not in lost}}, base_values=base_values, replaces=replaces, fixed=fixed)
         # but one that the page of the answer says, and the start did not, tells whose page it is ("Sweden" of a skier): another one's says another
         shown = {n: v for n, v in idle.items() if n not in secret and not _PRIVATE.search(n) and re.fullmatch(r"[^\W\d_][^\d_]{2,}", v) and value_in(str(out.get("final_text") or ""), {n: v}) and not (
             steps and not moved and value_in(str(out.get("start_text") or ""), {n: v}))} if acting_params(skill) and not out.get("table") else {}

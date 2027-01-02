@@ -101,3 +101,59 @@ def test_another_question_waits_no_longer_than_the_reading_takes(learned, monkey
     t0 = time.monotonic()
     r = go("how big was the majority in 2017 in the seat the Reds won most narrowly in 2010?")
     assert r.answer == "15,560" and time.monotonic() - t0 < 20, r.metadata
+
+
+AIRPORTS = {"EGLL": ("Heathrow Airport", "EGLL-LHR", "1946"), "WSSS": ("Changi Airport", "WSSS-SIN", "1981"), "ZZZZ": ("Nowhere Field", "nowhere", "1900")}
+
+
+def _airports(path, q):
+    if path == "/":
+        return FORM
+    if path == "/r":
+        name, at, _ = AIRPORTS[q["q"]]
+        return (f"<h1>Airports</h1><table><tr><th>Code<th>Name</tr><tr><td>{q['q']}</td><td><a href='/airports/{at}/'>{name}</a></td></tr>"
+                f"<tr><td>{q['q']}X</td><td><a href='/airports/{q['q']}-old/'>Old {name}</a></td></tr></table>")
+    name, _, year = next(x for x in AIRPORTS.values() if f"/airports/{x[1]}/" == path)
+    return f"<h1>{name}</h1><p>Opened in: {year}</p>"
+
+
+def test_the_row_of_another_code_has_its_link_under_another_name(tmp_path, site):  # noqa: F811
+    url, acts, task, values = site(_airports), AgentActions(_eng(tmp_path, Actor([]))), "When was the airport with the code {code} opened?", {"code": "EGLL"}
+    sid = acts.start(task.format(**values), f"{url}/", values=values)["session_id"]
+    for verb, name, value in (("fill", "Find", "EGLL"), SEARCH, ("click", "Heathrow Airport", "")):
+        assert acts.step(sid, [{"verb": verb, "el": next(e["i"] for e in acts._sessions[sid].obs["els"] if e.get("name") == name), "value": value}])["ok"]
+    assert acts.done(sid, "1946", "Opened in: 1946")["learned"]
+    assert acts.start(task.format(code="WSSS"), f"{url}/", values={"code": "WSSS"}).get("answer") == "1981"
+    assert "answer" not in acts.start(task.format(code="ZZZZ"), f"{url}/", values={"code": "ZZZZ"})  # its link does not say the code
+
+
+def test_a_value_that_the_task_does_not_have_is_none_of_its_values(tmp_path, site):  # noqa: F811
+    pages = {n: f"<h1>{n}</h1><p>{n}, oral route</p><p>Daily dose: {d}</p>" for n, d in (("Trospium", "40 mg"), ("Tizanidine", "12 mg"))}
+    url = site(lambda path, q: FORM if path == "/" else pages[q["q"]])
+    actor = Actor([{"steps": [("fill", ("textbox", "Find"), "Trospium"), ("click", ("button", "Search"), "")], "params": {"drug": "Trospium", "way": "oral"}},
+                   {"done": True, "answer": "40 mg", "evidence": "Daily dose: 40 mg"}])
+    eng, ask = _eng(tmp_path, actor), "What is the daily dose of {} taken orally?"
+    assert eng.act(ask.format("Trospium"), f"{url}/", fallback=False).learned
+    r = eng.act(ask.format("Tizanidine"), f"{url}/", fallback=False)
+    assert (r.answer, r.model_calls) == ("12 mg", 0), (r.reason, r.metadata)
+
+
+@pytest.mark.parametrize("opens, right", [(True, True), (False, False)])
+def test_a_button_did_its_work_when_the_box_of_the_next_step_came(tmp_path, site, opens, right):  # noqa: F811
+    """What came up with it the first time were the pictures of the day."""
+    visits = []
+
+    def at(path, q):
+        if path == "/r":
+            return f"<h1>Results</h1><p>Works by {q['q']}: {len(q['q']) * 7}</p>"
+        visits.append(path)
+        box = "<form action=/r><label>Artist <input name=q></label><button>Search</button></form>" if opens or len(visits) == 1 else "<p>Closed today</p>"
+        return (f"<h1>Collection</h1><p>12 works</p><button onclick=\"o.innerHTML='<p>Work no. {len(visits)}{len(visits)}1 of today</p>'+b.innerHTML\">Filters</button>"
+                f"<div id=o></div><template id=b>{box}</template>")
+    url, acts, task = site(at), AgentActions(_eng(tmp_path, Actor([]))), "How many works by {artist} are there?"
+    sid = acts.start(task.format(artist="Canaletto"), f"{url}/", values={"artist": "Canaletto"})["session_id"]
+    for verb, name, value in (("click", "Filters", ""), ("fill", "Artist", "Canaletto"), SEARCH):
+        assert acts.step(sid, [{"verb": verb, "el": next(e["i"] for e in acts._sessions[sid].obs["els"] if e.get("name") == name), "value": value}])["ok"]
+    assert acts.done(sid, "63", "Works by Canaletto: 63")["learned"]
+    out = acts.start(task.format(artist="Cezanne"), f"{url}/", values={"artist": "Cezanne"})
+    assert (out.get("answer") == "49") is right, out
