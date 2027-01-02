@@ -140,13 +140,17 @@ const listed = () => { const wall = walls().flatMap(w => [...w.querySelectorAll(
   const all = new Set([document, ...roots()].flatMap(listedIn)); const out = [];  // in page order, each component's own where it stands
   const walk = r => { for (const e of r.querySelectorAll('*')) { if (all.has(e)) out.push(e); if (e.shadowRoot) walk(e.shadowRoot); } };
   walk(document); const first = new Set(wall); return [...wall, ...out.filter(e => !first.has(e))]; };
-const listedIn = root => { const found = new Set(root.querySelectorAll(INTERACTIVE)); const hand = e => getComputedStyle(e).cursor === 'pointer';
-  const plain = root.querySelectorAll('a:not([href]),div,span,li,td,p,b,strong,em,h1,h2,h3,h4,h5,figure,section,article');
+const helpNote = e => !e.matches(INTERACTIVE) && !handled(e) && getComputedStyle(e).cursor === 'help' &&
+  !(e.parentElement && getComputedStyle(e.parentElement).cursor === 'help') && !e.closest('[title]') && !e.querySelector('[title]');
+const listedIn = root => { const found = new Set(root.querySelectorAll(INTERACTIVE));
+  const plain = root.querySelectorAll('a:not([href]),div,span,li,td,p,b,strong,em,h1,h2,h3,h4,h5,figure,section,article,dfn');
   if (plain.length > 6000) return [...found];
   const extra = new Set();
-  for (const e of plain) { if (found.has(e) || !(handled(e) || entry(e) || (hand(e) && !(e.parentElement && hand(e.parentElement))))) continue;
+  for (const e of plain) { if (found.has(e)) continue;
+    const cur = getComputedStyle(e).cursor, note = cur === 'help' && !handled(e) && !(e.parentElement && getComputedStyle(e.parentElement).cursor === 'help') && !e.closest('[title]') && !e.querySelector('[title]');
+    if (!(handled(e) || entry(e) || (cur === 'pointer' && !(e.parentElement && getComputedStyle(e.parentElement).cursor === 'pointer')) || note)) continue;
     if (e.closest(INTERACTIVE) || e.closest('label') || [...e.querySelectorAll(INTERACTIVE)].some(vis)) continue;  // a closed list holds its options, hidden
-    if (norm(e.innerText) || e.getAttribute('aria-label') || e.getAttribute('title') || (root !== document && norm(slotText(e)))) extra.add(e); }
+    if (note || norm(e.innerText) || e.getAttribute('aria-label') || e.getAttribute('title') || (root !== document && norm(slotText(e)))) extra.add(e); }
   for (const e of [...extra]) if ([...extra].some(x => x !== e && e.contains(x))) extra.delete(e);  // the inner one is the button
   return extra.size ? [...root.querySelectorAll('*')].filter(e => found.has(e) || extra.has(e)) : [...found]; };
 const roleOf = e => { const r = e.getAttribute('role'); if (r) return r.toLowerCase(); const t = e.tagName.toLowerCase();
@@ -155,7 +159,7 @@ const roleOf = e => { const r = e.getAttribute('role'); if (r) return r.toLowerC
   if (t === 'input') { const ty = (e.getAttribute('type') || 'text').toLowerCase();
     if (['button', 'submit', 'reset', 'image'].includes(ty)) return 'button'; if (ty === 'checkbox') return 'checkbox';
     if (ty === 'radio') return 'radio'; if (ty === 'range') return 'slider'; return 'textbox'; }
-  if (e.isContentEditable) return 'textbox'; if (t === 'img') return 'img'; return 'button'; };
+  if (e.isContentEditable) return 'textbox'; if (t === 'img') return 'img'; if (helpNote(e)) return 'note'; return 'button'; };
 const labelOf = e => { let s = e.getAttribute('aria-label'); if (norm(s)) return s;
   const lb = e.getAttribute('aria-labelledby');
   if (lb) { s = lb.split(/\s+/).map(id => { const x = e.getRootNode().getElementById(id); return x ? x.innerText : ''; }).join(' ');
@@ -198,7 +202,7 @@ const nameOf = e => { const ps = partsOf(e); if (ps.length && ps[0][0] === e) re
     if (['button', 'submit', 'reset'].includes(ty)) s = e.value;
     else s = e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('name') && besideOf(e) || e.getAttribute('name') || ''; }
   if (!norm(s) && !e.matches(INTERACTIVE)) { const l = e.querySelector('[aria-label]'); if (l) s = l.getAttribute('aria-label'); }  // a picture of a cup
-  if (!norm(s) && t !== 'select') s = e.innerText || e.textContent || '';
+  if (!norm(s) && t !== 'select') s = e.innerText || (helpNote(e) ? '' : e.textContent) || '';
   if (e.getAttribute('role') === 'treeitem' && !labelOf(e)) s = norm(s) && s.trim().split('\n')[0];  // not the whole branch under it
   if (!norm(s) && hostOf(e)) s = slotText(e) || (t === 'button' && (hostOf(e).getAttribute('aria-label') || hostOf(e).getAttribute('label'))) || '';
   if (!norm(s) && t === 'img') s = e.alt || '';
@@ -212,6 +216,7 @@ const nameOf = e => { const ps = partsOf(e); if (ps.length && ps[0][0] === e) re
     }
     if (!norm(s) && t === 'a') { const m = (e.getAttribute('href') || '').match(/^javascript:.*\.(submit|reset)\s*\(/i); if (m) s = m[1].toLowerCase(); }
   }
+  if (!norm(s) && helpNote(e)) s = 'note shown on hover';
   return norm(s).slice(0, 80); };
 // Text cut short with dots: the whole of it from a tooltip, else nothing (half a title is a wrong answer).
 const whole = (v, e) => { const cut = v.match(/^(.+?)\s*(?:\.{3}|\u2026)$/); if (!cut) return v || null;
