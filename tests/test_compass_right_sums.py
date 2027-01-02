@@ -37,6 +37,24 @@ def test_the_goals_of_two_matches_are_added_up(tmp_path, site, cups):  # noqa: F
     eng.close()
 
 
+def test_the_lines_may_come_in_any_order_and_count_once(tmp_path, site):  # noqa: F811
+    from types import SimpleNamespace
+
+    from compass.act_runner import ActionRunner
+    tab = SimpleNamespace(noted=[{"url": "u1", "line": ARG}, {"url": "u1", "line": "Profit: -50, Bonus: 100, Plane B52"}])
+    gives = lambda of, *lines: ActionRunner._numbers_of_lines(tab, {"table": {"rows": [of]}, "evidence": "\n".join(lines)}, "u2", ENG)  # noqa: E731
+    assert gives(["3", "2", "2", "1"], ENG, ARG) == [("u2", ENG), ("u1", ARG)]
+    assert not gives(["2", "1", "2", "1"], ARG, ARG) and not gives(["50", "100"], "Profit: -50, Bonus: 100, Plane B52") and not gives(["100", "52"], "Profit: -50, Bonus: 100, Plane B52")
+
+
+def test_a_total_of_one_row_is_still_a_route(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/stock", ("Stock", "<table><tr><th>Thing<th>Left<th>Right</tr><tr><td>Widget<td>10<td>20</tr></table>"))
+    eng, _ = _eng(tmp_path, [_sum(["10", "20"], "30", "Widget 10 20")])
+    r = _go(eng, site, "how many widgets are there, left and right together?", "/stock")
+    assert r.answer == "30" and r.learned, r.reason
+    eng.close()
+
+
 def test_a_whole_line_that_was_noted_by_its_value_is_known_too(tmp_path, site, cups):  # noqa: F811
     turns = _turns(_sum([ARG, ENG]), _sum(["2", "1", "3", "2"]))
     turns[1]["keep"] = ["1986 ARG - ENG = 2:1 (0:0)"]
@@ -67,6 +85,17 @@ def test_a_file_just_fetched_comes_before_the_page(tmp_path, files):  # noqa: F8
                                  {"steps": [("goto", None, f"{url}/times")]}, {"impossible": "x"}])
     eng.act(f"On {url}/times open the timetable and say when the first one leaves", f"{url}/times", fallback=False)
     assert "File | 199,7:01" in actor.seen[1] and "File | 100," in actor.seen[2] and "File | 110," not in actor.seen[2].partition("Something else")[0]
+    eng.close()
+
+
+def test_the_newest_file_comes_first(tmp_path, files):  # noqa: F811
+    url = files["url"]
+    files["/both"] = html("<p>About us</p>" * 900 + "<a href='/big.csv' download>Big</a> <a href='/small.csv' download>Small</a>")
+    files["/big.csv"], files["/small.csv"] = ("text/csv", b"big,line\n" * 2000), ("text/csv", b"Trains,417\n")
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Big"), "")]}, {"steps": [("click", ("link", "Small"), "")]}, {"impossible": "x"}, {"impossible": "x"}])
+    eng.act(f"On {url}/both open both lists and say how many trains there are", f"{url}/both", fallback=False)
+    text = actor.seen[2].partition("PAGE TEXT:")[2]
+    assert "File | big,line" in actor.seen[1] and text.index("File | Trains,417") < 300
     eng.close()
 
 

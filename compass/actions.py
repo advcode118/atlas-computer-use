@@ -1981,6 +1981,7 @@ class Tab:
     def _capture_download(self, dl: Any) -> None:
         """Save a browser-triggered download into a private temp folder and record its verified metadata/preview."""
         raw_name = str(getattr(dl, "suggested_filename", "") or "download.bin")
+        page = str(getattr(getattr(dl, "page", None), "url", "") or "").partition("#")[0]
         self._coming.append(raw_name)
         try:
             safe_name = re.sub(r"[^\w. ()+-]+", "_", Path(raw_name).name).strip("._ ")[-120:] or "download.bin"
@@ -1998,7 +1999,7 @@ class Tab:
                 "size_bytes": size,
                 "sha256": digest[:16],
                 "url": str(getattr(dl, "url", "") or "")[:300],
-                "page": str(getattr(getattr(dl, "page", None), "url", "") or ""),  # where it was asked for
+                "page": page,  # where it was asked for
                 "lines": text.count("\n") + 1 if text else 0,
                 "truncated": len(text) > MAX_DOWNLOAD_PREVIEW_CHARS,
                 "preview": text[:MAX_DOWNLOAD_PREVIEW_CHARS],
@@ -2093,10 +2094,15 @@ class Tab:
         self.load_pictures()  # they are not loaded until someone looks
         return self.on(take)
 
-    def _download_lines(self, most: int | None = None) -> list[str]:
+    def _just_fetched(self, tab: Any) -> tuple[list[str], list[str]]:
+        """The lines of the last file if this is the page that gave it, and those of the other files."""
+        just = bool(self.downloads) and self.downloads[-1].get("page") == tab.url.partition("#")[0] and not self._coming and not self._lost
+        return (self._download_lines(None, self.downloads[-1:]), self._download_lines(None, self.downloads[-5:-1])) if just else ([], self._download_lines())
+
+    def _download_lines(self, most: int | None = None, files: list[dict[str, Any]] | None = None) -> list[str]:
         """The files of this run as lines of the page: the name, then what it says (``most``: only its first lines)."""
         out: list[str] = []
-        for d in self.downloads[-5:]:
+        for d in self.downloads[-5:] if files is None else files:
             out += [f'Download {json.dumps(d["filename"], ensure_ascii=False)}', f'File size: {d["size_bytes"]} bytes']
             lines = str(d.get("text") or "").split("\n") if d.get("text") else []
             out += [FILE_LINE + x for x in lines[:most]]
@@ -2258,8 +2264,8 @@ class Tab:
             obs["text"] = (obs.get("text") or "") + "\n" + "\n".join(f"Dialog: {m}" for m in self.dialogs[-3:])
         if self.downloads or self._coming or self._lost:
             # A long page is cut at the end. On the page that gave the file, the file is what matters; on a later one only its first lines come first
-            just = bool(self.downloads) and self.downloads[-1].get("page") == tab.url
-            obs["text"] = "\n".join([*self._download_lines(), obs.get("text") or ""] if just else [*self._download_lines(6), obs.get("text") or "", *self._download_lines()])
+            own, older = self._just_fetched(tab)
+            obs["text"] = "\n".join([*(own or self._download_lines(6)), obs.get("text") or "", *older])
             obs["downloads"] = [
                 {k: d.get(k) for k in ("filename", "size_bytes", "sha256", "lines")}
                 for d in self.downloads[-5:]
@@ -2334,8 +2340,8 @@ class Tab:
                 signs += says
             parts = self._box_lines(held) + [_with_frames(text, framed)[0]] + _sign_lines(signs)
             parts += [f"Dialog: {m}" for m in self.dialogs]
-            parts += self._download_lines()
-            return url, "\n".join(x for x in parts if x)
+            own, older = self._just_fetched(tab)
+            return url, "\n".join(x for x in [*own, *parts, *older] if x)
         return self._reading(work)
 
     def probe(self, spec: dict) -> dict:
