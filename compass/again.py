@@ -60,7 +60,7 @@ def remember(task: str, url: str, out: dict[str, Any], tab: Any) -> dict[str, An
     rows = [[_place(squash(str(v)), texts, task) for v in r] for r in table["rows"]] if table else [[_place(squash(out["answer"]), texts, task)]]
     if any(p is None for r in rows for p in r) or not any("look" in p for r in rows for p in r):
         return None
-    saved = {"steps": [], "looks": [[n, _hash(t), _hash(f)] for n, t, f in looks], "day": _today() if dates_in(task) else "", "rows": rows, "names": table.get("names") or [], "work": table.get("work")}
+    saved = {"steps": [], "looks": [[n, _hash(t), _hash(f)] for n, t, f in looks], "day": today() if dates_in(task) else "", "rows": rows, "names": table.get("names") or [], "work": table.get("work")}
     for s in steps:
         if s["verb"] == "keep":
             saved["steps"].append({"verb": "keep"})  # counted, for the looks; there is nothing to do
@@ -85,7 +85,8 @@ FORMS: list[Callable[[dict[str, Any], list[str], str], str | None]] = [
 ]
 
 
-def _today() -> str:
+def today() -> str:
+    """Kept with a task that has a date in it: the model was told what day it is, so the repeat is for that day."""
     return fields.today().isoformat()
 
 
@@ -114,8 +115,6 @@ def repeat(tab: Any, saved: dict[str, Any], task: str, trace: Any, deadline: flo
     """(answer, line) if every page still says what it said, else None. ``tab`` stands on the start page."""
     words, texts, looks = squash(task), [], list(saved["looks"])
     tab.brisk, tab.words = True, task_words(task)
-    if saved["day"] not in ("", _today()):  # the model was told what day it is
-        return None
 
     def looked(done: int) -> bool:
         while looks and looks[0][0] == done:

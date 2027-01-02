@@ -194,7 +194,9 @@ def test_a_task_with_a_date_is_repeated_on_the_same_day_only(tmp_path, branches,
     assert _go(eng, branches, say).answer == "7" and _go(eng, branches, say).model_calls == 0
     monkeypatch.setattr(fields, "today", lambda: now + timedelta(days=1))
     actor.turns = _smaller()
-    assert _go(eng, branches, say).model_calls == 4
+    r = _go(eng, branches, say)
+    assert r.model_calls == 4 and "replay_failed" not in r.metadata
+    assert _go(eng, branches, say).model_calls == 0
     eng.close()
 
 

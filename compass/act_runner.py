@@ -1088,7 +1088,7 @@ class ActionRunner:
             # 0. this very task, and every page it took still says the same
             t_route = time.monotonic()
             alone = login is None and not basic and ask is None and not self.enable_vision
-            if alone and not self._reads_itself(key) and (saved := self.eng.store.load_again(key)):
+            if alone and not self._reads_itself(key) and (saved := self.eng.store.load_again(key)) and saved["day"] in ("", again.today()):
                 trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, planned_steps=len(saved["steps"]), private=False, began=t_route)
                 self._task, got = task, None
                 web._approved, web._sends_nothing, web.held = False, True, []  # whatever the site has become, this only reads
