@@ -398,7 +398,7 @@ const findAny = (spec) => {
   return [[], 'none']; };
 // "the 2025 report": a number that the task itself says, and the saved name too, is not one of the things that may differ
 const findAll = (spec) => { const [hit, how] = findAny(spec);
-  return ['address', 'menu'].includes(how) || hit.every(e => (spec.must || []).every(v => holds(nameOf(e), v))) ? [hit, how] : [[], 'none']; };
+  return ['address', 'menu'].includes(how) || hit.every(e => { const has = low(nameOf(e)).split(/[^a-z0-9.,]+/).map(x => x.replace(/^[.,]+|[.,]+$/g, '')); return (spec.must || []).every(v => has.includes(v)); }) ? [hit, how] : [[], 'none']; };
 """
 
 OBSERVE_JS = "([start, words, mark = true]) => {" + _PRELUDE + r"""
@@ -4030,7 +4030,9 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         spec = fill_in(step["target"], values)
         spec["firm"] = {k: [_filled(m, values) for m in _PLACE.finditer(str(step["target"].get(k) or "")) if m.group(1) in values]
                         for k in ("name", "near") if k == "name" or step["target"].get("by_near")}
-        spec["must"] = [n for n in tab.said_numbers if re.search(rf"(?<!\d){re.escape(n)}(?!\d)", str(step["target"].get("name") or ""))]
+        # the pieces of its name with a number of the task in them, split as findAll splits them: "atsamd51", "no.2025", "1.0.2"
+        pieces = [x.strip(".,") for x in re.split(r"[^a-z0-9.,]+", _low(_PLACE.sub(" ", str(step["target"].get("name") or ""))))]
+        spec["must"] = [x for x in dict.fromkeys(pieces) if any(re.search(rf"(?<!\d){re.escape(n)}(?!\d)", x) for n in tab.said_numbers)]
         goes, chosen = (step.get("after") or {}).get("url") or "", chosen_by_task(step)
         spec["last_first"] = bool(re.fullmatch(r"\{\w+:surname\}", str(step["target"].get("name") or "")))
         spec["sure"] = chosen and bool(_PLACE.search(goes))  # the address it opens names the thing: a wrong one is seen at once
@@ -4224,14 +4226,18 @@ _PINNED = re.compile(r"/\d+/[^/?]*\{\w+(?::\w+)?\}[^/?]*/?(?:[?#]|$)|/\d+[-_.]\{
 
 
 def whole_at(part: str, line: str) -> int:
-    """Where ``part`` stands in ``line`` without cutting a number short ("1" is not in "Ammo: 16"), or -1."""
+    """Where ``part`` stands in ``line`` without cutting a number short ("1" is not in "Ammo: 16", nor "9" in "0.9 m"), or -1."""
     part, line = _low(part), _low(line)
     group = bool(re.match(r"\d{3}(?!\d)", part))  # "849" in "8,849"
     at = line.find(part) if part else -1
     while at >= 0:
         before, after = line[:at], line[at + len(part):]
+        month_year = bool(re.fullmatch(r"(?:19|20)\d\d", part) and re.search(r"(?<![\d.])(?:0?[1-9]|1[0-2])\.$", before) or
+                          re.fullmatch(r"0?[1-9]|1[0-2]", part) and re.match(r"\.(?:19|20)\d\d(?!\d)", after))
         if not (part[0].isdigit() and re.search(r"\d,?$" if group else r"\d$", before)) and \
-                not (part[-1].isdigit() and re.match(r"\d|,\d{3}(?!\d)", after)):
+                not (part[-1].isdigit() and re.match(r"\d|,\d{3}(?!\d)", after)) and \
+                not (part.isdigit() and not month_year and (re.search(r"(?<![\d.])\d+\.$", before) and not re.match(r"\.\d", after) or  # "9" in "0.9 m" or "S60.9", not in "27.9.2005"
+                                                            re.match(r"\.(?!0+(?!\d))\d+(?!\.?\d)", after) and not re.search(r"\d\.$", before))):
             return at
         at = line.find(part, at + 1)
     return -1
