@@ -44,14 +44,21 @@ def face(obs: dict[str, Any]) -> str:
     return json.dumps(shown, ensure_ascii=False, sort_keys=True)
 
 
+def plainly_reads(task: str, url: str, out: dict[str, Any], tab: Any) -> bool:
+    """Was nothing sent, and does no address or box sound like a deed? If not, ``remember`` is for a task that only asks: a page might say
+    "Added" though a repeat sends nothing."""
+    return not tab.did and only_reads({"summary": task, "start_url": url, "steps": [
+        {**s, "sends": None, "after": {"url": s.get("url_after")}} for s in out.get("recorded") or []]})
+
+
 def remember(task: str, url: str, out: dict[str, Any], tab: Any) -> dict[str, Any] | None:
     """What a repeat needs, or None when the pages alone do not settle the answer. ``tab.looks``: how many steps were done
     before each look at a page, its text and its ``face``; the page that the answer was taken from is the last of them."""
     steps, looks = out.get("recorded") or [], tab.looks
     if (not looks or looks[-1][0] != len(steps) or out.get("prefix") or out.get("left_out") or out.get("verdict") or len(steps) > MOST_STEPS
             or moves(task) or _BY_TODAY.search(task)
-            or tab.did or tab.strayed or any(not d.get("text") for d in tab.downloads) or any(s["verb"] not in VERBS or (s.get("target") or {}).get("weak") for s in steps)
-            or not only_reads({"summary": task, "start_url": url, "steps": [{**s, "sends": None, "after": {"url": s.get("url_after")}} for s in steps]})):  # what was sent is in ``tab.did``, without the visitor counters
+            or tab.strayed or any(not d.get("text") for d in tab.downloads) or any(s["verb"] not in VERBS or (s.get("target") or {}).get("weak") for s in steps)
+            or not only_reads({"steps": [{"verb": s["verb"], "target": {k: t.get(k) for k in (("type",) if s["verb"] == "fill" else ("type", "name"))}} for s in steps if (t := s.get("target"))]})):
         return None
     texts, words = [squash(t) for _, t, _ in looks], squash(task)
     table = out.get("table") or out.get("noted_table") or {}

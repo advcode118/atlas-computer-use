@@ -1128,7 +1128,7 @@ class ActionRunner:
             if alone and not self._reads_itself(key) and (saved := self.eng.store.load_again(key)) and saved["day"] in ("", again.today()):
                 trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, planned_steps=len(saved["steps"]), private=False, began=t_route)
                 self._task, got = task, None
-                web._approved, web._sends_nothing, web.held = False, True, []  # whatever the site has become, this only reads
+                web._approved, web._sends_nothing, web.held = commit_approved and bool(saved.get("asks")), not saved.get("asks"), []  # a task that only asks may send what it would send anyway
                 with contextlib.suppress(Exception):  # whatever goes wrong, the task is solved as if nothing was saved
                     tab = self._open(web, url)
                     got = again.repeat(tab, saved, task, trace, deadline)
@@ -1285,7 +1285,9 @@ class ActionRunner:
                     tab.looks.append(last)  # the page that the answer was taken from
                 learned = learn and self._learn(task, url, site, key, out)
                 if learn and alone and not self._reads_itself(key) and (saved := again.remember(task, url, out, tab)):
-                    self.eng.store.save_again(key, site, saved)
+                    plain = again.plainly_reads(task, url, out, tab)
+                    if plain or self._only_a_question(task, url, trace, meter, deadline):
+                        self.eng.store.save_again(key, site, {**saved, "asks": not plain})
                 if learn:
                     trace.record_phase("learn", time.monotonic() - t_learn)
                 trace.outcome = "done"
@@ -4580,7 +4582,7 @@ class ActionRunner:
     def _only_a_question(self, task: str, url: str, trace: Trace, meter, deadline: float) -> bool:
         """Does the task ask for nothing but an answer? Then another tool that starts it again has nothing to do twice. Only the user's own
         words are asked about, nothing of the page. In doubt it does not."""
-        if not only_reads({"summary": task, "start_url": url, "steps": []}):
+        if not only_reads({"summary": task, "steps": []}):
             return False
         t0 = time.monotonic()
         try:
