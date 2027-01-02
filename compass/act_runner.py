@@ -2747,10 +2747,11 @@ class ActionRunner:
                     tab.peeked[-1]["part"] = u
 
         def doubted(claim: dict[str, Any]) -> str:
-            nonlocal doubts
+            nonlocal doubts, anew
             read_rest()
             fault = self._second_look(tab, task, claim, so_far(but=self._url(tab)), trace, meter, deadline, 2 if turn > 1 else 1) if is_nebius(self.eng.model) else ""
             doubts += bool(fault)
+            anew = anew or bool(fault)  # it has yet to hear this: the same page again is no going in circles
             return fault and NOT_SO.format(fault)
         for turn in range(self.max_turns):
             if doubts >= MOST_DOUBTS:

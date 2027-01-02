@@ -307,6 +307,16 @@ def test_a_second_look_at_an_open_models_answer(tmp_path, site):
     eng.close()
 
 
+def test_an_objection_is_heard_even_after_turns_that_led_nowhere(tmp_path, site):
+    """Some turns brought nothing new and the answer is doubted on the same page: the run stopped there as going in circles, before the model was told."""
+    still = {"steps": [("wait", None, "0.1")]}
+    eng, actor = _eng(tmp_path, [still, still, still, _cell("Nadal"), _cell("1372")])
+    actor.faults = ("Nadal won; the task asks for the strength.",)
+    r = _go(eng, site, "what was the strength of Rome?", "/results")
+    assert r.answer == "1372" and "a second look at your answer says: Nadal won" in actor.seen[4], r.reason
+    eng.close()
+
+
 def test_an_answer_that_stays_in_doubt_is_none(tmp_path, site):
     eng, actor = _eng(tmp_path, [_cell("1372")] * 4)
     actor.faults = ("no",) * 4
