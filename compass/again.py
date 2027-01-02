@@ -5,7 +5,9 @@ alone prove nothing later: another one may win then. But if every page the model
 choice is the same too. So the steps are saved with a hash of all that the model saw of each page (its text, its title, how
 its boxes and buttons stood), and where the answer stood. A repeat does the steps, compares every page, and reads the
 answer from the live pages at those places. One letter changed anywhere, and the model solves the task anew.
-Only steps that read are saved, and no step of a repeat can send anything. Neither the answer nor the task's text is stored.
+Saved are steps that only read, and such a repeat can send nothing. If a page sent something on the way (a search, a counter), they
+are saved only for a task that asks for an answer and for no deed; that repeat may send what solving the task anew would send.
+Neither the answer nor the task's text is stored.
 """
 from __future__ import annotations
 
@@ -19,7 +21,7 @@ from atlas.compass.pageweb import PageError, squash
 from compass import choose, fields, several
 from compass.actions import task_words, without_tokens
 from compass.fields import dates_in, moves
-from compass.guards import only_reads
+from compass.guards import named_commit, only_reads
 
 MOST_STEPS = 20  # past that it was a search for the way, and doing it all again takes longer than solving the task anew
 LOOK_S = 6.0  # a page has this long to say again what it said
@@ -58,7 +60,7 @@ def remember(task: str, url: str, out: dict[str, Any], tab: Any) -> dict[str, An
     if (not looks or looks[-1][0] != len(steps) or out.get("prefix") or out.get("left_out") or out.get("verdict") or len(steps) > MOST_STEPS
             or moves(task) or _BY_TODAY.search(task)
             or tab.strayed or any(not d.get("text") for d in tab.downloads) or any(s["verb"] not in VERBS or (s.get("target") or {}).get("weak") for s in steps)
-            or not only_reads({"steps": [{"verb": s["verb"], "target": {k: t.get(k) for k in (("type",) if s["verb"] == "fill" else ("type", "name"))}} for s in steps if (t := s.get("target"))]})):
+            or any(named_commit(str(t.get("name") or "")) if s["verb"] in ("click", "press") else t.get("type") in ("password", "email", "tel") for s in steps if (t := s.get("target")))):
         return None
     texts, words = [squash(t) for _, t, _ in looks], squash(task)
     table = out.get("table") or out.get("noted_table") or {}

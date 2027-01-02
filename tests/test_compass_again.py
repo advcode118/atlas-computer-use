@@ -228,3 +228,52 @@ def test_pages_that_never_stay_the_same_are_given_up_and_a_site_is_forgotten(tmp
     assert not eng.store.load_again(key)
     assert eng.store.forget(site=site) >= 1 and not _saved(eng)
     eng.close()
+
+
+def _bristol(monkeypatch, html, step, asks_for="answer"):
+    """Bristol's stock is there only after ``step``, which the page does with ``html``."""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/bristol", ("Bristol", f"<h1>Bristol</h1>{html}<p id=o>-</p><a href=/branches>All branches</a>"))
+    turns = _smaller()
+    turns.insert(1, {"steps": [step]})
+    actor = Actor(turns)
+    actor.asks_for = asks_for
+    return actor
+
+
+LOOKS_UP = "fetch('/p',{method:'POST',body:'x'}).then(()=>o.textContent='Stock: 12')"
+
+
+def test_a_search_that_posts_is_sent_again_for_a_task_that_only_asks(tmp_path, branches, monkeypatch):  # noqa: F811
+    eng = _eng(tmp_path, actor := _bristol(monkeypatch, f"<button onclick=\"{LOOKS_UP}\">Show</button>", CLICK("Show", "button")))
+    assert _go(eng, branches, SAY).answer == "7" and len(branches.writes) == len(_saved(eng)) == 1
+    r = _go(eng, branches, SAY)
+    assert r.answer == "7" and r.model_calls == 0 and len(branches.writes) == 2, r.metadata
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/oxford", ("Oxford", "<h1>Oxford</h1><p>Stock: 8</p>"))
+    actor.turns = [{"impossible": "x"}] * 3
+    assert _go(eng, branches, SAY).answer is None, "one letter changed: the model looks anew"
+    eng.close()
+
+
+@pytest.mark.parametrize("html, step, asks_for", [
+    (f"<button onclick=\"{LOOKS_UP}\">Show</button>", CLICK("Show", "button"), "deed"),
+    (f"<button onclick=\"{LOOKS_UP}\">Show</button>", CLICK("Show", "button"), None),
+    (f"<button onclick=\"{LOOKS_UP}\">Buy now</button>", CLICK("Buy now", "button"), "answer"),
+    (f"<input type=email aria-label=Mail oninput=\"{LOOKS_UP}\">", ("fill", ("textbox", "Mail"), "a@b.org"), "answer"),
+], ids=["a deed", "no reply", "a button that buys", "a mail address"])
+def test_what_sent_something_is_not_kept_in_doubt(tmp_path, branches, monkeypatch, html, step, asks_for):  # noqa: F811
+    eng = _eng(tmp_path, _bristol(monkeypatch, html, step, asks_for))
+    assert _go(eng, branches, SAY).answer == "7" and branches.writes and not _saved(eng)
+    eng.close()
+
+
+@pytest.mark.parametrize("asks_for", ["answer", "deed"])
+def test_an_address_that_sounds_like_a_deed_is_opened_again(tmp_path, branches, monkeypatch, asks_for):  # noqa: F811
+    """"/pay-leave/2024" with "2024 pay tables" is a page about salaries."""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/pay-leave/2024", ("Pay", "<h1>Pay</h1><p>Stock: 12</p><a href=/branches>All branches</a>"))
+    actor = _bristol(monkeypatch, "<a href=/pay-leave/2024>2024 pay tables</a>", CLICK("2024 pay tables"), asks_for)
+    eng = _eng(tmp_path, actor)
+    assert _go(eng, branches, SAY).answer == "7" and len(_saved(eng)) == (asks_for == "answer")
+    actor.turns = [{"impossible": "x"}] * 3
+    r = _go(eng, branches, SAY)
+    assert (r.answer == "7" and r.model_calls == 0) == (asks_for == "answer"), r.metadata
+    eng.close()

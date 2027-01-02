@@ -1128,7 +1128,8 @@ class ActionRunner:
             if alone and not self._reads_itself(key) and (saved := self.eng.store.load_again(key)) and saved["day"] in ("", again.today()):
                 trace = Trace(mode="replay", task_hash=key[:12], site=site, start_url=url, planned_steps=len(saved["steps"]), private=False, began=t_route)
                 self._task, got = task, None
-                web._approved, web._sends_nothing, web.held = commit_approved and bool(saved.get("asks")), not saved.get("asks"), []  # a task that only asks may send what it would send anyway
+                if not saved.get("asks"):  # for a task that only asks, what it may send is what solving it anew may send
+                    web._approved, web._sends_nothing, web.held = False, True, []  # whatever the site has become, this only reads
                 with contextlib.suppress(Exception):  # whatever goes wrong, the task is solved as if nothing was saved
                     tab = self._open(web, url)
                     got = again.repeat(tab, saved, task, trace, deadline)
