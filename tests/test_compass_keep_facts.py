@@ -85,6 +85,23 @@ def test_how_far_apart_is_told_once(tmp_path, site, insists, answer):
     eng.close()
 
 
+@pytest.mark.parametrize("said, answer", [("245", "245"), ("244", None)])
+def test_how_many_days_apart_is_told_once_too(tmp_path, site, monkeypatch, said, answer):
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/bill", ("S-207", "<h1>S-207</h1><p>First reading, Wednesday, October 17, 2007</p><p>Royal assent on Wednesday, June 18, 2008</p>"))
+    end = {"done": True, "worked": said, "how": "difference", "of": ["Wednesday, October 17, 2007", "Wednesday, June 18, 2008"], "evidence": ""}
+    eng, actor = _eng(tmp_path, [end, end, {"impossible": "x"}])
+    r = _go(eng, site, "how many days did S-207 take from first reading to royal assent?", "/bill")
+    assert r.answer == answer and "it is -245 days; if the task asks how far apart they are, give Wednesday, June 18, 2008 first" in actor.seen[1], r.metadata
+    eng.close()
+
+
+def test_an_answer_from_two_lines_given_as_one_is_told_how(tmp_path, site, monkeypatch):
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/bill", ("S-207", "<h1>S-207</h1><p>First reading, Wednesday, October 17, 2007</p><p>Status: law</p><p>Royal assent on Wednesday, June 18, 2008</p>"))
+    eng, actor = _eng(tmp_path, [{"done": True, "answer": "244", "evidence": "First reading, Wednesday, October 17, 2007\nRoyal assent on Wednesday, June 18, 2008"}, {"impossible": "x"}, {"impossible": "x"}])
+    assert not _go(eng, site, "how many days did S-207 take from first reading to royal assent?", "/bill").ok and "for a difference or total `worked`" in actor.seen[1]
+    eng.close()
+
+
 def _noted(answer, of):
     return {"done": True, "answer": answer, "evidence": f"birth year of {of} = {answer}"}
 

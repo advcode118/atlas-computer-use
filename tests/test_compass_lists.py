@@ -64,9 +64,10 @@ def test_a_click_that_names_an_option_chooses_it(tmp_path, shop, page):  # noqa:
     eng.close()
 
 
-def test_a_click_that_repeats_the_name_of_a_list_only_opens_it(tmp_path, shop, page):  # noqa: F811
+@pytest.mark.parametrize("value", ["Country", "count"])
+def test_a_click_that_repeats_the_name_of_a_list_only_opens_it(tmp_path, shop, page, value):  # noqa: F811
     page("/post", ARIA)
-    actor = Actor([{"steps": [("click", ("button", "Country"), "Country")]}, {"steps": [], "impossible": "enough"}])
+    actor = Actor([{"steps": [("click", ("button", "Country"), value)]}, {"steps": [], "impossible": "enough"}])
     eng = _eng(tmp_path, actor)
     _go(eng, shop, "/post", "tell me what shipping to Peru costs")
     assert "Papua New Guinea" in actor.seen[1] and "no option is called" not in actor.seen[1]

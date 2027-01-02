@@ -216,8 +216,8 @@ def worked(how: str, texts: list[str], answer: str) -> dict[str, Any]:
             work = {"how": how, "scale": scale, "unit": unit, "mark": mark, "sign": (out > 0) - (out < 0), "said": answer.replace(given[0], "{}", 1)}
             return work if worked_again(work, texts) == answer else {**work, "sign": 0}  # written another way: not to be copied
     raise ValueError(f"the {how} of {' and '.join(texts)} is not {answer[:40]}" + (
-        "; for a number of years give the years alone" if unit == "date" else
-        f", it is {out:g}; if the task asks how far apart they are, give {texts[1]} first" if how == "difference" and out < 0 else ""))
+        f", it is {out:g}{' days' if unit == 'date' else ''}; if the task asks how far apart they are, give {texts[1]} first" if how == "difference" and out < 0 else "") + (
+        "; for a number of years give the years alone" if unit == "date" else ""))
 
 
 def plainly(work: dict[str, Any], texts: list[str]) -> str:

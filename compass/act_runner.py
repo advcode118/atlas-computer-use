@@ -717,6 +717,8 @@ def _peek_excerpt(
     if len(cleaned) <= limit:
         return cleaned
     lines = cleaned.split("\n")
+    if total_peeked >= 2:  # no room for all of it: the menu that every page begins with tells none of them apart
+        lines = list(itertools.dropwhile(lambda ln: doc_freq.get(squash(ln), 1) >= total_peeked, lines)) or lines
     head_cap = min(320, max(120, limit // 3))
     head_lines: list[str] = []
     head_used = 0
@@ -3253,7 +3255,7 @@ class ActionRunner:
                     value = _key(value)
                 if verb == "choose" and (el or {}).get("role") == "radio" and _low(value) in ("", _low(el.get("name") or "")):  # no list: a choice of its own
                     verb = "check"
-                if verb == "click" and (el or {}).get("list") and _low(value) not in ("", _low(el.get("name") or "")):  # "click Status = Passed": a click alone only opens the list
+                if verb == "click" and (el or {}).get("list") and value.strip() and _low(value) not in _low(el.get("name") or ""):  # "click Status = Passed": a click alone only opens the list
                     verb = "choose"
                 if verb == "wait" and not re.fullmatch(r"\d+(?:\.\d+)?", value.strip()):  # ">2", "1 s"
                     value = (re.findall(r"\d+(?:\.\d+)?", value) or ["1"])[0]
@@ -3666,7 +3668,7 @@ class ActionRunner:
         """A right answer in the wrong form: several facts in one line ("Brazil nuts, 702 kcal"), or a number that is the difference or
         total of two noted facts and no others. In the form asked for it is proven like any, has to pass the second look, and is never a route."""
         answer = squash(str(data.get("answer") or ""))
-        apart = why.startswith("the line ") and why.endswith("is not on the page")  # the lines of two pages given as one: only a sum of what was noted there
+        apart = why.startswith("the line ") and "is not on the page" in why  # the lines of two pages given as one: only a sum of what was noted there
         if data.get("table") or not answer or not (apart or why.startswith(("the answer is not in the evidence line", "no evidence line given"))):
             return None
         line, noted = squash(str(data.get("evidence") or "")), {_low(k["answer"]) for k in tab.noted}
@@ -3675,10 +3677,13 @@ class ActionRunner:
         ways = [{"names": [f"value {i + 1}" if i else "value" for i in range(len(parts))], "rows": [parts]}] if not apart and 1 < len(parts) <= 6 and all(map(stands, parts)) else []
         if re.fullmatch(r"[\d.,]+(?: \w+)?", answer):
             facts, sums = list(dict.fromkeys(k["answer"] for k in tab.noted if re.search(r"\d", k["answer"]))), {}
-            lines = {k["answer"]: _low(k["line"]) for k in tab.noted}
+            if apart:  # only the two lines that it gave, each with the one fact in it
+                its = []
+                for x in filter(None, map(squash, str(data.get("evidence") or "").split("\n"))):
+                    days = [d for d in dates_in(x) if re.search(r"\d{4}", d)]  # of a page that was only looked into, nothing is noted
+                    its.append(max((v for v in facts if whole_at(v, x) >= 0), key=len, default=days[0] if len(days) == 1 else ""))
+                facts = its if len(its) == 2 and all(its) else []
             for how, two in itertools.product(("difference", "total"), itertools.permutations(facts, 2)):
-                if apart and (any(whole_at(lines[x], _low(line)) < 0 for x in two) or re.search(r"\w", functools.reduce(lambda x, y: x.replace(y, " ", 1), sorted((lines[x] for x in two), key=len, reverse=True), _low(line)))):
-                    continue  # not just those two lines, each of them
                 with contextlib.suppress(ValueError):
                     choose.worked(how, list(two), answer)
                     sums.setdefault((how, frozenset(two)), {"names": ["value 1", "value 2"], "rows": [list(two)], "how": how})
@@ -3875,7 +3880,8 @@ class ActionRunner:
                 if noted:  # which fact of which page it is was a choice: no route gives it again
                     self._sent_back = True
                     return False, f"{answer!r} is what you noted on another page, where the line says {noted[-1]['line'][:120]!r}. `goto` {noted[-1]['url']} and give the answer there"
-                return False, f"the line {evidence[:80]!r} is not on the page"
+                several_lines = "\n" in str(data.get("evidence") or "").strip()  # of two pages, as a rule
+                return False, f"the line {evidence[:80]!r} is not on the page" + ("; for facts from several lines give `table`, for a difference or total `worked`, each with the values as noted" if several_lines else "")
             source_text = hit_peek["text"]
             from_peek = True
             data["_peek_url"] = hit_peek["url"]

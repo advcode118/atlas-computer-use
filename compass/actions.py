@@ -1095,7 +1095,7 @@ DISMISS = re.compile(r"^(?:close|dismiss|consent|got it|no,? thanks|not now|skip
 
 
 _PLAIN = frozenset("the and for with from that this its tell what which into page open site search find look report give gives then there "
-                   "called exactly named name one all are you out how many much has have after under first list number".split())
+                   "called exactly named name one all are you out how many much has have after under list number".split())
 
 
 def task_words(task: str) -> list[str]:
