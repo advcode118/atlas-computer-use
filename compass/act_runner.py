@@ -4587,9 +4587,7 @@ class ActionRunner:
             reply = self.eng._call_llm(meter, system=DEED_SYSTEM, max_out=1500, effort="low", tag="act_deed", deadline=deadline, most_s=SHORT_S,
                                        json_schema=DEED_SCHEMA, schema_name="deed", messages=[{"role": "user", "content": f"THE TASK TO JUDGE:\n{task}\n\nDoes it ask for a deed or for an answer?"}])
             asks_for = (reply.get("json") or {}).get("asks_for")
-        except (BudgetExceeded, AuthenticationError):
-            raise
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - also with no money or no key: whoever asked still has to say what was sent, or has his answer
             asks_for = f"? {exc}"[:200]
         trace.turn(asks_for=asks_for, s=round(time.monotonic() - t0, 2))
         return asks_for == "answer"
