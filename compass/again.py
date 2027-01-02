@@ -54,7 +54,7 @@ def remember(task: str, url: str, out: dict[str, Any], tab: Any) -> dict[str, An
             or not only_reads({"summary": task, "start_url": url, "steps": [{**s, "sends": None, "after": {"url": s.get("url_after")}} for s in steps]})):  # what was sent is in ``tab.did``, without the visitor counters
         return None
     texts, words = [squash(t) for _, t, _ in looks], squash(task)
-    table = out.get("table") or {}
+    table = out.get("table") or out.get("noted_table") or {}
     if table.get("list") or table.get("pick"):
         return None
     rows = [[_place(squash(str(v)), texts, task) for v in r] for r in table["rows"]] if table else [[_place(squash(out["answer"]), texts, task)]]

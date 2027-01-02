@@ -403,3 +403,21 @@ def test_the_same_number_on_the_last_page_is_no_source(tmp_path, site, monkeypat
     r = _go(eng, site, "give the birth year and prize of Marie, then look at the next page", "/a")
     assert r.ok and [(e.url[-2:], "Born: 1867" in e.snippet, "Catalogue" in e.snippet) for e in r.evidence] == [("/a", True, False)], r.metadata
     eng.close()
+
+
+@pytest.mark.parametrize("end, answer", [({"done": True, "worked": "30", "how": "difference", "of": ["1897", "1867"], "evidence": ""}, "30"),
+                                         ({"done": True, "table": {"names": ["name", "born"], "rows": [["Marie", "1867"], ["Irene", "1897"]]}}, "Marie, 1867\nIrene, 1897")])
+def test_noted_facts_are_read_again_for_the_same_task_word_for_word(tmp_path, site, monkeypatch, end, answer):
+    """No route is made of noted facts, but while every page says the same to the letter, the answer is the same too. A changed page is solved anew."""
+    say = "of Marie and Irene, take the birth years and answer for both"
+    eng, actor = _eng(tmp_path, _both("Marie", "Irene", end))
+    first = _go(eng, site, say)
+    assert first.answer == answer and not first.learned, first.reason
+    r = _go(eng, site, say)
+    assert (r.answer, r.model_calls) == (answer, 0), r.metadata
+    saved, = [x["body_json"] for x in eng.store._conn.execute("SELECT body_json FROM action_again").fetchall()]
+    assert "1867" not in saved and "1897" not in saved
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/w/marie", ("Marie", "<h1>Marie</h1><p>Born: 1868</p><a href=/people>All people</a>"))
+    actor.turns = [{"impossible": "x"}] * 3
+    assert not _go(eng, site, say).ok
+    eng.close()

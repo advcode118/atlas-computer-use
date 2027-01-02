@@ -1806,6 +1806,7 @@ _PLAIN_PAGE_JS = r"""(() => {
 # too. Names of buttons are no help either: "Get tickets", "In den Warenkorb".
 _COUNTS_FOR_OTHERS = re.compile(r"(?:^|\.)(?:nr-data\.net|google-analytics\.com|analytics\.google\.com|googletagmanager\.com|fundingchoicesmessages\.google\.com|clarity\.ms|hotjar\.io"
                                 r"|cookielaw\.org|cloudflareinsights\.com|monorail-edge\.shopifysvc\.com|ezoic\.net|browser-intake-[\w-]+\.com)$", re.I)
+_COUNTS_HERE = re.compile(r"/(?:wp-json/(?:complianz/v1/track|wp-statistics/v2/hit)|(?:matomo|piwik)\.php)$")  # counters that a site runs itself, by the addresses they always have
 _LOOKS_UP = re.compile(r"/(?:_?msearch|search-?(?:results?|refiners?|facets?|hits)|autocomplete|typeahead)/?$", re.I)
 
 
@@ -1819,7 +1820,7 @@ def no_deed(request: Any) -> bool:
     if request.method.upper() != "POST" or request.resource_type == "document":
         return False
     parts = urlsplit(request.url)
-    if parts.path.startswith("/cdn-cgi/") or parts.path.endswith("/~partytown/proxytown") or _other_site(request) and (_COUNTS_FOR_OTHERS.search(parts.hostname or "") or _ADVERTS.search(parts.hostname or "")):
+    if parts.path.startswith("/cdn-cgi/") or parts.path.endswith("/~partytown/proxytown") or _COUNTS_HERE.search(parts.path) or _other_site(request) and (_COUNTS_FOR_OTHERS.search(parts.hostname or "") or _ADVERTS.search(parts.hostname or "")):
         return True
     if urlsplit(request.frame.url).path == parts.path:  # a page that posts to itself: what its own buttons do comes there too
         return False
