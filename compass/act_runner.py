@@ -2679,7 +2679,7 @@ class ActionRunner:
             noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + (f" ({k['under']})" if k.get("under") else "" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else f" (noted at {q[:100]})" if (q := urlsplit(k["url"]).query) else "") for k in tab.noted if k["url"] != but or k.get("old")))
             told = [x for at, x in remarks if at != mine][-6:] if mine else []  # of the page it has before it, the page itself speaks
             return "DONE SO FAR:\n" + "\n".join((history if done is None else done)[-12:]) + (
-                "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-20:]) if noted else "") + (
+                "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-60:]) if noted else "") + (
                 "\n\nYOUR REMARKS SO FAR (no proof, but what they say is done need not be done again):\n" + "\n".join(f"- {x}" for x in told) if told else "") + (
                 "\n\nNOT NOTED, for the page did not show it so (one value alone, exactly as PAGE TEXT writes it):\n" + "\n".join(f"- {squash(str(x))[:120]}" for x in unnoted) if mine and unnoted else "")
 
@@ -3651,7 +3651,7 @@ class ActionRunner:
         """Facts an open model noted beside its steps, each from the page as it is now. They help this run only: an answer that needs them is never a route.
         Returns those that were not taken."""
         (url, text), left = tab.state(), []
-        for said in notes[:6]:
+        for said in notes[:40]:  # a list of dates, one for each bill: what is cut off here would be lost without a word
             name, _, got = (x.strip() for x in squash(str(said)).partition("=" if "=" in str(said) else ":"))
             got, its = self._of_note(name, got, text)
             at = url
