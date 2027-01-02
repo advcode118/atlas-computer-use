@@ -2825,8 +2825,9 @@ class Tab:
                     h = (tab.viewport_size or {}).get("height") or 900
                     tab.mouse.move(640, min(400, h // 2))
                     tab.mouse.wheel(0, -0.8 * h if _low(value) == "up" else 0.8 * h)
-                elif (at := tab.get_by_text(str(value)).first).count() or not any(_low(value) in _low(d.get("text")) for d in self.downloads):  # to the text
-                    at.scroll_into_view_if_needed(timeout=4000)
+                elif (at := tab.get_by_text(str(value))).count() or not any(_low(value) in _low(d.get("text")) for d in self.downloads):  # to the text
+                    seen = at.locator("visible=true")  # a closed list may say it first
+                    (seen if seen.count() else at).first.scroll_into_view_if_needed(timeout=4000)
             elif verb == "back":
                 tab.go_back(wait_until="domcontentloaded", timeout=15000)
             elif verb in ("switch_tab", "close_tab"):

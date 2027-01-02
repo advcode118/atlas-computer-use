@@ -1,5 +1,5 @@
 """Right answers of an open model that were refused: numbers added up that stand several in a line, a file that came after the
-whole page it was on, and a menu that opened slowly."""
+whole page it was on, a menu that opened slowly, and words that a closed list says first."""
 from __future__ import annotations
 
 import pytest
@@ -68,4 +68,12 @@ def test_a_menu_that_is_still_moving_is_clicked_all_the_same(tmp_path, site, mon
     eng, _ = _eng(tmp_path, [{"steps": [("click", ("link", "Statistics"), "")]}, {"done": True, "answer": "417", "evidence": "Reactors: 417"}])
     r = _go(eng, site, "how many reactors are there?", "/menu")
     assert r.answer == "417" and not any(x.get("error") for x in r.metadata["trace"]["steps"]), r.reason
+    eng.close()
+
+
+def test_a_scroll_goes_to_the_words_that_can_be_seen(tmp_path, site, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/stops", ("Stops", "<h1>Stops</h1><ul style=display:none><li>Palo Alto</li></ul>" + "<p>Another stop</p>" * 300 + "<p>Palo Alto 7:59a</p>"))
+    eng, _ = _eng(tmp_path, [{"steps": [("scroll", None, "Palo Alto")]}, {"done": True, "answer": "7:59a", "evidence": "Palo Alto 7:59a"}])
+    r = _go(eng, site, "when is the train in Palo Alto?", "/stops")
+    assert r.answer == "7:59a" and not any(x.get("error") for x in r.metadata["trace"]["steps"]), r.metadata["trace"]["steps"]
     eng.close()
