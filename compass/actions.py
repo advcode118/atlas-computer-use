@@ -3664,8 +3664,12 @@ def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS, max_t
             )
         )
     text = obs.get("text") or ""
-    text_body = excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or [], more, obs.get("reading") or ("", 0)) + (
-        "\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else "")
+    text_body = excerpt(text, obs.get("words") or [], max_text, obs.get("screen") or [], more, obs.get("reading") or ("", 0))
+    if obs.get("full", 0) > len(text):
+        text_body += "\n…(more text below)"
+    elif len(text) > max_text:  # said of a page that is shown to its last line, it had the model scroll on for nothing
+        end = squash(text.rstrip().rpartition("\n")[2])[:600]
+        text_body += "\n(end of the page)" if text_body.rpartition("\n")[2] == end else "\n…(more text below)"
     head_len = sum(len(x) + 1 for x in head) + 40
     min_text_room = min(len(text_body), max(1000, max_total // 2))
     el_budget = max(2000, max_total - head_len - min_text_room)
