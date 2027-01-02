@@ -4571,7 +4571,7 @@ class ActionRunner:
             return result("approval_required", "approval_required", reason=f"APPROVAL_REQUIRED: {out.get('why')}", trace=trace)
         trace.outcome = trace.outcome or "failed"
         if (tab is None and trace.sent or tab is not None and (tab.did or not set(trace.sent) <= set(tab.sent))) and not (
-                fallback and not in_session and self._only_a_question(task, url, trace, meter, deadline)):
+                fallback and not in_session and self._only_a_question(task, trace, meter, deadline)):
             # something may have been done: starting again elsewhere could do it twice, unless the task asks for no deed at all. In a session
             # the question may be about what was done before ("what is the total now?"), and another browser knows nothing of that
             notes["no_fallback"] = "data was already sent in this run" + (f": {tab.did[0]}" if tab is not None and tab.did else "")
@@ -4579,7 +4579,7 @@ class ActionRunner:
         return self._fallback_or_fail(task, url, trace, fallback, fallback_runner, meter, deadline, notes, result,
                                       reason=str(out.get("why") or "compass could not finish"), learn=learn, tab=tab)
 
-    def _only_a_question(self, task: str, url: str, trace: Trace, meter, deadline: float) -> bool:
+    def _only_a_question(self, task: str, trace: Trace, meter, deadline: float) -> bool:
         """Does the task ask for nothing but an answer? Then another tool that starts it again has nothing to do twice. Only the user's own
         words are asked about, nothing of the page. In doubt it does not."""
         if not only_reads({"summary": task, "steps": []}):
