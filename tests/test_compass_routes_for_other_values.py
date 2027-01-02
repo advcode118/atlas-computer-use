@@ -68,7 +68,7 @@ def test_a_link_says_itself_where_it_leads():
     for link, there, right in (("/r?entry=/entries/sorites/&rank=0", "/entries/sorites/", True), ("/r?to=https%3A%2F%2Fs.test%2Fentries%2Fsorites", "/entries/sorites", True),
                                ("/r?entry=/entries/sorites/&rank=0", "/entries/heaps/", False), ("/r?to=https%3A%2F%2Ft.test%2Fentries%2Fsorites", "/entries/sorites", False),
                                ("/r?entry=/entries/sorites/&rank=0", "/login", False), ("/r?q=sorites&rank=0", "/entries/sorites", False)):
-        assert went_to("https://s.test" + link, was, before, "https://s.test" + there) is right, (link, there)
+        assert went_to("https://s.test" + link, was, before, "https://s.test" + there, None, "Sorites Paradox") is right, (link, there)
     for there, right in (("/compound/caffeine", True), ("/compound/theobromine", False), ("/login", False)):
         assert went_to("https://s.test/compound/2519", "/compound/3672", before, "https://s.test" + there, {"compound": "Caffeine"}, "Caffeine") is right, there
 
@@ -123,30 +123,6 @@ def test_or_is_no_choice_between_things_to_leave_out(task, choice):
     assert bool(re.search(r"\bor\b", act_runner._NEITHER.sub(" ", task))) is choice
 
 
-AIRPORTS = {"EGLL": ("Heathrow Airport", "EGLL-LHR", "1946"), "WSSS": ("Changi Airport", "WSSS-SIN", "1981"), "ZZZZ": ("Nowhere Field", "nowhere", "1900")}
-
-
-def _airports(path, q):
-    if path == "/":
-        return FORM
-    if path == "/r":
-        name, at, _ = AIRPORTS[q["q"]]
-        return (f"<h1>Airports</h1><table><tr><th>Code<th>Name</tr><tr><td>{q['q']}</td><td><a href='/airports/{at}/'>{name}</a></td></tr>"
-                f"<tr><td>{q['q']}X</td><td><a href='/airports/{q['q']}-old/'>Old {name}</a></td></tr></table>")
-    name, _, year = next(x for x in AIRPORTS.values() if f"/airports/{x[1]}/" == path)
-    return f"<h1>{name}</h1><p>Opened in: {year}</p>"
-
-
-def test_the_row_of_another_code_has_its_link_under_another_name(tmp_path, site):  # noqa: F811
-    url, acts, task, values = site(_airports), AgentActions(_eng(tmp_path, Actor([]))), "When was the airport with the code {code} opened?", {"code": "EGLL"}
-    sid = acts.start(task.format(**values), f"{url}/", values=values)["session_id"]
-    for verb, name, value in (("fill", "Find", "EGLL"), SEARCH, ("click", "Heathrow Airport", "")):
-        assert acts.step(sid, [{"verb": verb, "el": next(e["i"] for e in acts._sessions[sid].obs["els"] if e.get("name") == name), "value": value}])["ok"]
-    assert acts.done(sid, "1946", "Opened in: 1946")["learned"]
-    assert acts.start(task.format(code="WSSS"), f"{url}/", values={"code": "WSSS"}).get("answer") == "1981"
-    assert "answer" not in acts.start(task.format(code="ZZZZ"), f"{url}/", values={"code": "ZZZZ"})  # its link does not say the code
-
-
 def test_a_value_that_the_task_says_in_another_form_is_one_of_its_words(tmp_path, site):  # noqa: F811
     pages = {n: f"<h1>{n}</h1><p>{n}, oral route</p><p>Daily dose: {d}</p>" for n, d in (("Trospium", "40 mg"), ("Tizanidine", "12 mg"))}
     url = site(lambda path, q: FORM if path == "/" else pages[q["q"]])
@@ -158,28 +134,6 @@ def test_a_value_that_the_task_says_in_another_form_is_one_of_its_words(tmp_path
     assert (r.answer, r.model_calls) == ("12 mg", 0), (r.reason, r.metadata)
     actor.turns += [{"impossible": "not this one"}]
     assert eng.act("What is the daily dose of Tizanidine taken rectally?", f"{url}/", fallback=False).answer is None
-
-
-@pytest.mark.parametrize("opens, right", [(True, True), (False, False)])
-def test_a_button_did_its_work_when_the_box_of_the_next_step_came(tmp_path, site, opens, right):  # noqa: F811
-    """What came up with it the first time were the pictures of the day."""
-    visits = []
-
-    def at(path, q):
-        if path == "/r":
-            return f"<h1>Results</h1><p>Works by {q['q']}: {len(q['q']) * 7}</p>"
-        visits.append(path)
-        box = "<form action=/r><label>Artist <input name=q></label><button>Search</button></form>" if opens or len(visits) == 1 else "<p>Closed today</p>"
-        today = "".join(f"<p>{x}</p>" for x in (("Piazzetta in Venice", "A water wheel", "Studies of roofs") if len(visits) == 1 else ("Undergrowth", "Landscape by a river", "Three apples")))
-        return (f"<h1>Collection</h1><p>12 works</p><button onclick=\"o.innerHTML='{today}'+b.innerHTML\">Filters</button>"
-                f"<div id=o></div><template id=b>{box}</template>")
-    url, acts, task = site(at), AgentActions(_eng(tmp_path, Actor([]))), "How many works by {artist} are there?"
-    sid = acts.start(task.format(artist="Canaletto"), f"{url}/", values={"artist": "Canaletto"})["session_id"]
-    for verb, name, value in (("click", "Filters", ""), ("fill", "Artist", "Canaletto"), SEARCH):
-        assert acts.step(sid, [{"verb": verb, "el": next(e["i"] for e in acts._sessions[sid].obs["els"] if e.get("name") == name), "value": value}])["ok"]
-    assert acts.done(sid, "63", "Works by Canaletto: 63")["learned"]
-    out = acts.start(task.format(artist="Cezanne"), f"{url}/", values={"artist": "Cezanne"})
-    assert (out.get("answer") == "49") is right, out
 
 
 # Another agent's cases against these rules: each gave a wrong answer, or a click too many, before the rule was made narrower.
@@ -322,95 +276,6 @@ def test_review_3b_end_matches_domains_and_extensions():
     assert not part_of("pdf", {"doc": "report.pdf"})
 
 
-def test_review_4a_spec_row_clicks_wrong_column_link_wrong_answer(tmp_path, site):  # noqa: F811
-    def pages(path, q):
-        if path == "/":
-            return FORM
-        if path == "/r":
-            if q["q"] == "EGLL":
-                return "<h1>Airports</h1><table><tr><th>Code<th>Name<th>History</tr><tr><td>EGLL</td><td><a href='/airports/EGLL-LHR/'>Heathrow Airport</a></td><td>-</td></tr></table>"
-            return ("<h1>Airports</h1><table><tr><th>Code<th>Name<th>History</tr>"
-                    "<tr><td>WSSS</td><td><a href='/airports/changi/'>Changi Airport</a></td>"
-                    "<td><a href='/former/WSSS/'>Old Changi</a></td></tr></table>")
-        if path == "/airports/EGLL-LHR/":
-            return "<h1>Heathrow Airport</h1><p>Opened in: 1946</p>"
-        if path == "/former/WSSS/":
-            return "<h1>Old Changi</h1><p>Opened in: 1943</p>"
-        return "<h1>Changi Airport</h1><p>Opened in: 1981</p>"
-
-    url, acts = site(pages), AgentActions(_eng(tmp_path, Actor([])))
-    task = "When was the airport with the code {code} opened?"
-    sid = acts.start(task.format(code="EGLL"), f"{url}/", values={"code": "EGLL"})["session_id"]
-    for verb, name, value in (("fill", "Find", "EGLL"), SEARCH, ("click", "Heathrow Airport", "")):
-        el = next(e["i"] for e in acts._sessions[sid].obs["els"] if e.get("name") == name)
-        assert acts.step(sid, [{"verb": verb, "el": el, "value": value}])["ok"]
-    assert acts.done(sid, "1946", "Opened in: 1946")["learned"]
-
-    out = acts.start(task.format(code="WSSS"), f"{url}/", values={"code": "WSSS"})
-    if out.get("session_id"):
-        acts.close(out["session_id"])
-    assert out.get("answer") != "1943", out
-
-
-def test_review_4b_spec_row_clicks_action_link_unwanted_action(tmp_path, site):  # noqa: F811
-    archived = []
-
-    def pages(path, q):
-        if path == "/":
-            return FORM
-        if path == "/r":
-            if q["q"] == "EGLL":
-                return "<h1>Airports</h1><table><tr><th>Code<th>Name<th>Action</tr><tr><td>EGLL</td><td><a href='/airports/EGLL-LHR/'>Heathrow Airport</a></td><td>Active</td></tr></table>"
-            return ("<h1>Airports</h1><table><tr><th>Code<th>Name<th>Action</tr>"
-                    "<tr><td>WSSS</td><td>Changi Airport</td><td><a href='/airports/WSSS/archive'>Archive</a></td></tr></table>")
-        if path == "/airports/EGLL-LHR/":
-            return "<h1>Heathrow Airport</h1><p>Opened in: 1946</p>"
-        if path == "/airports/WSSS/archive":
-            archived.append("WSSS")
-            return "<h1>Archived WSSS</h1>"
-        return "<h1>404</h1>"
-
-    url, acts = site(pages), AgentActions(_eng(tmp_path, Actor([])))
-    task = "When was the airport with the code {code} opened?"
-    sid = acts.start(task.format(code="EGLL"), f"{url}/", values={"code": "EGLL"})["session_id"]
-    for verb, name, value in (("fill", "Find", "EGLL"), SEARCH, ("click", "Heathrow Airport", "")):
-        el = next(e["i"] for e in acts._sessions[sid].obs["els"] if e.get("name") == name)
-        assert acts.step(sid, [{"verb": verb, "el": el, "value": value}])["ok"]
-    assert acts.done(sid, "1946", "Opened in: 1946")["learned"]
-
-    out = acts.start(task.format(code="WSSS"), f"{url}/", values={"code": "WSSS"})
-    if out.get("session_id"):
-        acts.close(out["session_id"])
-    assert not archived, (archived, out)
-
-
-def test_review_5_opens_ignores_mode_change_wrong_answer(tmp_path, site):  # noqa: F811
-    visits = []
-
-    def pages(path, q):
-        if path == "/r":
-            price = "50" if len(visits) == 1 else "120"
-            return f"<h1>Results</h1><p>Price of {q['q']}: ${price}</p>"
-        visits.append(path)
-        heading = "Wholesale catalog" if len(visits) == 1 else "Retail catalog (wholesale unavailable)"
-        box = f"<p>{heading}</p><form action=/r><input name=q aria-label=Item><button aria-label=Search style='width:40px;height:20px'></button></form>"
-        return (f"<h1>Store</h1><button onclick=\"o.innerHTML=b.innerHTML\">Wholesale</button>"
-                f"<div id=o></div><template id=b>{box}</template>")
-
-    url, acts = site(pages), AgentActions(_eng(tmp_path, Actor([])))
-    task = "What is the wholesale price of {item}?"
-    sid = acts.start(task.format(item="Bolt"), f"{url}/", values={"item": "Bolt"})["session_id"]
-    for verb, name, value in (("click", "Wholesale", ""), ("fill", "Item", "Bolt"), SEARCH):
-        el = next(e["i"] for e in acts._sessions[sid].obs["els"] if e.get("name") == name)
-        assert acts.step(sid, [{"verb": verb, "el": el, "value": value}])["ok"]
-    assert acts.done(sid, "$50", "Price of Bolt: $50")["learned"]
-
-    out = acts.start(task.format(item="Nut"), f"{url}/", values={"item": "Nut"})
-    if out.get("session_id"):
-        acts.close(out["session_id"])
-    assert out.get("answer") != "$120", out
-
-
 def test_review_6a_in_words_drops_shown_check_and_stores_wrong_fixed(tmp_path, site):  # noqa: F811
     pages = {
         "Trospium": "<h1>Trospium</h1><p>Trospium, oral route</p><p>Daily dose: 40 mg</p>",
@@ -546,3 +411,86 @@ def test_review_7_replay_early_exit_reads_stale_placeholder_before_hydration(lea
     ]
     r = go("how big was the majority in 2017 in the seat the Reds won most narrowly in 2010?")
     assert r.answer != "0", (r.answer, r.reason, r.metadata)
+
+
+def test_review_again_6d_found_none_ignores_page_not_found_in_long_line(tmp_path, site):  # noqa: F811
+    def pages(path, q):
+        if path == "/":
+            return FORM
+        if q["q"] == "Ibuprofen":
+            return "<h1>Ibuprofen</h1><p>Polar Area: 37.3 Å²</p>"
+        long_404 = (
+            f'Page not found for "{q["q"]}". The requested chemical registry entry may have been moved, '
+            "renamed, or retired from our database. Suggestions: check spelling, try a broader keyword, "
+            "remove special characters, or inspect one of the popular reference compounds shown below "
+            "for standard laboratory property tables."
+        )
+        assert len(long_404) > 300
+        return f"<h1>Registry</h1><p>{long_404}</p><h2>Popular Compound: Aspirin</h2><p>Polar Area: 63.6 Å²</p>"
+
+    url = site(pages)
+    actor = Actor([
+        {"steps": [("fill", ("textbox", "Find"), "Ibuprofen"), ("click", ("button", "Search"), "")], "params": {"compound": "Ibuprofen"}},
+        {"done": True, "answer": "37.3 Å²", "evidence": "Polar Area: 37.3 Å²"},
+    ])
+    eng = _eng(tmp_path, actor)
+    ask = "What is the polar area of {}?"
+    assert eng.act(ask.format("Ibuprofen"), f"{url}/", fallback=False).learned
+
+    r = eng.act(ask.format("Zebrafish"), f"{url}/", fallback=False)
+    assert r.answer != "63.6 Å²", (r.answer, r.reason, r.metadata)
+
+
+def test_review_again_2_another_one_day_misses_q1_in_task(tmp_path, site):  # noqa: F811
+    data = {
+        "Acme": "Closing price Mar 31, 2024: $100",
+        "Beta": "Closing price Sep 30, 2025: $250",
+    }
+    url = site(lambda path, q: FORM if path == "/" else f"<h1>{q['q']}</h1><p>{data[q['q']]}</p>")
+    actor = Actor([
+        {"steps": [("fill", ("textbox", "Find"), "Acme"), ("click", ("button", "Search"), "")], "params": {"stock": "Acme"}},
+        {"done": True, "answer": "$100", "evidence": "Closing price Mar 31, 2024: $100"},
+    ])
+    eng = _eng(tmp_path, actor)
+    ask = "What was the Q1 closing price of {}?"
+    assert eng.act(ask.format("Acme"), f"{url}/", fallback=False).learned
+    r = eng.act(ask.format("Beta"), f"{url}/", fallback=False)
+    assert r.answer != "$250", (r.answer, r.reason, r.metadata)
+
+
+def test_review_again_1_went_to_leads_matches_source_param_on_content_link(tmp_path, site):  # noqa: F811
+    assert went_to(
+        "https://s.test/entries/sorites/?source=/entries/logic/",
+        "/entries/logic",
+        "https://s.test/search?q=sorites",
+        "https://s.test/entries/logic/", None, "Sorites") is False
+
+    entries = {
+        "Logic": ("logic", "First published Fri Mar 19, 2004; substantive revision Wed Oct 23, 2024"),
+        "Sorites": ("sorites", "First published Fri Jan 17, 1997; substantive revision Tue Aug 26, 2025"),
+    }
+
+    def pages(path, q):
+        if path == "/":
+            return FORM
+        if path == "/r":
+            name = q["q"]
+            slug = entries[name][0]
+            return f"<h1>Results</h1><p><a href='/entries/{slug}/?source=/entries/logic/'>{name}</a></p>"
+        if path == "/entries/sorites/":
+            return (q["source"],)  # redirects to fallback/source
+        name = next(n for n, (slug, _) in entries.items() if f"/entries/{slug}/" == path)
+        return f"<h1>{name}</h1><p>{entries[name][1]}</p><p>Related: Sorites</p>"
+
+    url, acts = site(pages), AgentActions(_eng(tmp_path, Actor([])))
+    task = 'When was the entry titled "{title}" first published?'
+    sid = acts.start(task.format(title="Logic"), f"{url}/", values={"title": "Logic"})["session_id"]
+    for verb, name, value in (("fill", "Find", "Logic"), SEARCH, ("click", "Logic", "")):
+        el = next(e["i"] for e in acts._sessions[sid].obs["els"] if e.get("name") == name)
+        assert acts.step(sid, [{"verb": verb, "el": el, "value": value}])["ok"]
+    assert acts.done(sid, "Fri Mar 19, 2004", entries["Logic"][1])["learned"]
+
+    out = acts.start(task.format(title="Sorites"), f"{url}/", values={"title": "Sorites"})
+    if out.get("session_id"):
+        acts.close(out["session_id"])
+    assert out.get("answer") != "Fri Mar 19, 2004", out

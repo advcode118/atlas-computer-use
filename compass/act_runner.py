@@ -70,7 +70,6 @@ from compass.actions import (
     pinned,
     value_in,
     Trace,
-    _A_DAY,
     _bounded,
     _decoded,
     _key,
@@ -256,8 +255,6 @@ A_FIRST = re.compile(r"\b(?:first|top|1st) (?:\w+ )?(?:results?|hits?|match|list
 
 
 # "Nigel Short", "Pixel 9", "S24 Ultra": one of them may be called nearly so. Not "RFC 793" nor "orchid-42", which are one thing
-_A_TIME = re.compile(r"\b(?:(?:jan|feb|febr|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun)|january|february|march|april|may|june|july|august|september|october|november|december|(?:mon|tues|wednes|thurs|fri|satur|sun)day|"
-                     r"spring|summer|autumn|fall|winter|quarter(?:ly)?|half|semester|week(?:ly|end)?|month(?:ly)?|today|yesterday|latest|current(?:ly)?|last|recent(?:ly)?|now)\b", re.I)
 A_FULL_NAME = re.compile(r"[^\W\d_]{2,}.*?[\W_][^\W\d_]{2,}|[a-z] \w*\d|\d\w* [^\W\d_]{2,}")
 
 
@@ -338,7 +335,7 @@ NO_RESULT = re.compile(r"\bno (?:exact |matching |search )?(?:results?|match(?:e
 
 def found_none(text: str) -> bool:
     """Does the page say that there is no such thing? A report says "no change was found" somewhere in a long paragraph: that is no message."""
-    return any(len(x) <= 300 or not m[0].lower().endswith(" found") for x in text.split("\n") for m in NO_RESULT.finditer(x))
+    return any(len(x) <= 300 or not re.match(r"no .* found$", m[0], re.I) for x in text.split("\n") for m in NO_RESULT.finditer(x))
 
 
 def says_number(text: str, value: str) -> bool:
@@ -1987,7 +1984,7 @@ class ActionRunner:
                             pick_miss = _on_miss
                     do = functools.partial(run_step, tab, values=values, check=True, branches=[a["steps"][i] for a in twins],
                                            ids_follow=follow, landed=landed, prev=skill["steps"][i - 1] if i else None,
-                                           nxt=skill["steps"][i + 1] if i + 1 < len(skill["steps"]) else None, cleared=bool(step.get("commits")))  # yes was said to these before the start
+                                           cleared=bool(step.get("commits")))  # yes was said to these before the start
                     try:
                         ok, why, info = do(step, on_miss=pick_miss)
                         if not ok and why in ("target_missing", "target_ambiguous") and who and pick and not step.get("commits"):
@@ -2416,7 +2413,7 @@ class ActionRunner:
     def _read(tab: Tab, skill: dict, text: str, values: dict, by_position: bool, exact: bool,
               before: list[str] | None = None) -> tuple[str | None, str, str]:
         """The answer on the page now, the line it stands on and how it was found; nothing when there is any doubt."""
-        spec = {**(skill.get("answer") or {}), "said": {n.replace(",", "") for n in tab.said_numbers}, "timed": bool(_A_TIME.search(_A_DAY.sub(" ", _GAP.sub(" ", skill.get("summary") or ""))))}
+        spec = {**(skill.get("answer") or {}), "said": {n.replace(",", "") for n in tab.said_numbers}}
         if spec.get("unit"):  # "300 cubic units" is the whole line: the number is another one, what it counts is not
             got = ActionRunner._read(tab, {**skill, "answer": {k: v for k, v in spec.items() if k != "unit"}}, text, values, by_position, exact, before)
             return (got[0] + spec["unit"], *got[1:]) if got[0] and re.fullmatch(r"\d[\d.,]*", got[0]) else (None, "", "")
@@ -4308,9 +4305,6 @@ class ActionRunner:
                 if target.get("role") == "link" and re.fullmatch(r"\S*\d\S*", target["name"]) and _low(target["near"]).startswith(_low(target["name"]) + " ") and \
                         value_in(unquote_plus((row.get("after") or {}).get("url") or ""), {"code": target["name"]}):
                     target["code"] = True  # "INV-0042", in the row of what the task names: another row has a code of its own
-            if row["verb"] == "click" and target and target.get("role") == "link" and target.get("tag") == "a" and "{" not in target["name"] and len(
-                    its := set(re.findall(r"\{\w+\}", target.get("near") or ""))) == 1 and min(its) in str(step["after"].get("url") or "").partition("?")[0] and not value_in(task, {"n": target["name"]}):
-                target["row"], target["row_at"] = min(its), step["after"]["url"]
             placed |= set(re.findall(r"\{(\w+)(?::\w+)?\}", own))
             if row["verb"] == "goto" and _one_thing(value, list(params.values())):
                 step["one_thing"] = True
