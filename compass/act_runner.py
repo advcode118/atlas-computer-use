@@ -4270,7 +4270,7 @@ class ActionRunner:
             return False  # another page of the same kind was inspected, or a kept fact ignored: another one may win next time
         # A value that became no gap anywhere ("oral" inside "orally") is no param: leave it out of params, shown and fixed.
         gaps = set(re.findall(r"\{(\w+)(?::\w+)?\}", json.dumps([skill["summary"], skill["start_url"], skill["steps"], skill["answer"]])))
-        if ghost := {n for n in params if n not in gaps and n not in (base_values or {}) and n not in secret}:
+        if ghost := {n for n in out.get("params") or {} if n in params and n not in gaps and n not in (base_values or {}) and n not in secret}:
             return self._learn(task, url, site, key, {**out, "params": {k: v for k, v in (out.get("params") or {}).items() if k not in ghost}},
                                base_values=base_values, replaces=replaces, fixed=fixed)
         # A value that steers no step ("the second book") cannot be another one on a replay. It stays in the saved task as a
