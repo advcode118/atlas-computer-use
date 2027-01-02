@@ -207,6 +207,9 @@ ONE_BY_ONE = ("The facts are all there: no more steps, give `worked` again now, 
               "(a score of 4:3 is two items, \"4\" and \"3\") and the same lines in `evidence`")
 MOST_REFUSALS = 4  # of one and the same answer, for the same reason
 NOT_SO = "NOT DONE YET: a second look at your answer says: {} Look at PAGE TEXT again; give the answer that it proves, or go on."
+ONWARD = re.compile(r"(?:go to )?(?:the )?next(?: page| \d+| results?)?|load more(?: results)?|more results", re.I)
+HALF_READ = ('On {} the control "{}" was not opened. If the task picks from the list there and nothing had put that list in order or cut it down to what is shown, '
+             "only its first part was seen.")
 MOST_DOUBTS = 3  # answers of one run that a second look found wrong
 TURN_S = 20.0  # a reply takes 3 to 5 s; past this it is asked for again
 TABLE_S = 45.0  # one that writes out a list takes longer
@@ -2723,10 +2726,18 @@ class ActionRunner:
         same = 0
         urged = False  # told to try something before giving up
         with_notes: dict[str, None] = {}  # the pages where something shows a note on hover
+        goes_on: dict[str, str] = {}  # the pages whose list had a next part, by the control that shows it
+
+        def half_read() -> str:
+            """"The latest" of the ten pieces on the first page is not the latest: what the second look cannot know of the page it was picked on."""
+            here, took = self._url(tab), {k["url"] for k in tab.noted}
+            came = next((r["url_before"] for r in reversed(recorded) if r.get("ok") and r.get("url_before") not in (None, here)), None)
+            opened = {(r.get("url_before"), _low((r.get("target") or {}).get("name"))) for r in recorded if r.get("ok")}
+            return "".join("\n\n" + HALF_READ.format(u, n) for u, n in goes_on.items() if u != here and (u == came or u in took) and (u, _low(n)) not in opened) if A_PICK.search(task) else ""
 
         def doubted(claim: dict[str, Any]) -> str:
             nonlocal doubts
-            fault = self._second_look(tab, task, claim, so_far(but=self._url(tab)), trace, meter, deadline, 2 if turn > 1 else 1) if is_nebius(self.eng.model) else ""
+            fault = self._second_look(tab, task, claim, so_far(but=self._url(tab)) + half_read(), trace, meter, deadline, 2 if turn > 1 else 1) if is_nebius(self.eng.model) else ""
             doubts += bool(fault)
             return fault and NOT_SO.format(fault)
         for turn in range(self.max_turns):
@@ -2813,6 +2824,9 @@ class ActionRunner:
             obs_text = str(obs.get("text") or "")
             if any(e.get("role") == "note" for e in obs.get("els") or []):
                 with_notes[obs_url] = None
+            goes_on.pop(obs_url, None)
+            if onward := next((str(e["name"]) for e in obs.get("els") or [] if ONWARD.fullmatch(squash(str(e.get("name") or ""))) and not e.get("disabled")), ""):
+                goes_on[obs_url] = onward
             obs_complete = int(obs.get("full") or 0) <= len(obs_text)
             face = _mask(obs_text if obs_complete else tab.state()[1])
             tab.looks.append((len(recorded), tab.state()[1], page_face(obs)))
