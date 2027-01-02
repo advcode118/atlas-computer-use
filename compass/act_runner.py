@@ -3950,7 +3950,7 @@ class ActionRunner:
             known = {"table": table, "beside": {}, "answer_el": None, "list": table["list"]}
         elif table and self._from_note:
             tab.table, answer = (None, squash(str(data["answer"]))) if table.get("work") else (several.as_data(table), several.in_words(table))
-            known = {"noted": True, "beside": {}, "answer_el": None}
+            known = {"noted": True, "beside": {}, "answer_el": None, "noted_table": table}  # for the same task word for word (again.py); no route is made of it
             data["_peek_sources"] = self._from_note.get("facts")  # each fact with the page it stood on
             evidence = " | ".join(dict.fromkeys(line for _, line in data["_peek_sources"] or [] if line)) or evidence
         elif table:

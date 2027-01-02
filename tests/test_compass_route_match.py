@@ -324,3 +324,39 @@ def test_what_is_picked_for_another_question_is_not_saved_in_the_route(tmp_path,
         assert r.answer == answer, r.metadata
     assert actor.choices
     eng.close()
+
+
+@pytest.mark.parametrize("first, params, other, ev", [  # a router that names no doubt ("same") picks the route for another way, year or unit
+    ("what is the DDD of trospium taken orally?", {"drug": "trospium", "route": "oral"}, "what is the DDD of tizanidine by injection?", "DDD (O): 40"),
+    ("find trospium's FY2024 revenue", {"drug": "trospium", "year": "2024"}, "find tizanidine's FY2025 revenue", "FY2024 revenue: 40"),
+    ("what is the height of trospium in m (nearest m)?", {"drug": "trospium", "unit": "m"}, "what is the height of tizanidine in ft (nearest ft)?", "Height (m): 40"),
+])
+def test_a_route_for_one_way_is_not_taken_for_another(tmp_path, shop, page, first, params, other, ev):  # noqa: F811
+    page("/ddd", """<input id=q aria-label="Drug"><button onclick="location='/ddd?n=' + encodeURIComponent(q.value)">Search</button><div id=o></div><script>
+        const n = new URLSearchParams(location.search).get('n'), x = {trospium: ['40', '5'], tizanidine: ['12', '2']}[(n || '').toLowerCase()];
+        if (x) o.innerHTML = `<h1>${n}</h1><p>Note: O is oral, P is parenteral</p><p>DDD (O): ${x[0]}</p><p>FY2024 revenue: ${x[0]}</p><p>Height (m): ${x[0]}</p><p>Other: ${x[1]}</p>`</script>""")
+    actor = Router([{"steps": [("fill", ("textbox", "Drug"), "trospium"), ("click", ("button", "Search"), "")], "last": True, "params": params},
+                    {"read": {"answer": "40", "evidence": ev}}, {"impossible": "not this one"}], {"values": ["tizanidine"]})
+    eng = _eng(tmp_path, actor)
+    assert eng.act(first, f"{shop.url}/ddd", fallback=False).answer == "40"
+    r = eng.act(other, f"{shop.url}/ddd", fallback=False)
+    assert not r.ok and r.answer is None, r.metadata
+    assert not any(s.get("aliases") for s in eng.store.all_action_skills())
+    eng.close()
+
+
+@pytest.mark.parametrize("task, out", [
+    ("open the m search and check item 99", {
+        "answer": "42", "evidence": "Score: 42", "params": {"id": "99"}, "final_url": "https://example.com/item/99", "final_text": "Score: 42",
+        "recorded": [{"verb": "click", "target": {"role": "button", "name": "M Search", "near": "", "cands": []}, "value": "", "before": "https://example.com/", "after": {}},
+                     {"verb": "goto", "target": None, "value": "https://example.com/item/99", "before": "https://example.com/", "after": {"url": "https://example.com/item/99"}}]}),
+    ("Find the year for New York Times", {
+        "answer": "2024", "evidence": "New York, Times (2024)", "params": {"q": "year for New York"}, "final_url": "https://example.com/", "final_text": "New York, Times (2024)",
+        "recorded": [{"verb": "fill", "target": {"role": "textbox", "tag": "input", "name": "Query", "near": "", "cands": []}, "value": "year for New York", "before": "https://example.com/", "after": {}}]}),
+], ids=["letter", "title"])
+def test_saving_a_route_ends(tmp_path, task, out):
+    from compass.act_runner import ActionRunner
+
+    eng = _eng(tmp_path, Actor([]))
+    assert ActionRunner(eng)._learn(task, "https://example.com/", "example.com", "k", {"start_text": "Home", "heads": [], "head": "", "sections": [], "beside": {}, "answer_el": None, **out})
+    eng.close()
