@@ -224,6 +224,10 @@ def test_done_needs_a_line_that_is_really_on_the_page(tmp_path, shop):
 def test_checks_tolerate_what_varies_and_catch_what_does_not():
     assert _path_matches("/item/{id}", "http://x/item/7", {"id": "7"})
     assert not _path_matches("/item/4", "http://x/item/5", {})
+    # the number the task gave has to stand there, whatever other numbers vary
+    assert not _path_matches("/problem={id}", "http://x/problem=96", {"id": "215"}) and not _path_matches("/item/{id}", "http://x/item/5", {"id": "4"})
+    assert _path_matches("/{year}/draw/12", "http://x/2026/draw/14", {"year": "2026"}) and not _path_matches("/{year}/draw/12", "http://x/2025/draw/14", {"year": "2026"})
+    assert not _path_matches("/shop/12/{id}", "http://x/shop/4/12", {"id": "4"}) and not _path_matches("/p/{id}-7", "http://x/p/140-7", {"id": "14"})
     assert _path_matches("/search?q={q}", "http://x/search?q=socks&page=1", {"q": "socks"})
     assert not _path_matches("/search?q={q}", "http://x/search?q=hats", {"q": "socks"})
     step = {"after": {"appear": ["Items in cart: 1", "Removed from cart"]}}

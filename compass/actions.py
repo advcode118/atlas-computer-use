@@ -1462,8 +1462,8 @@ def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, id
     hp, _, hq = have.partition("?")
     if _low(wp) != _low(hp) and _mask(wp) != _mask(hp):
         return False
-    if _low(wp) != _low(hp) and _mask(wp) == _mask(hp) and "{" not in recorded:
-        return False  # /item/4 vs /item/5 with no parameter behind it is a different page
+    if _low(wp) != _low(hp) and not ids_follow and not _holds_values(recorded, hp, values):
+        return False  # /item/4 vs /item/5 is a different page, unless the task's own number stands there and another one varies
     want_q = {_low(kv) for kv in wq.split("&") if kv and not _TOKEN.fullmatch(kv.partition("=")[2])}
     have_q = {_low(kv) for kv in hq.split("&") if kv}
     keys = {x.partition("=")[0] for x in have_q}
@@ -1473,6 +1473,17 @@ def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, id
         want_q = {x for x in want_q if x.partition("=")[0] in keys or _ids(x.partition("=")[2]) != "#"}
         want_q, have_q = {_ids(x) for x in want_q}, {_ids(x) for x in have_q}
     return want_q <= have_q
+
+
+def _holds_values(recorded: str, path: str, values: dict[str, str]) -> bool:
+    """Does ``path`` say the task's values where ``recorded`` does? Only the other numbers in it may differ."""
+    if not _PLACE.search(recorded.partition("?")[0]):
+        return False
+    held = {ord(d): chr(0xE000 + i) for i, d in enumerate("0123456789")}  # the digits of a value, told from those around it
+    want = _decoded(_PLACE.sub(lambda m: _once(unquote(_filled(m, values))).translate(held), recorded.partition("?")[0]))
+    rx = "".join(r"\d+(?:,\d{3})*" if x.isdigit() else ".+" if x == "{*}" else re.escape(x)
+                 for x in re.split(r"([0-9]+|\{\*\})", re.sub(r"[\s_-]+", "-", want)) if x)
+    return bool(re.fullmatch(rx.translate({v: chr(k) for k, v in ((k, ord(c)) for k, c in held.items())}), path, re.I))
 
 
 def _taken(want: str, have: str) -> str:
@@ -3764,6 +3775,9 @@ def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_fol
     after = step.get("after") or {}
     if after.get("url"):
         named_by_task = chosen_by_task(step)
+        # a link with a fixed name that led to the value's own page: no link followed before it says that page is right
+        if step.get("verb") == "click" and set(_PLACE.findall(after["url"])) - set(_PLACE.findall(str(step.get("before") or ""))):
+            ids_follow = False
         if _path_matches(after["url"], url, values, ids_follow=ids_follow or named_by_task):
             return True
         # A search with one hit opens it, and its address holds that thing's number. Another one's is right only if the
