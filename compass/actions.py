@@ -1814,7 +1814,7 @@ def no_deed(request: Any) -> bool:
     if request.method.upper() != "POST" or request.resource_type == "document":
         return False
     parts = urlsplit(request.url)
-    if parts.path.startswith("/cdn-cgi/") or _other_site(request) and (_COUNTS_FOR_OTHERS.search(parts.hostname or "") or _ADVERTS.search(parts.hostname or "")):
+    if parts.path.startswith("/cdn-cgi/") or parts.path.endswith("/~partytown/proxytown") or _other_site(request) and (_COUNTS_FOR_OTHERS.search(parts.hostname or "") or _ADVERTS.search(parts.hostname or "")):
         return True
     if urlsplit(request.frame.url).path == parts.path:  # a page that posts to itself: what its own buttons do comes there too
         return False

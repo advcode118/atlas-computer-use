@@ -67,7 +67,7 @@ def test_a_total_is_worked_out_again_from_the_pages(tmp_path, branches):  # noqa
 
 
 @pytest.mark.parametrize("say", ["What is the smaller stock today, Bristol's or Oxford's?", "What is the smaller stock since Monday, Bristol's or Oxford's?",
-                                 "What is the smaller stock on 14 March, Bristol's or Oxford's?", "Was ist heute der kleinere Bestand, Bristol oder Oxford?"])
+                                 "Was ist heute der kleinere Bestand, Bristol oder Oxford?"])
 def test_a_task_that_depends_on_the_day_is_not_kept(tmp_path, branches, say):  # noqa: F811
     eng = _eng(tmp_path, Actor(_smaller()))
     assert _go(eng, branches, say).answer == "7" and not _saved(eng)
@@ -91,6 +91,14 @@ def test_steps_that_may_do_something_are_not_kept(tmp_path, branches, monkeypatc
     eng.close()
 
 
+def test_a_visitor_counter_does_not_stand_in_the_way(tmp_path, branches, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/b/bristol", ("Bristol", "<h1>Bristol</h1><p>Stock: 12</p><script>fetch('/cdn-cgi/rum',{method:'POST',body:'x'})</script><a href=/branches>All branches</a>"))
+    eng = _eng(tmp_path, Actor(_smaller()))
+    assert _go(eng, branches, SAY).answer == "7" and branches.writes
+    assert _go(eng, branches, SAY).model_calls == 0
+    eng.close()
+
+
 def test_a_repeat_sends_nothing_even_if_the_site_has_changed(tmp_path, branches, monkeypatch):  # noqa: F811
     eng = _eng(tmp_path, actor := Actor(_smaller()))
     assert _go(eng, branches, SAY).answer == "7" and len(_saved(eng)) == 1
@@ -106,6 +114,7 @@ STATES = {
     "a tick": ("<label><input type=checkbox{}> Express</label>", "", " checked"),
     "a choice": ("<label>Status <select><option>Open</option><option{}>Closed</option></select></label>", "", " selected"),
     "a date": ("<label>Restock <input type=date value={}></label>", "2027-01-05", "2027-02-20"),
+    "where a link goes": ("<a href=/terms{}>Terms</a>", "?v=1", "?v=2"),
     "a grey button": ("<button{}>Reserve</button>", "", " disabled"),
 }
 
@@ -175,18 +184,17 @@ def test_several_facts_that_a_model_had_to_read(tmp_path, branches, monkeypatch)
     eng.close()
 
 
-def test_pages_that_were_peeked_at_count_too(tmp_path, branches):  # noqa: F811
-    def turns(answer):
-        return [{"steps": [("peek", None, ("link", "Bristol"))]}, {"steps": [CLICK("Oxford")]}, {"done": True, "answer": answer, "evidence": f"Stock: {answer}"}]
-    eng = _eng(tmp_path, actor := Actor(turns("7")))
-    first = _go(eng, branches, SAY)
-    assert first.answer == "7" and not first.learned and len(_saved(eng)) == 1, first.reason
-    assert _go(eng, branches, SAY).model_calls == 0
-    branches.stock["Bristol"] = 11  # only peeked at
-    branches.rebuild()
-    actor.turns = turns("7")
-    r = _go(eng, branches, SAY)
-    assert r.answer == "7" and r.model_calls == 3, r.metadata
+def test_a_task_with_a_date_is_repeated_on_the_same_day_only(tmp_path, branches, monkeypatch):  # noqa: F811
+    """The model is then told what day it is."""
+    from datetime import timedelta
+
+    from compass import fields
+    say, now = "What is the smaller stock on 14 March, Bristol's or Oxford's?", fields.today()
+    eng = _eng(tmp_path, actor := Actor(_smaller()))
+    assert _go(eng, branches, say).answer == "7" and _go(eng, branches, say).model_calls == 0
+    monkeypatch.setattr(fields, "today", lambda: now + timedelta(days=1))
+    actor.turns = _smaller()
+    assert _go(eng, branches, say).model_calls == 4
     eng.close()
 
 

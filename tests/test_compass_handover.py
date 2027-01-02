@@ -20,7 +20,7 @@ def sent(url, body="", kind="fetch", method="POST"):
 
 
 @pytest.mark.parametrize("url", ["/legisinfo/en/searchResults?parlsession=39-2", "/legisinfo/en/searchRefiners", "/index/_msearch", "/api/autocomplete",
-                                 "/cdn-cgi/challenge-platform/h/g/jsd/oneshot/17", "https://bam.eu01.nr-data.net/jserrors/1/NRJS-09", "https://ad.doubleclick.net/x",
+                                 "/cdn-cgi/challenge-platform/h/g/jsd/oneshot/17", "/~partytown/proxytown", "https://bam.eu01.nr-data.net/jserrors/1/NRJS-09", "https://ad.doubleclick.net/x",
                                  "https://region1.google-analytics.com/g/collect"])
 def test_what_is_only_a_question_or_a_count(url):
     assert no_deed(sent(url)) and no_deed(sent(url, "q=order of the phoenix")) and no_deed(sent(url, '{"term": "book prices"}'))
