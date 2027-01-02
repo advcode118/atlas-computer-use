@@ -592,6 +592,15 @@ def _numbers_in(line: str) -> list[str]:
     return re.findall(r"(?<![\w.,+\u2212-])\d+(?:[.,]\d+)*(?![\w])", line)
 
 
+_A_SIZE = re.compile(r"\(?N ?U ?(?:[x\u00d7*] ?N ?U ?){1,2}\)? ?U".replace("N", r"\d+(?:[.,]\d+)?").replace("U", r"([^\W\d_]{1,11}|[\"\u2033\u2032'])?"), re.I)
+
+
+def _one_side_each(a: str, b: str) -> bool:
+    """Are both sizes in the same unit ("(98 x 28)mm", "100 x 90 mm")? Then one number of each may be added up. Not "98 mm" and "10 cm", nor "1:30"."""
+    units = [{u.lower() for u in m.groups() if u} if (m := _A_SIZE.fullmatch(squash(x))) else None for x in (a, b)]
+    return None not in units and units[0] == units[1] and len(units[0]) < 2
+
+
 def _over_lines(answer: str, evidence: str, text: str) -> bool:
     """Is the answer two or three whole lines right after each other ("Karsten", "WARHOLM"), with the evidence among them or next to them?"""
     lines = [_low(x) for x in text.split("\n") if _low(x)]
@@ -3789,10 +3798,11 @@ class ActionRunner:
                     sums.setdefault((how, frozenset(two)), {"names": ["value 1", "value 2"], "rows": [list(two)], "how": how})
             ways += list(sums.values()) if len(sums) == 1 else []
             if not sums and not cut:  # the longer sides of "98 x 28 mm" and "100 x 90 mm": one number of each
-                two = {(x, y): [a, b] for a, b in itertools.combinations(facts, 2) if apart or not line or whole_at(a, line) >= 0 or whole_at(b, line) >= 0
+                two = {(x, y, a, b) for a, b in itertools.combinations(facts, 2) if _one_side_each(a, b) and (apart or not line or whole_at(a, line) >= 0 or whole_at(b, line) >= 0)
                        for x, y in itertools.product(_numbers_in(a), _numbers_in(b)) if self._adds_up([x, y], answer)}
                 if len(two) == 1:
-                    (singles, self._to_take_apart), data = next(iter(two.items())), {**data, "evidence": ""}
+                    (*singles, a, b), = two
+                    self._to_take_apart, data = [a, b], {**data, "evidence": ""}
                     ways = [{"names": ["value 1", "value 2"], "rows": [list(singles)], "how": "total"}]
         for table in ways:
             put = {**data, "table": table}
@@ -3946,7 +3956,7 @@ class ActionRunner:
                 except ValueError as exc:
                     row, told = data["table"]["rows"][0], f"sum {_low(data['answer'])}"
                     if how == "total" and any(len(re.findall(r"\d+", v)) > 1 for v in row) and ("like the others" in str(exc) or "more than one number" in str(exc)):
-                        self._to_take_apart = list(row)
+                        self._to_take_apart = list(row) if len(row) == 2 and _one_side_each(*row) else []
                         return False, f"{exc}. {ONE_BY_ONE}"
                     if not insist or len(row) != 2 or how != "difference" or "how far apart" not in str(exc):
                         return False, str(exc)
