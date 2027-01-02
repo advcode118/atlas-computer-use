@@ -2698,7 +2698,8 @@ class ActionRunner:
                 return self._finish(tab, task, {**got, "params": []}, recorded, prefix, values)
             if fresh_if_unread:
                 fresh_start()
-        seen: set[int] = set()  # what the page has shown so far in this run
+        seen: Counter[int] = Counter()  # how often: what the page has shown so far in this run
+        was_at = ""  # the page of the turn before
         idle = 0  # turns in a row that showed nothing new and entered nothing
         named: dict[str, Any] = {n.strip(): v.strip() for n, _, v in (p.partition("=") for p in (like or {}).get("said", []))}  # the task's values, as the model named them so far
         plan = (like or {}).get("plan", [])  # saved steps, changed for this task
@@ -2838,9 +2839,11 @@ class ActionRunner:
             tab.looks.append((len(recorded), tab.state()[1], page_face(obs)))
             look = hash((obs.get("url"), read_on(obs_text, TEXT_CHARS, obs.get("reading") or ("", 0)), tuple(obs.get("screen") or []), _mask(obs.get("text")) if trace.turns and trace.turns[-1].get("waited") else obs.get("text")))
             entered = any(r["verb"] in ("fill", "choose", "check", "uncheck", "upload", "keep", "peek") for r in recorded[before:])
-            idle = 0 if entered or look not in seen else idle + (not anew)
+            back = seen[look] == 1 and obs_url != was_at  # from the second page of a list to the first, to open what it chose there: once a page that is no circle
+            idle = 0 if entered or look not in seen else idle + (not anew and not back)
             anew = False
-            seen.add(look)
+            seen[look] += 1
+            was_at = obs_url
             before = len(recorded)
             if idle >= STUCK_TURNS:  # it cannot find the way: hand over now, not after every turn is used up
                 if spec_cand is not None:
