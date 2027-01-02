@@ -122,5 +122,5 @@ def test_two_different_pairs_with_same_numbers_are_not_unique(tmp_path, site, mo
         eng.close()
     assert r.answer is None, (
         f"accepted ambiguous sum {r.answer!r} despite two pairs (ISO+P405 and OLX+P405); "
-        f"evidence urls={[e.url for e in r.evidence]}, second_look_noted_line={[l for l in actor.claim.splitlines() if 'noted on' in l]}"
+        f"evidence urls={[e.url for e in r.evidence]}, second_look_noted_line={[x for x in actor.claim.splitlines() if "noted on" in x]}"
     )
