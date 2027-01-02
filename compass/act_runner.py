@@ -3776,7 +3776,9 @@ class ActionRunner:
         for table in ways:
             put = {**data, "table": table}
             if self._proven(tab, put, insist=True)[0]:
-                self._from_note = self._from_note or {"url": self._url(tab)}
+                here = [k for k in tab.noted if k["answer"] in table["rows"][0] and k["url"] == self._url(tab) and not k.get("old")]
+                if not apart or {k["answer"] for k in here} != set(table["rows"][0]):  # else it quoted both lines of this page: nothing was guessed
+                    self._from_note = self._from_note or {"url": self._url(tab)}
                 return put
         return None
 
