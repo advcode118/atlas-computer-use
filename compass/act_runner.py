@@ -3675,7 +3675,10 @@ class ActionRunner:
         for it in dict.fromkeys((got, got.rpartition(" = ")[0])):  # "ENG - CAM 3:2 (1:0) = 5 goals": what it made of it does not stand there, the fact does
             if it and (its := self._on_page(it, text)):
                 return it, its
-        return got, []
+        # "Stage 7: Turra - Vella, 28 km, 9 h 15 min, ends Vella": several facts in one. Those that stand on the page, each as it does
+        parts = [] if dates_in(got) else [x for x in re.split(r"[,;] |\. ", got) if re.search(r"[^\W\d_]{2}|\d{3}|\d[.,:]\d|\d .*[^\W\d_]", x)]
+        its = [y for x in parts for y in self._on_page(x.strip(), text)] if 1 < len(parts) <= 6 else []
+        return got, its if len(its) > 1 else []
 
     @staticmethod
     def _on_page(got: str, text: str) -> list[tuple[str, str]]:

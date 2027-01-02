@@ -85,3 +85,15 @@ def test_a_noted_answer_that_its_page_no_longer_says_is_not_taken(tmp_path, site
     r = _go(eng, site, "who of Marie and Irene was born first, and when? Give the year.")
     assert r.answer != "1867" and not r.ok, r.answer
     eng.close()
+
+
+def test_several_facts_in_one_note_are_taken_one_by_one(tmp_path, site, monkeypatch):  # noqa: F811
+    """ "Stage 7: Turra - Vella, 28 km, 9 h 15 min, ends Vella" stands nowhere as a whole. Its parts do, and what the model added does not."""
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/stage-7", ("Stage 7", "<h1>Stage 7: Turra - Vella</h1><p>Length: 28 km</p><p>Time: 9 h 15 min</p><p>12 huts</p><p>May 2027</p><a href=/people>On</a>"))
+    keep = ["longest stage = Stage 7: Turra - Vella, 28 km, 9 h 15 min, ends Vella", "the other = 31 km, 7 h 25 min", "counted = 12, 7", "day = Monday, May 3, 2027"]
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "On"), "")], "keep": keep}, {"impossible": "x"}, {"impossible": "x"}])
+    _go(eng, site, "how long is the stage?", "/stage-7")
+    got, left = _noted(actor.seen[1])
+    assert [x.partition(" (")[0] for x in got.split("\n") if x.startswith("- ")] == [f"- longest stage = {x}" for x in ("Stage 7: Turra - Vella", "28 km", "9 h 15 min")], got
+    assert all(x in left for x in keep[1:]) and keep[0] not in left, left
+    eng.close()
