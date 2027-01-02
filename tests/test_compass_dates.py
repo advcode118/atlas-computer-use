@@ -110,26 +110,36 @@ def test_a_repaired_date_route_still_works_for_other_dates(tmp_path, shop, page)
 def test_a_second_date_of_a_repaired_route_never_takes_the_name_of_the_first(tmp_path, shop, page):  # noqa: F811
     from tests.test_compass_route_match import Router
 
-    page("/events", """<label>Date <input id=d></label><button onclick="o.innerText = {'2015-01-01': 'Event: Alpha', '2014-01-01': 'Earliest: Beta', '2014-09-01': 'Earliest: Gamma'}[d.value]">Find</button><p id=o></p>""")
+    page("/events", """<label>Date <input id=inp></label><button onclick="location='/events?d=' + encodeURIComponent(inp.value)">Find</button><p id=o></p><script>
+        const v = new URLSearchParams(location.search).get('d'), m = {'2015-01-01': 'Event: Alpha', '2014-01-01': 'Earliest: Beta', '2014-09-01': 'Earliest: Gamma'};
+        if (v) o.innerText = m[v] || ''</script>""")
     turns = [{"steps": [("fill", ("textbox", "Date"), "2015-01-01"), ("click", ("button", "Find"), "")], "last": True},
              {"read": {"answer": "Alpha", "evidence": "Event: Alpha"}}, {"read": {"answer": "Beta", "evidence": "Earliest: Beta"}}, {"impossible": "stop"}]
     eng = _eng(tmp_path, Router(turns, {"values": ["2014-01-01"]}, {"route": "-1"}))
     assert _go(eng, shop, "/events", "find the event on 2015-01-01").answer == "Alpha"
-    assert _go(eng, shop, "/events", "check 2014-01-01 event, listed since 2014-05-01").answer == "Beta"
-    r = _go(eng, shop, "/events", "check 2014-01-01 event, listed since 2014-09-01")
-    assert r.answer in ("Beta", None), r.metadata
+    r2 = _go(eng, shop, "/events", "check 2014-01-01 event, listed since 2014-05-01")
+    assert r2.answer == "Beta" and r2.source == "action_repair", r2.metadata
+    r3 = _go(eng, shop, "/events", "check 2014-01-01 event, listed since 2014-09-01")
+    assert r3.answer in ("Beta", None), r3.metadata
+    repaired = next(s for s in eng.store.all_action_skills() if "listed since" in s["summary"])
+    assert "check {date} event, listed since 2014-05-01" in repaired["summary"], repaired
     eng.close()
 
 
 def test_a_second_time_inside_the_first_is_not_kept_as_it_was(tmp_path, shop, page):  # noqa: F811
     from tests.test_compass_route_match import Router
 
-    page("/slot", """<label>Start <input id=a></label><label>End <input id=b></label><button onclick="o.innerText = (b.value ? 'Range: ' : 'Single: ') + a.value.replace(':', 'h') + b.value.replace(':', 'h')">Go</button><p id=o></p>""")
-    turns = [{"steps": [("fill", ("textbox", "Start"), "10:00"), ("click", ("button", "Go"), "")], "last": True, "params": {"start": "10:00"}},
-             {"read": {"answer": "10h00", "evidence": "Single: 10h00"}},
-             {"steps": [("fill", ("textbox", "End"), "2:00"), ("click", ("button", "Go"), "")], "last": True}, {"read": {"answer": "12h002h00", "evidence": "Range: 12h002h00"}}, {"impossible": "stop"}]
+    page("/slot", """<label>Start <input id=a></label><button onclick="location='/slot/end?s=' + encodeURIComponent(a.value)">Next</button>""")
+    page("/slot/end", """<label>End <input id=b></label><button onclick="o.innerText = 'Range: ' + new URLSearchParams(location.search).get('s') + ' to ' + b.value">Go</button><p id=o></p><script>
+        if (new URLSearchParams(location.search).get('s') === '10:00') o.innerText = 'Single: 10:00'</script>""")
+    turns = [{"steps": [("fill", ("textbox", "Start"), "10:00"), ("click", ("button", "Next"), "")], "last": True, "params": {"start": "10:00"}},
+             {"read": {"answer": "10:00", "evidence": "Single: 10:00"}}, {"read": {"answer": "", "evidence": ""}},
+             {"steps": [("fill", ("textbox", "End"), "2:00"), ("click", ("button", "Go"), "")], "last": True},
+             {"read": {"answer": "12:00 to 2:00", "evidence": "Range: 12:00 to 2:00"}}]
     eng = _eng(tmp_path, Router(turns, {"values": ["12:00"]}))
-    assert _go(eng, shop, "/slot", "check single slot 10:00").answer == "10h00"
-    _go(eng, shop, "/slot", "check slot 12:00 to 2:00")
-    assert not any("2:00" in str(s.get("value")) for k in eng.store.all_action_skills() for s in k["steps"]), eng.store.all_action_skills()
+    assert _go(eng, shop, "/slot", "check single slot 10:00").answer == "10:00"
+    r = _go(eng, shop, "/slot", "check slot 12:00 to 2:00")
+    assert r.answer == "12:00 to 2:00" and r.source == "action_repair", r.metadata
+    repaired = next(s for s in eng.store.all_action_skills() if "check slot" in s["summary"])
+    assert set(repaired["params"]) == {"start", "time"} and not any(s.get("value") == "2:00" for s in repaired["steps"]), repaired
     eng.close()
