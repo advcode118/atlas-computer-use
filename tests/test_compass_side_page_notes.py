@@ -73,3 +73,25 @@ def test_several_facts_in_one_note_are_taken_one_by_one(tmp_path, site, monkeypa
     assert [x.partition(" (")[0] for x in got.split("\n") if x.startswith("- ")] == [f"- longest stage = {x}" for x in ("Stage 7: Turra - Vella", "28 km", "9 h 15 min")], got
     assert all(x in left for x in keep[1:]) and keep[0] not in left, left
     eng.close()
+
+
+def test_every_fact_of_a_long_list_is_noted_and_shown_again(tmp_path, site, monkeypatch):  # noqa: F811
+    """Six a turn were taken and twenty shown: of thirteen bills with two dates each, the rest was lost without a word."""
+    facts = [f"{what} of bill {n} = {n}-{i}" for n in range(101, 114) for i, what in enumerate(("first reading", "royal assent"), 1)]
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/acts", ("Acts", "<h1>Acts</h1><a href=/people>People</a>" + "".join(f"<p>Bill {n}: {n}-1, {n}-2</p>" for n in range(101, 114))))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "People"), "")], "keep": facts}, {"impossible": "x"}, {"impossible": "x"}])
+    _go(eng, site, "which bill took longest?", "/acts")
+    got, left = _noted(actor.seen[1])
+    assert [x for x in facts if x not in got] == [] and not left
+    eng.close()
+
+
+def test_a_day_noted_in_figures_is_the_one_that_the_page_has_in_words(tmp_path, site, monkeypatch):  # noqa: F811
+    _bills(monkeypatch)
+    end = {"done": True, "worked": "245", "how": "difference", "of": ["2008-06-18", "2007-10-17"], "evidence": ""}
+    keep = ["S-207 first reading = 2007-10-17", "S-207 royal assent = 2008-06-18", "S-207 second reading = 2007-10-18"]
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "S-207"), "")]}, {"steps": [("goto", None, f"{site.url}/bills")], "keep": keep}, end, {"impossible": "x"}, {"impossible": "x"}])
+    r = _go(eng, site, "how many days did S-207 take?", "/bills")
+    got, left = _noted(actor.seen[2])
+    assert r.answer == "245" and "- S-207 royal assent = 18 June 2008" in got and "second reading" not in got and "2007-10-18" in left, (r.reason, got, left)
+    eng.close()

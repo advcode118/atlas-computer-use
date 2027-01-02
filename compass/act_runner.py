@@ -2679,7 +2679,7 @@ class ActionRunner:
             noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + (f" ({k['under']})" if k.get("under") else "" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else f" (noted at {q[:100]})" if (q := urlsplit(k["url"]).query) else "") for k in tab.noted if k["url"] != but or k.get("old")))
             told = [x for at, x in remarks if at != mine][-6:] if mine else []  # of the page it has before it, the page itself speaks
             return "DONE SO FAR:\n" + "\n".join((history if done is None else done)[-12:]) + (
-                "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-20:]) if noted else "") + (
+                "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-60:]) if noted else "") + (
                 "\n\nYOUR REMARKS SO FAR (no proof, but what they say is done need not be done again):\n" + "\n".join(f"- {x}" for x in told) if told else "") + (
                 "\n\nNOT NOTED, for the page did not show it so (one value alone, exactly as PAGE TEXT writes it):\n" + "\n".join(f"- {squash(str(x))[:120]}" for x in unnoted) if mine and unnoted else "")
 
@@ -3657,7 +3657,7 @@ class ActionRunner:
         """Facts an open model noted beside its steps, each from the page as it is now. They help this run only: an answer that needs them is never a route.
         Returns those that were not taken."""
         (url, text), left = tab.state(), []
-        for said in notes[:6]:
+        for said in notes[:40]:  # a list of dates, one for each bill: what is cut off here would be lost without a word
             name, _, got = (x.strip() for x in squash(str(said)).partition("=" if "=" in str(said) else ":"))
             got, its = self._of_note(name, got, text)
             at = url
@@ -3696,6 +3696,9 @@ class ActionRunner:
         if unit := re.fullmatch(r"([-+]?\d[\d.,:'\u2019]*) ([^\W\d_]+)\.?", got):  # the unit stands right before the number, as in a heading
             its = [x for x in lines if re.search(rf"(?<![^\W\d_]){re.escape(unit[2])}[\s.:)\]|]{{1,6}}{re.escape(unit[1])}(?![\d.,:]*\d)", x, re.I)]
             return [(unit[1], min(its, key=len))] if its else []
+        if re.fullmatch(r"\d{4}-\d\d-\d\d", got) and (day := fields.when(got)):  # the same day, as the page writes it: "Wednesday, May 14, 2014"
+            its = [(d, x) for x in lines if got[:4] in x for d in dates_in(x) if fields.when(d) == day]
+            return [min(its, key=lambda y: len(y[1]))] if its else []
         return []
 
     @staticmethod
@@ -3744,8 +3747,8 @@ class ActionRunner:
 
     @staticmethod
     def _noted_value(tab: Tab, v: str) -> str:
-        """``v``, or the noted fact it gives as "name = value" or as it was noted ("50 ft" for 50)."""
-        return next((k["answer"] for k in tab.noted if _low(v) in (_low(f"{k['name']} = {k['answer']}"), *([_low(k["said"])] if re.fullmatch(rf"{re.escape(k['answer'])} [^\W\d_]+\.?", k["said"]) else []))), v)
+        """``v``, or the noted fact it gives as "name = value" or as it was noted ("50 ft" for 50, "2014-05-14" for "May 14, 2014")."""
+        return next((k["answer"] for k in tab.noted if _low(v) in (_low(f"{k['name']} = {k['answer']}"), *([_low(k["said"])] if re.fullmatch(rf"{re.escape(k['answer'])} [^\W\d_]+\.?|\d{{4}}-\d\d-\d\d", k["said"]) else []))), v)
 
     @staticmethod
     def _chosen(table: dict, pick: list[dict], top: int) -> str:
