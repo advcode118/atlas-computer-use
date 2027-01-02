@@ -2710,7 +2710,7 @@ class ActionRunner:
 
         def so_far(done: list[str] | None = None, but: str = "", mine: str = "") -> str:
             noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + (f" ({k['under']})" if k.get("under") else "" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else f" (noted at {q[:100]})" if (q := urlsplit(k["url"]).query) else "") + (f" (from the page behind {k['of'][:90]!r})" if k.get("of") else "") for k in tab.noted if k["url"] != but or k.get("old")))
-            told = [x for at, x in remarks if at != mine][-6:] if mine else []  # of the page it has before it, the page itself speaks
+            told = [x for at, x in remarks if at != mine][-20:] if mine else []  # of the page it has before it, the page itself speaks
             return "DONE SO FAR:\n" + "\n".join((history if done is None else done)[-12:]) + (
                 "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-60:]) if noted else "") + (
                 "\n\nYOUR REMARKS SO FAR (no proof, but what they say is done need not be done again):\n" + "\n".join(f"- {x}" for x in told) if told else "") + (

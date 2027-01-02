@@ -104,3 +104,14 @@ def test_a_difference_of_two_days_of_one_bill_is_proven(tmp_path, site, monkeypa
     r = _go(eng, site, "how many days did the slowest bill need from first reading to royal assent?", "/bills")
     assert r.ok and r.answer == "245" and not r.learned, r.reason
     eng.close()
+
+
+def test_many_days_given_at_once_are_worked_out_two_by_two(tmp_path, site, monkeypatch):  # noqa: F811
+    """All it needs is which bill took the longest, and it cannot work that out itself."""
+    _page(monkeypatch, "/bills", "Bills", "<p>S-201 from: June 7, 2011</p><p>S-201 to: November 22, 2012</p><p>S-209 from: March 15, 2012</p><p>S-209 to: June 19, 2013</p>")
+    days = ["June 7, 2011", "November 22, 2012", "March 15, 2012", "June 19, 2013"]
+    eng, actor = _eng(tmp_path, [{"done": True, "worked": "742", "how": "difference", "of": days, "evidence": ""},
+                                 {"done": True, "worked": "534", "how": "difference", "of": ["November 22, 2012", "June 7, 2011"], "evidence": ""}, OUT])
+    r = _go(eng, site, "how many days did the slowest bill take?", "/bills")
+    assert r.answer == "534" and "June 7, 2011 and November 22, 2012 are 534 days apart; March 15, 2012 and June 19, 2013 are 461 days apart" in actor.seen[1], actor.seen[1][:700]
+    eng.close()

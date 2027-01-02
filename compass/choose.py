@@ -193,10 +193,20 @@ def comes_to(how: str, texts: list[str], task: str = "") -> str:
     return unit.replace("#", f"{out:.{places}f}".replace(".", mark))
 
 
+def in_pairs(texts: list[str]) -> str:
+    """The first and last day of four bills, given all at once: how far apart each two are, so that the longest can be told."""
+    try:
+        sums = [(a, b, *_sum("difference", [a, b])[:2]) for a, b in zip(texts[::2], texts[1::2], strict=True)] if 2 < len(texts) <= 40 and all(texts) else []
+    except ValueError:
+        return ""
+    return ". Two by two, as you gave them: " + "; ".join(
+        f"{a} and {b} are {abs(out):g}{dict(date=' days').get(unit, ' minutes' if unit == '0 h 0 min' else '')} apart" for a, b, out, unit in sums) + ". Give the two that the task asks for" if sums else ""
+
+
 def worked(how: str, texts: list[str], answer: str) -> dict[str, Any]:
     """Does ``answer`` come out of ``texts``? Returns what a repeat needs to work it out again. Raises ValueError, in words, if not."""
     if len(texts) < 2 or how != "total" and len(texts) != 2 or not all(texts):
-        raise ValueError("a difference is of two values, a total of two or more")
+        raise ValueError("a difference is of two values, a total of two or more" + (in_pairs(texts) if how == "difference" else ""))
     given = _NUM.findall(answer)
     if len(given) > 1 or ":" in answer or answer.strip() and not given:
         raise ValueError(f"`worked` {answer[:40]!r} is not one number; give it in the unit that the task asks for")
