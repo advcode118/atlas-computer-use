@@ -68,7 +68,8 @@ def test_the_second_look_sees_a_long_list_without_gaps(tmp_path, site, monkeypat
 @pytest.mark.parametrize("said, text, facts", [
     ("50 ft", "Max Vehicle Length (ft.): 50", ["50"]), ("50 ft", "Site 50", []), ("50 ft", "Length (ft): 1,500", []), ("50 ft", "shift 50", []),
     ("50 ft", "Width (ft): 10, Weight (lbs): 50", []), ("50 in", "50 items in stock", []), ("50 ft", "Length (ft): 50.8", []),
-    ("Stage 7: 28 km", "Stage 7\n15 km\nStage 8\n28 km", []), ("Solow, 1924", "Solow", [])])
+    ("Stage 7: 28 km", "Stage 7\n15 km\nStage 8\n28 km", []), ("Solow, 1924", "Solow", []),
+    ("12", "kidney failure due to hypertension (I12.0)", []), ("19", "N17-N19 Renal failure", []), ("12", "N17-N19: 12 codes", ["12"]), ("12", "Goals12", ["12"]), ("I12.0", "see (I12.0)", ["I12.0"])])
 def test_what_of_a_note_stands_on_the_page(said, text, facts):
     assert [f for f, _ in ActionRunner._on_page(said, text)] == facts
 
@@ -150,4 +151,13 @@ def test_days_between_two_lines_of_a_bill(tmp_path, site, monkeypatch, looked_in
     eng, actor = _eng(tmp_path, [*turns, end, {"impossible": "x"}])
     r = _go(eng, site, "which bill took the longest from first reading to royal assent, in days?", "/bills")
     assert (r.answer, r.learned) == (answer if ok else None, False), (r.reason, actor.seen[-1][-1500:])
+    eng.close()
+
+
+def test_counts_that_only_parts_of_codes_match_make_no_sum(tmp_path, site, monkeypatch):  # noqa: F811
+    for n, see in (("h25", "see also (H20.0)"), ("n17", "see also (I12.0)")):
+        monkeypatch.setitem(fixture.EXTRA_PAGES, f"/{n}", (n, f"<h1>{n}</h1><p>{see}</p><p><a href=/n17>next</a></p>"))
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "next"), "")], "keep": ["codes of h25 = 20"]},
+                                 {"done": True, "answer": "32", "evidence": "", "keep": ["codes of n17 = 12"]}, {"impossible": "x"}])
+    assert not _go(eng, site, "how many codes do h25 and n17 have in total?", "/h25").ok and not actor.checked
     eng.close()

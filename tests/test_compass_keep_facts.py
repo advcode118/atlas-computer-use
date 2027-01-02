@@ -438,3 +438,17 @@ def test_noted_facts_are_read_again_for_the_same_task_word_for_word(tmp_path, si
     actor.turns = [{"impossible": "x"}] * 3
     assert not _go(eng, site, say).ok
     eng.close()
+
+
+def test_a_number_noted_from_another_column_is_pointed_out(tmp_path, site, monkeypatch):
+    """ "Rome Elo = 2233", and 2233 is its strength: what was picked by it is the wrong one. Said with the note, and nothing is refused."""
+    rows = (("Madrid", 2009, 2244, 2110), ("Rome", 2005, 2233, 2104))
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/cups", ("Cups", "<h1>Cups</h1><table><tr><th>Name<th>Since<th>Str.<th>Elo</tr>" + "".join(
+        f"<tr><td><a href=/w/marie>{n}</a><td>{y}<td>{s}<td>{e}</tr>" for n, y, s, e in rows) + "</table>"))
+    keep = ["Rome Elo = 2233", "Madrid Elo = 2110", "Rome Str. = 2233", "Cup with the best Elo = Madrid", "Madrid strength = 2244", "Madrid = 2009"]
+    eng, actor = _eng(tmp_path, [{"steps": [("click", ("link", "Rome"), "")], "keep": keep}, {"impossible": "x"}, {"impossible": "x"}])
+    _go(eng, site, "what was the prize of the cup with the best Elo?", "/cups")
+    noted = actor.seen[1].split("NOTED ON THE WAY")[1].split("URL:")[0]
+    assert "- Rome Elo = 2233 (LOOK AGAIN: 2233 stands under 'str.', and 'elo' there is 2104." in noted, noted
+    assert noted.count("LOOK AGAIN") == 1 and all(f"- {x}" in noted for x in keep), noted
+    eng.close()

@@ -2665,7 +2665,7 @@ class ActionRunner:
             return True
 
         def so_far(done: list[str] | None = None, but: str = "", mine: str = "") -> str:
-            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + ("" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else f" (noted at {q[:100]})" if (q := urlsplit(k["url"]).query) else "") for k in tab.noted if k["url"] != but or k.get("old")))
+            noted = list(dict.fromkeys(f"- {k['name']} = {k['answer']}" + (f" ({k['under']})" if k.get("under") else "" if _low(k["line"]) == _low(k["answer"]) else f" (the line there: {k['line'][:120]})") + (" (before that page was changed)" if k.get("old") else f" (noted at {q[:100]})" if (q := urlsplit(k["url"]).query) else "") for k in tab.noted if k["url"] != but or k.get("old")))
             told = [x for at, x in remarks if at != mine][-6:] if mine else []  # of the page it has before it, the page itself speaks
             return "DONE SO FAR:\n" + "\n".join((history if done is None else done)[-12:]) + (
                 "\n\nNOTED ON THE WAY (each was on its page: use them, there is no need to go back):\n" + "\n".join(noted[-20:]) if noted else "") + (
@@ -3640,14 +3640,15 @@ class ActionRunner:
             tab.noted = [k for k in tab.noted if not (k.get("old") and k["url"] == url and _low(k["name"]) == _low(name))] if its else tab.noted  # what it is now
             for fact, line in its:
                 if not any((_low(k["name"]), _low(k["answer"]), k["url"]) == (_low(name), _low(fact), url) for k in tab.noted):
-                    tab.noted.append({"name": name, "answer": fact, "line": line, "url": url, "said": got})
+                    tab.noted.append({"name": name, "answer": fact, "line": line, "url": url, "said": got, "under": tab.noted_under(name, fact, line)})
         return left
 
     @staticmethod
     def _on_page(got: str, text: str) -> list[tuple[str, str]]:
         """What of a note stands on the page, with its line: all of it, or the number of "50 ft" in a line "Length (ft): 50"."""
         lines = [x for x in (squash(x) for x in text.split("\n")) if x]
-        if whole := [x for x in lines if whole_at(got, x) >= 0]:
+        code = r"(?<![^\W_])[^\W\d_]\d[\w.]*" if re.fullmatch(r"\d+", got) else r"(?!)"  # the 12 of "I12.0" is no number: a count the model made is not noted by it
+        if whole := [x for x in lines if whole_at(got, re.sub(code, " ", x)) >= 0]:
             return [(got, min(whole, key=len))]
         if unit := re.fullmatch(r"([-+]?\d[\d.,:'\u2019]*) ([^\W\d_]+)\.?", got):  # the unit stands right before the number, as in a heading
             its = [x for x in lines if re.search(rf"(?<![^\W\d_]){re.escape(unit[2])}[\s.:)\]|]{{1,6}}{re.escape(unit[1])}(?![\d.,:]*\d)", x, re.I)]
