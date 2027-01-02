@@ -133,3 +133,21 @@ def test_feet_are_not_taken_from_kilograms(tmp_path, site, monkeypatch):  # noqa
                                  {"done": True, "answer": "15", "evidence": "", "keep": ["max of B = 35 kg"]}, {"impossible": "x"}])
     assert not _go(eng, site, "by how much do they differ?", "/a").ok and not actor.checked
     eng.close()
+
+
+@pytest.mark.parametrize("looked_into", [False, True])
+@pytest.mark.parametrize("answer, ok", [("245", True), ("244", False)])
+def test_days_between_two_lines_of_a_bill(tmp_path, site, monkeypatch, looked_into, answer, ok):  # noqa: F811
+    """Each page has the date of the first reading twice, and the line that is given is not the one that was noted."""
+    days = {"203": ("Wednesday, October 17, 2007", "Thursday, April 17, 2008"), "207": ("Wednesday, October 17, 2007", "Wednesday, June 18, 2008")}
+    monkeypatch.setitem(fixture.EXTRA_PAGES, "/bills", ("Bills", "<h1>Bills</h1>" + "".join(f"<p><a href=/b{n}>S-{n}</a></p>" for n in days)))
+    for n, (first, last) in days.items():
+        monkeypatch.setitem(fixture.EXTRA_PAGES, f"/b{n}", (f"S-{n}", f"<h1>S-{n}</h1><p>This bill received royal assent on {last}</p><h3>First reading</h3><p>Completed on {first}</p>"
+                                                           f"<p>Introduction and first reading, {first}</p><p><a href=/bills>Bills</a></p>"))
+    turns = [{"steps": [("peek", None, ("link", f"S-{n}")) for n in days]}] if looked_into else [t for n, (first, last) in days.items() for t in (
+        {"steps": [("click", ("link", f"S-{n}"), "")]}, {"steps": [("click", ("link", "Bills"), "")], "keep": [f"S-{n} first reading = {first}", f"S-{n} royal assent = {last}"]})]
+    end = {"done": True, "answer": answer, "evidence": f"Introduction and first reading, {days['207'][0]}\nThis bill received royal assent on {days['207'][1]}"}
+    eng, actor = _eng(tmp_path, [*turns, end, {"impossible": "x"}])
+    r = _go(eng, site, "which bill took the longest from first reading to royal assent, in days?", "/bills")
+    assert (r.answer, r.learned) == (answer if ok else None, False), (r.reason, actor.seen[-1][-1500:])
+    eng.close()

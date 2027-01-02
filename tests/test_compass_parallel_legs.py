@@ -636,3 +636,20 @@ def test_peek_many_boilerplate_pages_answers_in_two_turns(tmp_path, shop, page):
     assert res.ok and res.answer == "80 days" and turns == 2
     assert res.evidence and "/sq/7" in res.evidence[0].url
     eng.close()
+
+
+def test_twelve_long_pages_each_show_the_step_the_task_names_first():
+    """A menu with words of the task before every page, and many steps of one kind: "first reading" is the one asked for."""
+    from compass.act_runner import _render_peeked
+    from compass.actions import task_words
+
+    menu = ["Skip to main content", "Parliament of Canada", "Visit Parliament", "Search bills", "Overview of bills", "Legislation at a glance", "Help", "Historical information"]
+    steps = ("First", "Second", "Third")
+    pages = [{"el": n, "name": f"S-{n}", "title": "", "url": f"https://x.test/bill/s-{n}", "text": "\n".join([
+        *menu, f"S-{n}, 41st Parliament, 2nd session", f"An Act about matter {n}", f"This bill received royal assent on June {n}, 2015",
+        *(x for house in ("Senate", "House of Commons") for i, step in enumerate(steps) for x in (
+            f"{step} reading", "End of stage activities", f"{'Introduction and first' if (house, i) == ('Senate', 0) else step} reading, Monday, May {n}, 201{3 + i}", "Chamber sittings",
+            *(f"Sitting {n}{i}{k}, Wednesday, May {k + 1}, 2014, debates of the {house}" for k in range(9)))) ])} for n in range(1, 13)]
+    out = _render_peeked(pages, task_words("which senate public bill of the 41st Parliament took longest from first reading in the Senate to royal assent?"), "")
+    for block in out.split("\n\n[")[1:]:
+        assert "Introduction and first reading, Monday" in block and "received royal assent on June" in block and "Skip to main content" not in block, block

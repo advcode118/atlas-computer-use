@@ -53,6 +53,27 @@ def test_an_option_and_then_another(tmp_path, shop, page, html, who):  # noqa: F
     eng.close()
 
 
+def test_a_click_that_names_an_option_chooses_it(tmp_path, shop, page):  # noqa: F811
+    page("/post", ARIA)
+    line = "Shipping to Peru costs $13"
+    eng = _eng(tmp_path, Actor([{"steps": [("click", ("button", "Country"), "Peru")], "last": True, "params": {"country": "Peru"}, "answer": "$13", "evidence": line},
+                                {"done": True, "answer": "$13", "evidence": line, "params": {"country": "Peru"}}, {"steps": [], "impossible": "nothing chosen"}]))
+    assert _go(eng, shop, "/post", "tell me what shipping to Peru costs").answer == "$13"
+    r = _go(eng, shop, "/post", "tell me what shipping to Zambia costs")
+    assert (r.answer, r.model_calls) == ("$16", 0), r.reason
+    eng.close()
+
+
+@pytest.mark.parametrize("value", ["Country", "count"])
+def test_a_click_that_repeats_the_name_of_a_list_only_opens_it(tmp_path, shop, page, value):  # noqa: F811
+    page("/post", ARIA)
+    actor = Actor([{"steps": [("click", ("button", "Country"), value)]}, {"steps": [], "impossible": "enough"}])
+    eng = _eng(tmp_path, actor)
+    _go(eng, shop, "/post", "tell me what shipping to Peru costs")
+    assert "Papua New Guinea" in actor.seen[1] and "no option is called" not in actor.seen[1]
+    eng.close()
+
+
 @pytest.mark.parametrize("asked", ["papua new guineas", "Islands 40"])
 def test_a_long_list_is_read_quickly_for_a_name_written_another_way(tmp_path, shop, page, asked):  # noqa: F811
     page("/post", LONG)
