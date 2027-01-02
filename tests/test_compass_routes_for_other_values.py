@@ -148,7 +148,8 @@ def test_a_button_did_its_work_when_the_box_of_the_next_step_came(tmp_path, site
             return f"<h1>Results</h1><p>Works by {q['q']}: {len(q['q']) * 7}</p>"
         visits.append(path)
         box = "<form action=/r><label>Artist <input name=q></label><button>Search</button></form>" if opens or len(visits) == 1 else "<p>Closed today</p>"
-        return (f"<h1>Collection</h1><p>12 works</p><button onclick=\"o.innerHTML='<p>Work no. {len(visits)}{len(visits)}1 of today</p>'+b.innerHTML\">Filters</button>"
+        today = "".join(f"<p>{x}</p>" for x in (("Piazzetta in Venice", "A water wheel", "Studies of roofs") if len(visits) == 1 else ("Undergrowth", "Landscape by a river", "Three apples")))
+        return (f"<h1>Collection</h1><p>12 works</p><button onclick=\"o.innerHTML='{today}'+b.innerHTML\">Filters</button>"
                 f"<div id=o></div><template id=b>{box}</template>")
     url, acts, task = site(at), AgentActions(_eng(tmp_path, Actor([]))), "How many works by {artist} are there?"
     sid = acts.start(task.format(artist="Canaletto"), f"{url}/", values={"artist": "Canaletto"})["session_id"]
