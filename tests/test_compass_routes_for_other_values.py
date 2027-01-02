@@ -1,0 +1,103 @@
+"""The same task with another value runs by the saved route: what belongs to the first value alone is not kept as if it were the site's."""
+from __future__ import annotations
+
+import re
+import time
+
+import pytest
+
+from compass import act_runner
+from compass.act_agent import AgentActions
+from compass.actions import part_of, read_answer, went_to
+from tests.test_compass_actions import Actor, _eng
+from tests.test_compass_other_question import learned  # noqa: F401
+from tests.test_compass_other_things import FORM, SEARCH, site  # noqa: F401
+
+pytestmark = pytest.mark.filterwarnings("ignore")
+
+ENTRIES = {"The Chinese Room Argument": ("chinese-room", "First published Fri Mar 19, 2004; substantive revision Wed Oct 23, 2024"),
+           "Sorites Paradox": ("sorites-paradox", "First published Fri Jan 17, 1997; substantive revision Tue Aug 26, 2025"),
+           "Two Histories": ("two-histories", "First published Mon Feb 3, 2003; substantive revision Tue Aug 26, 2025</p><p>First published Tue Feb 4, 2003; substantive revision Tue May 6, 2025")}
+
+
+def _entries(path, q):
+    if path == "/":
+        return FORM
+    if path == "/r" and "entry" in q:  # the site counts the click, and then sends on
+        return (q["entry"],)
+    if path == "/r":
+        name = next((n for n in ENTRIES if n == q["q"]), None)
+        return "<h1>Results</h1>" + (f"<p><a href='/r?entry=/entries/{ENTRIES[name][0]}/&rank=0'>{name}</a></p>" if name else "")
+    name = next(n for n, (slug, _) in ENTRIES.items() if f"/entries/{slug}/" == path)
+    return f"<h1>{name}</h1><p>{ENTRIES[name][1]}</p>"
+
+
+ADDED = {"stats.trim_mean": "1.6.0", "stats.boschloo_exact": "1.7.0", "optimize.direct": "1.9.0"}
+
+
+def _reference(path, q):
+    if path == "/":
+        return FORM
+    if path == "/r":
+        return "<h1>Results</h1>" + "".join(f"<p><a href='/api/{'mstats.other' if n == 'optimize.direct' else n}.html'>{n.split('.')[1]}</a></p>" for n in ADDED if n.endswith(q["q"]))
+    name = path.removeprefix("/api/").removesuffix(".html")
+    return f"<h1>{name.split('.')[1] if name in ADDED else 'direct'}</h1><p>Added in version: {ADDED.get(name, '0.1.0')}</p>"
+
+
+@pytest.mark.parametrize("pages, task, steps, line, asked", [
+    (_entries, 'When was the entry titled "{title}" first published?', [("fill", "Find", "The Chinese Room Argument"), SEARCH, ("click", "The Chinese Room Argument", "")],
+     ("Fri Mar 19, 2004", ENTRIES["The Chinese Room Argument"][1]), [("The Chinese Room Argument", "Fri Mar 19, 2004"), ("Sorites Paradox", "Fri Jan 17, 1997"), ("Two Histories", None)]),
+    (_reference, "Which version added the function {title}?", [("fill", "Find", "trim_mean"), SEARCH, ("click", "trim_mean", "")],
+     ("1.6.0", "Added in version: 1.6.0"), [("stats.trim_mean", "1.6.0"), ("stats.boschloo_exact", "1.7.0"), ("optimize.direct", None)]),  # its link leads to another one's page
+])
+def test_the_route_does_another_value_without_a_model(tmp_path, site, pages, task, steps, line, asked):  # noqa: F811
+    url, acts, values = site(pages), AgentActions(_eng(tmp_path, Actor([]))), {"title": asked[0][0]}
+    sid = acts.start(task.format(**values), f"{url}/", values=values)["session_id"]
+    for verb, name, value in steps:
+        el = next(e["i"] for e in acts._sessions[sid].obs["els"] if e.get("name") == name)
+        assert acts.step(sid, [{"verb": verb, "el": el, "value": value}])["ok"]
+    assert acts.done(sid, *line)["learned"]
+    for title, truth in asked:
+        out = acts.start(task.format(title=title), f"{url}/", values={"title": title})
+        assert out.get("answer") == truth, (title, out)
+        if out.get("session_id"):
+            acts.close(out["session_id"])
+
+
+def test_a_link_says_itself_where_it_leads():
+    was, before = "/entries/chinese-room", "https://s.test/search?q=x"
+    for link, there, right in (("/r?entry=/entries/sorites/&rank=0", "/entries/sorites/", True), ("/r?to=https%3A%2F%2Fs.test%2Fentries%2Fsorites", "/entries/sorites", True),
+                               ("/r?entry=/entries/sorites/&rank=0", "/entries/heaps/", False), ("/r?to=https%3A%2F%2Ft.test%2Fentries%2Fsorites", "/entries/sorites", False),
+                               ("/r?entry=/entries/sorites/&rank=0", "/login", False), ("/r?q=sorites&rank=0", "/entries/sorites", False)):
+        assert went_to("https://s.test" + link, was, before, "https://s.test" + there) is right, (link, there)
+
+
+def test_another_day_beside_the_answer_is_another_day_only_where_one_line_says_so():
+    spec = {"kind": "pattern", "pre": "First published ", "post": "; substantive revision Wed Oct 23, 2024", "answer": "Fri Mar 19, 2004"}
+    line = "First published Fri Jan 17, 1997; substantive revision Tue Aug 26, 2025"
+    assert read_answer(spec, line, {}) == ("Fri Jan 17, 1997", line)
+    assert read_answer(spec, line + "\n" + line.replace("Aug", "May"), {}) == (None, "")
+    assert read_answer({**spec, "said": {"23", "2024"}}, line, {}) == (None, "")  # that day is in the task
+    row = {"kind": "pattern", "pre": "Oct 23, 2024 ", "post": "", "answer": "7.5"}  # a row of a list: each has its own day
+    assert read_answer(row, "May 2, 2025 9.1", {}) == (None, "")
+
+
+def test_the_last_part_of_a_dotted_name():
+    assert part_of("trim_mean", {"f": "scipy.stats.trim_mean"}) == "{f:end}"
+    for typed, value in (("com", "example.com/a b"), ("14", "1.14"), ("mean", "scipy.stats.trim_mean"), ("2", "v1.2")):
+        assert part_of(typed, {"f": value}) in ("", "{f:digits}"), (typed, value)
+
+
+@pytest.mark.parametrize("task, choice", [("its mass in MeV, without the uncertainty or unit", False), ("the integer with no commas or units", False), ("just the number no +- or unit", False),
+                                          ("is the Nile or the Amazon longer?", True), ("Do not log in. Is red or blue cheaper?", True)])
+def test_or_is_no_choice_between_things_to_leave_out(task, choice):
+    assert bool(re.search(r"\bor\b", act_runner._NEITHER.sub(" ", task))) is choice
+
+
+def test_another_question_waits_no_longer_than_the_reading_takes(learned, monkeypatch):  # noqa: F811
+    _, actor, go = learned
+    monkeypatch.setattr(act_runner, "ANSWER_WAIT_S", 25.0)
+    actor.turns += [{"read": {"answer": "15,560", "evidence": "Majority in 2017: 15,560"}}]
+    t0 = time.monotonic()
+    r = go("how big was the majority in 2017 in the seat the Reds won most narrowly in 2010?")
+    assert r.answer == "15,560" and time.monotonic() - t0 < 20, r.metadata
